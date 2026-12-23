@@ -10,7 +10,7 @@
   var SUBNET = 'crabserver_discovery_subnet';
   var LAST = 'crabserver_discovery_last';
   var SCAN_PORT = 8090, CONCURRENCY = 10, SCAN_TIMEOUT = 1200;
-  var found = null, applyRow = null;
+  var found = null, applyRow = null, servers = [];
   var scanCancel = null, scopeRevision = 0;
   var suggested = '';
   var initialized = false, busy = false;
@@ -26,15 +26,18 @@
 
   function addresses() {
     var list = [], seen = {};
-    function add(url, configured) {
+    function add(url, configured, slot) {
       url = normalize(url);
       if (url && !seen[url]) {
         seen[url] = true;
-        list.push({ url: url, configured: configured });
+        list.push({ url: url, configured: configured, slot: slot || '' });
       }
     }
-    add(Lampa.Storage.get('torrserver_url', ''), true);
-    add(Lampa.Storage.get('torrserver_url_two', ''), true);
+    var primary = Lampa.Storage.get('torrserver_url', '');
+    var secondary = Lampa.Storage.get('torrserver_url_two', '');
+    if (String(Lampa.Storage.get('torrserver_use_link', 'one')) === 'two') {
+      add(secondary, true, 'two'); add(primary, true, 'one');
+    } else { add(primary, true, 'one'); add(secondary, true, 'two'); }
     add('http://127.0.0.1:8090', false);
     return list;
   }
@@ -48,6 +51,15 @@
     if (a > 255 || b > 255 || c > 255) return '';
     if (!(a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168))) return '';
     return a + '.' + b + '.' + c;
+  }
+
+  function fromPrivateHost(value) {
+    var m = /^(?:https?:\/\/)?(\d{1,3}\.\d{1,3}\.\d{1,3})\.(\d{1,3})(?::\d{1,5})?\/?$/i.exec(String(value || '').replace(/^\s+|\s+$/g, ''));
+    return m && +m[2] >= 1 && +m[2] <= 254 ? privatePrefix(m[1]) : '';
+  }
+  function inScope(url, prefix) {
+    var m = /^http:\/\/(\d+\.\d+\.\d+)\.(\d+):8090$/.exec(url);
+    return !!(m && m[1] === prefix && +m[2] >= 1 && +m[2] <= 254);
   }
 
   function suggestPrefix() {
@@ -65,8 +77,9 @@
   function chosenPrefix(useSuggestion) {
     var stored = String(Lampa.Storage.get(SUBNET, '') || '');
     var prefix = privatePrefix(stored || (useSuggestion ? suggested : ''));
+    if (!prefix && useSuggestion) prefix = fromPrivateHost(stored);
     // Freeze the selected /24 instead of silently tracking later address changes.
-    if (prefix && !stored && useSuggestion) Lampa.Storage.set(SUBNET, prefix + '.0/24');
+    if (prefix && useSuggestion && stored !== prefix + '.0/24') Lampa.Storage.set(SUBNET, prefix + '.0/24');
     return prefix;
   }
 
@@ -110,10 +123,10 @@
     return function () { if (!finished) { controller.abort(); finish(null); } };
   }
 
-  function discover(prefix, skip, done) {
+  function discover(prefix, skip, done, collectAll, onCandidate) {
     // At most 254 hosts, one port, ten simultaneous requests. Stop after a
     // validated result (or cancel). No background polling.
-    var urls = [], i, cursor = 0, active = 0, stopped = false, cancels = [];
+    var urls = [], i, cursor = 0, active = 0, stopped = false, cancels = [], results = [];
     for (i = 1; i <= 254; i++) {
       var url = 'http://' + prefix + '.' + i + ':' + SCAN_PORT;
       if (skip.indexOf(url) === -1) urls.push(url);
@@ -127,14 +140,17 @@
     }
     function pump() {
       if (stopped) return;
-      if (cursor >= urls.length && active === 0) { finish(null, false); return; }
+      if (cursor >= urls.length && active === 0) { finish(collectAll ? results : null, false); return; }
       while (!stopped && active < CONCURRENCY && cursor < urls.length) {
         active++;
         var cancel = probe(urls[cursor++], function (result) {
           active--;
           if (stopped) return;
-          if (result) finish(result, false);
-          else setTimeout(pump, 0);
+          if (result && !collectAll) finish(result, false);
+          else {
+            if (result) { results.push(result); if (onCandidate) onCandidate(result); }
+            setTimeout(pump, 0);
+          }
         });
         if (!stopped) cancels.push(cancel); else cancel();
       }
@@ -248,6 +264,14 @@
       current.state === 'offline' ? '#ed4545' : '';
   }
 
+  function recordServer(result) {
+    if (!result || !result.url) return;
+    for (var i = 0; i < servers.length; i++) {
+      if (servers[i].url === result.url) { servers[i] = result; return; }
+    }
+    servers.push(result);
+  }
+
   function render() {
     if (mainRow) {
       var mainName = mainRow.querySelector('.settings-folder__name');
@@ -258,8 +282,8 @@
     }
     if (applyRow) {
       var applyDescr = applyRow.querySelector('.settings-param__descr');
-      if (applyDescr) applyDescr.textContent = found
-        ? found.kind + ' · ' + found.url + ' · ' + found.detail
+      if (applyDescr) applyDescr.textContent = servers.length
+        ? 'Найдено: ' + servers.length + ' · ' + servers.map(function (item) {return item.kind + ' ' + item.url;}).join(' | ')
         : 'Сначала найдите сервер';
     }
     if (detailRow) {
@@ -291,6 +315,7 @@
     function remember(result) {
       if (result) {
         found = result;
+        recordServer(result);
         Lampa.Storage.set(LAST, result.url);
         busy = false;
         show('found', result.kind, result.url, result.detail);
@@ -342,6 +367,7 @@
         var identity = status === 200 && identify(text);
         if (identity) {
           busy = false;
+          recordServer({kind:identity.kind,url:item.url,detail:identity.detail});
           if (!item.configured) {
             found = { kind: identity.kind, url: item.url, detail: identity.detail };
             show('found', identity.kind, item.url, identity.detail);
@@ -355,38 +381,173 @@
     next();
   }
 
-  function useFound() {
-    if (busy || !found) return;
-    if (String(Lampa.Storage.get('torrserver_auth', false)) === 'true') {
-      show('found', found.kind, found.url, 'Проверьте авторизацию в настройках TorrServer; адрес не изменён');
+  // The full scan is explicitly manual. It checks all saved endpoints
+  // (native Android where available), then all hosts of the local /24.
+  // Automatic startup remains a quick fallback to the first responding server.
+  function manualFind() {
+    if (busy) return;
+    busy = true;
+    found = null; servers = [];
+    var list = addresses(), i = 0, primaryOnline = null;
+    var revision = scopeRevision, cancelled = false;
+    var prefix = chosenPrefix(true);
+    function done(note) {
+      busy = false; scanCancel = null;
+      if (primaryOnline) show('online', primaryOnline.kind, primaryOnline.url, primaryOnline.detail + (note ? ' · ' + note : ''));
+      else if (servers.length) {
+        found = servers[0]; show('found', found.kind, found.url, found.detail + (note ? ' · ' + note : ''));
+      } else show('offline', '', '', note || 'Серверы не найдены');
+    }
+    function alive() {return !cancelled && revision === scopeRevision;}
+    function cancel() { cancelled = true; done('Поиск отменён'); }
+    scanCancel = cancel;
+    show('scanning', '', prefix ? prefix + '.0/24' : '');
+    function next() {
+      if (!alive()) return;
+      if (i === list.length) {
+        if (!prefix) { done('Укажите домашнюю подсеть /24'); return; }
+        if (typeof fetch !== 'function' || typeof AbortController !== 'function') { done('Поиск по сети не поддерживается этим клиентом'); return; }
+        var skip = list.map(function (item) {return item.url;});
+        scanCancel = discover(prefix, skip, function (_results, stopped) {
+          if (revision !== scopeRevision) { done('Подсеть изменена'); return; }
+          done(stopped ? 'Поиск отменён' : 'Найдено: ' + servers.length);
+        }, true, function (result) {
+          if (!alive()) return;
+          if (!servers.some(function (item) { return item.url === result.url; })) {
+            if (!found || found.url === 'http://127.0.0.1:8090') { found = result; Lampa.Storage.set(LAST, result.url); }
+            recordServer(result); render();
+          }
+        });
+        return;
+      }
+      var item = list[i++];
+      getEcho(item, function (status, text) {
+        if (!alive()) return;
+        var identity = status === 200 && identify(text);
+        if (identity) {
+          var result = {kind:identity.kind,url:item.url,detail:identity.detail};
+          recordServer(result);
+          if (!primaryOnline && item.configured) primaryOnline = result;
+          if (!found && !item.configured) found = result;
+          render();
+        }
+        next();
+      });
+    }
+    next();
+  }
+
+  function connectCandidate(candidate, replaceSlot) {
+    if (busy || !candidate) return;
+    var revision = scopeRevision;
+    var list = addresses(), matched = null;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].url === candidate.url && list[i].configured) matched = list[i];
+    }
+    // Selecting a saved endpoint changes only the active slot, not the URLs.
+    if (matched) {
+      busy = true;
+      getEcho(matched, function (status, text) {
+        busy = false;
+        if (revision !== scopeRevision) return;
+        if (status !== 200 || !identify(text)) { show('offline', '', '', 'Выбранный сервер не отвечает'); return; }
+        Lampa.Storage.set('torrserver_use_link', matched.slot);
+        check(false);
+      });
       return;
     }
-    var candidate = found, revision = scopeRevision;
+    if (String(Lampa.Storage.get('torrserver_auth', false)) === 'true') {
+      show('found', candidate.kind, candidate.url, 'Проверьте авторизацию в настройках TorrServer; адрес не изменён');
+      return;
+    }
+    var primary = normalize(Lampa.Storage.get('torrserver_url', ''));
+    var secondary = normalize(Lampa.Storage.get('torrserver_url_two', ''));
+    var slot = !primary ? 'one' : !secondary ? 'two' : '';
+    if (!slot && (replaceSlot === 'one' || replaceSlot === 'two')) slot = replaceSlot;
+    if (!slot) {
+      if (Lampa.Select && typeof Lampa.Select.show === 'function') {
+        Lampa.Select.show({
+          title:'Оба адреса заняты. Какой заменить?',
+          items:[{title:'Основной · ' + escapeText(primary),value:'one'},{title:'Дополнительный · ' + escapeText(secondary),value:'two'}],
+          onBack:returnToSettings,
+          onSelect:function (item) {returnToSettings(); connectCandidate(candidate,item.value);}
+        });
+      } else show('found', candidate.kind, candidate.url, 'Оба адреса заняты: освободите один в настройках TorrServer');
+      return;
+    }
     busy = true;
     function apply(result) {
       busy = false;
-      if (revision !== scopeRevision || candidate !== found) {
-        found = null; show('offline', '', '', 'Подсеть изменилась, повторите поиск'); return;
-      }
-      if (!result) { found = null; show('offline', '', '', 'Найденный сервер больше не отвечает'); return; }
-      // A deliberate click on this button is the only write to connection settings.
-      Lampa.Storage.set('torrserver_url', candidate.url);
-      Lampa.Storage.set('torrserver_use_link', 'one');
-      found = null;
-      check(false);
+      if (revision !== scopeRevision) { show('offline', '', '', 'Подсеть изменена, повторите поиск'); return; }
+      if (!result) { show('offline', '', '', 'Найденный сервер больше не отвечает'); return; }
+      Lampa.Storage.set(slot === 'one' ? 'torrserver_url' : 'torrserver_url_two', candidate.url);
+      Lampa.Storage.set('torrserver_use_link', slot);
+      if (inScope(candidate.url, chosenPrefix(false))) Lampa.Storage.set(LAST, candidate.url);
+      found = null; check(false);
     }
     if (candidate.url === 'http://127.0.0.1:8090') {
-      getEcho({url: candidate.url, configured: false}, function (status, text) {
-        apply(status === 200 && identify(text));
-      });
-    } else {
-      var prefix = chosenPrefix(false);
-      if (!prefix || cachedAddress(prefix) !== candidate.url) {
-        busy = false;
-        found = null; show('offline', '', '', 'Подсеть изменилась, повторите поиск'); return;
-      }
+      getEcho({url:candidate.url,configured:false}, function (status,text) {apply(status===200 && identify(text));});
+    } else if (inScope(candidate.url, chosenPrefix(false))) {
       probe(candidate.url, apply);
+    } else {
+      busy = false; show('offline', '', '', 'Подсеть изменилась, повторите поиск');
     }
+  }
+
+  function escapeText(text) {
+    return String(text || '').replace(/[&<>"']/g,function (ch) {
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];
+    });
+  }
+  function returnToSettings() {
+    if (Lampa.Controller && typeof Lampa.Controller.toggle === 'function') Lampa.Controller.toggle('settings_component');
+  }
+
+  function useFound() {
+    if (busy) return;
+    if (found) recordServer(found);
+    // If the user goes straight to the chooser, verify every saved address that
+    // has not yet been checked. No full subnet scan is needed to switch slots.
+    var missing = addresses().filter(function (item) {
+      return item.configured && !servers.some(function (server) {return server.url === item.url;});
+    });
+    if (!missing.length) { showChooser(); return; }
+    var i = 0, rev = scopeRevision, row = applyRow;
+    busy = true;
+    function next() {
+      if (rev !== scopeRevision || (row && row !== applyRow)) { busy = false; return; }
+      if (i === missing.length) { busy = false; render(); showChooser(); return; }
+      var item = missing[i++];
+      getEcho(item,function(status,text) {
+        if (rev !== scopeRevision || (row && row !== applyRow)) {busy = false;return;}
+        var identity = status === 200 && identify(text);
+        if (identity) recordServer({kind:identity.kind,url:item.url,detail:identity.detail});
+        next();
+      });
+    }
+    next();
+  }
+
+  function showChooser() {
+    if (!servers.length) return;
+    if (Lampa.Select && typeof Lampa.Select.show === 'function') {
+      var controller = 'settings_component';
+      try { controller = Lampa.Controller.enabled().name || controller; } catch (e) {}
+      var options = servers.slice();
+      var list = addresses(), active = list[0] && list[0].configured ? list[0].url : '';
+      function back() {
+        if (Lampa.Controller && typeof Lampa.Controller.toggle === 'function') Lampa.Controller.toggle(controller);
+      }
+      Lampa.Select.show({
+        title:'Выберите сервер',
+        items:options.map(function (item,i) {
+          return {title:escapeText(item.kind + ' · ' + item.url), subtitle:escapeText(item.detail || ''), value:String(i), selected:item.url===active};
+        }),
+        onBack:back,
+        onSelect:function (item) {back(); var index=Number(item.value); if (index>=0 && index<options.length && index%1===0) connectCandidate(options[index]);}
+      });
+    } else if (servers.length === 1) connectCandidate(servers[0]);
+    else show(current.state, current.kind, current.url, 'В этом клиенте нет диалога выбора');
   }
 
   function init() {
@@ -413,7 +574,8 @@
       onChange: function () {
         scopeRevision++;
         if (scanCancel) scanCancel();
-        if (found) { found = null; show('offline', '', '', 'Подсеть изменена, повторите поиск'); }
+        servers = [];
+        if (found) { found = null; show('offline', '', '', 'Подсеть изменена, повторите поиск'); } else render();
       }
     });
     Lampa.SettingsApi.addParam({
@@ -429,7 +591,7 @@
       component: COMPONENT,
       param: { name: 'crabserver_discovery_run', type: 'button' },
       field: { name: 'Найти сервер сейчас', description: 'Поиск только по выбранной домашней подсети, порт 8090' },
-      onChange: function () { check(true, true); }
+      onChange: manualFind
     });
     Lampa.SettingsApi.addParam({
       component: COMPONENT,
@@ -440,7 +602,7 @@
     Lampa.SettingsApi.addParam({
       component: COMPONENT,
       param: { name: 'crabserver_discovery_use', type: 'button' },
-      field: { name: 'Подключить найденный сервер', description: 'Сначала найдите сервер' },
+      field: { name: 'Выбрать сервер', description: 'Сначала найдите сервер' },
       onRender: function (item) { applyRow = element(item); render(); },
       onChange: useFound
     });
