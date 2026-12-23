@@ -144,7 +144,13 @@
     return function () { finish(null, true); };
   }
 
-  function getEcho(item, done) {
+  function configuredAuth(item) {
+    if (!item.configured || String(Lampa.Storage.get('torrserver_auth', false)) !== 'true') return '';
+    var pair = Lampa.Storage.get('torrserver_login', '') + ':' + Lampa.Storage.get('torrserver_password', '');
+    return 'Basic ' + btoa(unescape(encodeURIComponent(pair)));
+  }
+
+  function browserEcho(item, done) {
     var xhr, finished = false;
     function end(status, text) {
       if (finished) return;
@@ -156,21 +162,69 @@
       xhr.open('GET', item.url + '/echo', true);
       xhr.timeout = 7000;
       // Do not send stored credentials to an inferred, unconfigured address.
-      if (item.configured && String(Lampa.Storage.get('torrserver_auth', false)) === 'true') {
-        var pair = Lampa.Storage.get('torrserver_login', '') + ':' + Lampa.Storage.get('torrserver_password', '');
-        xhr.setRequestHeader('Authorization', 'Basic ' + btoa(unescape(encodeURIComponent(pair))));
-      }
+      var auth = configuredAuth(item);
+      if (auth) xhr.setRequestHeader('Authorization', auth);
       xhr.onload = function () { end(xhr.status, xhr.responseText); };
       xhr.onerror = xhr.ontimeout = xhr.onabort = function () { end(0); };
       xhr.send(null);
     } catch (e) { end(0); }
   }
 
+  // The Android client exposes a native HTTP bridge. Use it only for the
+  // user's configured endpoints and loopback, not for a range of unknown IPs:
+  // the bridge does not expose a no-redirect setting.
+  function getEcho(item, done) {
+    var supported = false;
+    try {
+      supported = typeof AndroidJS !== 'undefined' &&
+        typeof AndroidJS.httpReq === 'function' &&
+        Lampa.Platform && Lampa.Platform.is('android') &&
+        typeof Lampa.Reguest === 'function';
+    } catch (e) {}
+    if (!supported) { browserEcho(item, done); return; }
+
+    var finished = false, timer, url = item.url + '/echo', headers = {};
+    function finish(status, text, fallback) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      if (fallback) browserEcho(item, done);
+      else done(status, String(text || '').replace(/^\s+|\s+$/g, ''));
+    }
+    function sameUrl(a, b) {
+      if (a === b) return true;
+      try { return new URL(a).href === new URL(b).href; } catch (e) { return false; }
+    }
+    timer = setTimeout(function () { finish(0, '', true); }, 6500);
+    try {
+      var auth = configuredAuth(item);
+      if (auth) headers.Authorization = auth;
+      var req = new Lampa.Reguest();
+      req.timeout(5000);
+      req.native(url, function (res) {
+        if (typeof res === 'string') {
+          try { res = JSON.parse(res); } catch (e) { res = null; }
+        }
+        if (!res || !res.currentUrl || !sameUrl(res.currentUrl, url) || typeof res.body !== 'string') {
+          finish(0, '', true);
+          return;
+        }
+        finish(200, res.body, false);
+      }, function (err) {
+        var status = Number(err && (err.status || err.code));
+        if (status >= 400 && status <= 599) finish(status, '', false);
+        else finish(0, '', true);
+      }, null, {method:'GET', type:'GET', dataType:'json', returnHeaders:true, timeout:5000, headers:headers});
+    } catch (e) { finish(0, '', true); }
+  }
+
   function identify(text) {
-    var crab = /^CrabServer[\s.:_-]+v?(\d+(?:\.\d+)*(?:[-+][\w.-]+)?)$/i.exec(text);
+    var crab = /^(?:1\.2\s+)?CrabServer[\s.:_-]+v?(\d+(?:\.\d+)*(?:[-+][\w.-]+)?)$/i.exec(text);
     if (crab) return { kind: 'CrabServer', detail: 'v' + crab[1] };
     var torr = /^(MatriX\.\d+(?:\.\d+)*(?:[-+][\w.-]+)?)$/i.exec(text);
     if (torr) return { kind: 'TorrServer', detail: torr[1] };
+    var legacy = /^(1\.2\.\d+(?:\.\d+)*)$/.exec(text);
+    if (legacy) return { kind: 'TorrServer', detail: legacy[1] };
     return null;
   }
 
@@ -450,3 +504,4 @@
   }
   tryStart(false);
 })();
+
