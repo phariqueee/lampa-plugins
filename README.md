@@ -7,7 +7,7 @@
 | Программа | Скачать |
 | --- | --- |
 | **CrabServer Setup для Windows (x64)** | [CrabServer-Setup.exe](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/windows/CrabServer-Setup.exe) · [Инструкция](windows/README.md) |
-| **CrabServer TV 0.1.1 — Android 7+** | [ARM64 — 13,22 МБ](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.1-arm64-v8a.apk) · [ARMv7 — 11,93 МБ](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.1-armeabi-v7a.apk) · [x86 — 14,32 МБ](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.1-x86.apk) · [x86_64 — 14,03 МБ](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.1-x86_64.apk) · [Инструкция](android/README.md) |
+| **CrabServer TV 0.1.1 — Android 7+** | **[Universal — 51,1 МБ](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v0.1.1/CrabServer-TV-0.1.1-universal.apk)** · [ARM64 — 13,22 МБ](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.1-arm64-v8a.apk) · [ARMv7 — 11,93 МБ](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.1-armeabi-v7a.apk) · [x86 — 14,32 МБ](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.1-x86.apk) · [x86_64 — 14,03 МБ](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.1-x86_64.apk) · [Инструкция](android/README.md) |
 | Lampa Desktop — Windows, macOS, Linux | [Релизы независимого клиента Kolovatoff](https://github.com/Kolovatoff/lampa-desktop/releases/latest) |
 | Lampa — Android / Android TV / Google TV | [APK](https://github.com/lampa-app/LAMPA/releases/latest/download/app-lite-release.apk) · [Релизы](https://github.com/lampa-app/LAMPA/releases) |
 | Lampa в браузере | [Веб-версия](https://yumata.github.io/lampa/) |
@@ -16,7 +16,7 @@
 | TorrServer — ПК | [YouROK / TorrServer](https://github.com/YouROK/TorrServer/releases/latest) |
 | TorrServe — Android / Android TV | [YouROK / TorrServe](https://github.com/YouROK/TorrServe/releases/latest) |
 
-Универсальная сборка CrabServer TV для всех четырёх архитектур готова; её публичная загрузка в [Releases](https://github.com/phariqueee/lampa-plugins/releases) ещё в процессе. Компактные APK доступны по ссылкам выше. Для большинства современных ТВ выбирайте ARM64, для 32-битных — ARMv7. Архитектуру ОС можно проверить через ADB: `adb shell getprop ro.product.cpu.abilist`.
+Универсальная сборка поддерживает все четыре архитектуры. Если не знаете ABI, скачайте **[универсальный APK](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v0.1.1/CrabServer-TV-0.1.1-universal.apk)** из [релиза 0.1.1](https://github.com/phariqueee/lampa-plugins/releases/tag/tv-v0.1.1). Компактные APK доступны по ссылкам выше. Для большинства современных ТВ выбирайте ARM64, для 32-битных — ARMv7. Архитектуру ОС можно проверить через ADB: `adb shell getprop ro.product.cpu.abilist`.
 
 ### Плагин Lampa
 

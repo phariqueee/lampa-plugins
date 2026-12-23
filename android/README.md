@@ -6,12 +6,13 @@
 
 | ABI (архитектура ОС) | Размер | APK |
 | --- | ---: | --- |
+| **Universal (все четыре ABI)** | **51,1 МБ** | **[Универсальный APK](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v0.1.1/CrabServer-TV-0.1.1-universal.apk)** |
 | arm64-v8a | 13,22 МБ | [ARM64](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.1-arm64-v8a.apk) |
 | armeabi-v7a | 11,93 МБ | [ARMv7](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.1-armeabi-v7a.apk) |
 | x86 | 14,32 МБ | [x86](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.1-x86.apk) |
 | x86_64 | 14,03 МБ | [x86_64](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.1-x86_64.apk) |
 
-Универсальная сборка (51,1 МБ, все четыре ABI) готова; её публикация в [Releases](https://github.com/phariqueee/lampa-plugins/releases) ещё в процессе.
+Если не знаете архитектуру устройства, выберите универсальный APK. [Страница официального релиза проекта 0.1.1](https://github.com/phariqueee/lampa-plugins/releases/tag/tv-v0.1.1).
 
 [SHA-256](SHA256SUMS) · [Архив исходников](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.1-source.zip) · [Плагин Lampa и Windows-установщик](../README.md)
 
