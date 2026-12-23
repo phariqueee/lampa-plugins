@@ -9,6 +9,7 @@
   var AUTO = 'crabserver_discovery_auto';
   var SUBNET = 'crabserver_discovery_subnet';
   var LAST = 'crabserver_discovery_last';
+  var LIBRARY_BUTTON = 'crabserver_library_button';
   var SCAN_PORT = 8090, CONCURRENCY = 10, SCAN_TIMEOUT = 1800;
   var COMPANION_URL = 'http://127.0.0.1:8091/discovery';
   var COMPANION_TIMEOUT = 2200, COMPANION_ATTEMPTS = 30, COMPANION_RETRY = 1000, COMPANION_WINDOW = 30000;
@@ -759,6 +760,85 @@
     else show(current.state, current.kind, current.url, 'В этом клиенте нет диалога выбора');
   }
 
+  // The card shortcut opens only the user's already-populated local library.
+  // It never searches the film title, adds a torrent or requests an external provider.
+  function activeLibraryServer() {
+    var slot = String(Lampa.Storage.get('torrserver_use_link', 'one')) === 'two' ? 'two' : 'one';
+    var url = normalize(Lampa.Storage.get(slot === 'two' ? 'torrserver_url_two' : 'torrserver_url', ''));
+    var parts = /^https?:\/\/(\d{1,3}\.\d{1,3}\.\d{1,3})\.(\d{1,3})(?::(\d{1,5}))?$/i.exec(url);
+    if (!parts || (parts[3] && (+parts[3] < 1 || +parts[3] > 65535))) return '';
+    return (+parts[2] >= 1 && +parts[2] <= 254 && (parts[1] === '127.0.0' || privatePrefix(parts[1]))) ? url : '';
+  }
+  function libraryNotice(text) {
+    if (Lampa.Noty && typeof Lampa.Noty.show === 'function') Lampa.Noty.show(text);
+  }
+  function libraryEnabled() {
+    return String(Lampa.Storage.get(LIBRARY_BUTTON, true)) !== 'false';
+  }
+  function libraryCapable() {
+    return Lampa.Component && typeof Lampa.Component.get === 'function' && Lampa.Component.get('mytorrents') &&
+      ((Lampa.Router && typeof Lampa.Router.call === 'function') || (Lampa.Activity && typeof Lampa.Activity.push === 'function'));
+  }
+  var libraryTicket = 0;
+  function openLibrary(card) {
+    var ticket = ++libraryTicket, url = activeLibraryServer(), revision = scopeRevision;
+    if (!libraryEnabled() || !libraryCapable()) return;
+    if (!url) { libraryNotice('Сначала выберите локальный CrabServer в настройках плагина'); return; }
+    if (String(Lampa.Storage.get('torrserver_auth', false)) === 'true') {
+      libraryNotice('Для сервера с паролем откройте штатную библиотеку Lampa'); return;
+    }
+    if (Lampa.Platform && Lampa.Platform.is('android') && String(Lampa.Storage.get('internal_torrclient', false)) !== 'true') {
+      libraryNotice('Сначала выберите CrabServer после успешной проверки встроенного клиента'); return;
+    }
+    function stillActive() {
+      if (ticket !== libraryTicket || revision !== scopeRevision || url !== activeLibraryServer() || !libraryEnabled()) return false;
+      if (card && Lampa.Activity && typeof Lampa.Activity.active === 'function' && Lampa.Activity.active() !== card) return false;
+      return true;
+    }
+    function failed() {
+      if (!stillActive()) return;
+      if (/^https?:\/\/(?:[a-z0-9-]+\.)*bylampa\.online\.?(?::[0-9]+)?$/i.test(currentWebOrigin()))
+        libraryNotice('Проверьте WAF CrabServer: ядро 0.4.0 блокирует домен byLampa.');
+      else libraryNotice('CrabServer недоступен из Lampa. Проверьте адрес и разрешение доступа');
+    }
+    // Browser/WebView probe only, not the native companion. Never alter the active settings.
+    probe(url, function (result) {
+      if (!stillActive()) return;
+      if (!result || result.kind !== 'CrabServer') { failed(); return; }
+      if (typeof fetch !== 'function' || typeof AbortController !== 'function') { failed(); return; }
+      var ctrl = new AbortController(), completed = false;
+      var timer = setTimeout(function () {ctrl.abort(); finish(false);},3000);
+      function finish(ok) {
+        if (completed) return;
+        completed = true; clearTimeout(timer);
+        if (!stillActive()) return;
+        if (!ok) {failed(); return;}
+        if (Lampa.Router && typeof Lampa.Router.call === 'function') Lampa.Router.call('mytorrents', {title:'Моя библиотека CrabServer'});
+        else Lampa.Activity.push({url:'',title:'Моя библиотека CrabServer',component:'mytorrents',page:1});
+      }
+      try {
+        fetch(url+'/settings',{method:'POST',body:'{"action":"get"}',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'},credentials:'omit',redirect:'error',cache:'no-store',signal:ctrl.signal})
+          .then(function(resp){if(resp.status!==200 || resp.redirected) throw new Error('settings'); return resp.json();})
+          .then(function(data){finish(!!data && typeof data.CacheSize!=='undefined');},function(){finish(false);});
+      } catch (e) {finish(false);}
+    });
+  }
+  function addLibraryButton(e) {
+    if (!e || e.type !== 'complite' || !libraryEnabled() || !libraryCapable()) return;
+    var root = e.body || (e.object && e.object.activity && e.object.activity.render && e.object.activity.render());
+    if (!root || typeof root.find !== 'function' || typeof window.$ !== 'function') return;
+    if (root.find('.view--crabserver-library').length) return;
+    var container = root.find('.full-start-new__buttons').first();
+    if (!container.length) container = root.find('.full-start__buttons').first();
+    if (!container.length) return;
+    var button = window.$('<div class="full-start__button selector view--crabserver-library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v14H4z"/><path d="m10 9 5 3-5 3z"/></svg><span>Смотреть из CrabServer</span></div>');
+    button.on('hover:enter', function () {
+      var card = Lampa.Activity && typeof Lampa.Activity.active === 'function' ? Lampa.Activity.active() : null;
+      openLibrary(card);
+    });
+    container.append(button);
+  }
+
   function init() {
     if (initialized) return;
     initialized = true;
@@ -821,6 +901,12 @@
       onRender: function (item) { applyRow = element(item); render(); },
       onChange: useFound
     });
+    Lampa.SettingsApi.addParam({
+      component: COMPONENT,
+      param: { name: LIBRARY_BUTTON, type: 'trigger', default: true },
+      field: { name: 'Кнопка просмотра в карточке', description: 'Открывает собственную библиотеку выбранного CrabServer. Не добавляет источники фильмов.' }
+    });
+    if (Lampa.Listener && typeof Lampa.Listener.follow === 'function') Lampa.Listener.follow('full', addLibraryButton);
     if (Lampa.Settings && Lampa.Settings.listener) {
       Lampa.Settings.listener.follow('open', function (e) {
         var root = element(e.body);
