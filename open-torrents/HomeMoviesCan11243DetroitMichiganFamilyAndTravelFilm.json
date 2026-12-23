@@ -1,0 +1,35 @@
+{
+  "metadata": {
+    "identifier": "HomeMoviesCan11243DetroitMichiganFamilyAndTravelFilm",
+    "title": "Home Movies: Can 11243: Detroit, Michigan Family and Travel Film",
+    "mediatype": "movies",
+    "collection": [
+      "prelingerhomemovies",
+      "prelinger"
+    ],
+    "licenseurl": "http://creativecommons.org/licenses/by/3.0/"
+  },
+  "files": [
+    {
+      "name": "11243.ia.mp4",
+      "format": "h.264 IA"
+    },
+    {
+      "name": "11243.m4v",
+      "format": "MPEG4"
+    },
+    {
+      "name": "11243.mp4",
+      "format": "h.264"
+    },
+    {
+      "name": "11243.ogv",
+      "format": "Ogg Video"
+    },
+    {
+      "name": "HomeMoviesCan11243DetroitMichiganFamilyAndTravelFilm_archive.torrent",
+      "format": "Archive BitTorrent",
+      "btih": "bbf011e89262fc0b7e9f793377593f50f9088cc6"
+    }
+  ]
+}

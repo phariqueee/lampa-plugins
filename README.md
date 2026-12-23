@@ -55,6 +55,10 @@ https://cdn.jsdelivr.net/gh/phariqueee/lampa-plugins@cs/c.js
 | Оригинальный CrabPlay для Android | [Sheinices / CrabPlay](https://github.com/Sheinices/CrabPlay/releases/latest) |
 | Оригинальный TorrServer / TorrServe (необязательно) | [TorrServer](https://github.com/YouROK/TorrServer/releases/latest) · [TorrServe](https://github.com/YouROK/TorrServe/releases/latest) |
 
+## Дополнительный модуль: открытые раздачи
+
+[Открытые раздачи для Lampa](open-torrents/README.md) — независимый парсер трёх открытых коллекций Internet Archive с проверкой лицензии и официального торрент-файла, сортировка по доступной статистике сидов и пиров через необязательный локальный Torznab. Устанавливается отдельной ссылкой, не изменяет текущий плагин обнаружения серверов. 18 автоматических проверок пройдены; реальный просмотр на устройстве ещё не подтверждён.
+
 ## 2. Выберите схему подключения
 
 | Сценарий | Где работает ядро | Адрес в Lampa |

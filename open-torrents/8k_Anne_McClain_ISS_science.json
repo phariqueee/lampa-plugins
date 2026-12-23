@@ -1,0 +1,27 @@
+{
+  "metadata": {
+    "identifier": "8k_Anne_McClain_ISS_science",
+    "title": "8k_Anne_McClain_ISS_science",
+    "mediatype": "movies",
+    "collection": [
+      "jsc-pao-video-collection",
+      "nasa"
+    ],
+    "licenseurl": "http://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "files": [
+    {
+      "name": "8k_Anne_McClain_ISS_science.mov",
+      "format": "QuickTime"
+    },
+    {
+      "name": "8k_Anne_McClain_ISS_science.mp4",
+      "format": "h.264"
+    },
+    {
+      "name": "8k_Anne_McClain_ISS_science_archive.torrent",
+      "format": "Archive BitTorrent",
+      "btih": "0fa4831455d905174a2ec64d6612c1b5f40225e2"
+    }
+  ]
+}
