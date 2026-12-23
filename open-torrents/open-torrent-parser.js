@@ -131,7 +131,7 @@
   function chooseRows(rows,focus,partial) {
     if(!rows.length){notice('Открытых раздач с подтверждённой лицензией не найдено');controller(focus);return;}
     var items=rows.map(function(r,i){return {title:esc(r.title),subtitle:esc(r.collection+' · '+licenseLabel(r.license)+' · сиды '+(r.seeders===null?'—':r.seeders)+' · пиры '+(r.peers===null?'—':r.peers)),index:i};});
-    Lampa.Select.show({title:'Открытые раздачи'+(partial?' (частично)':''),items:items,onBack:function(){cancel();controller(focus);},onSelect:function(item){var r=rows[item.index];if(!r)return;Lampa.Select.show({title:esc(r.title),items:[{title:'Открыть в CrabServer',subtitle:esc(r.creator+' · '+r.license)},{title:'Источник и лицензия',subtitle:esc(r.details)}],onBack:function(){chooseRows(rows,focus,partial);},onSelect:function(choice){if(choice.title==='Открыть в CrabServer')openSelected(r,focus);else{try{if(Lampa.Android&&typeof Lampa.Android.openBrowser==='function')Lampa.Android.openBrowser(r.details);else if(typeof window.open==='function')window.open(r.details,'_blank','noopener,noreferrer');else notice(esc(r.details));}catch(e){notice(esc(r.details));}chooseRows(rows,focus,partial);}}});}});
+    Lampa.Select.show({title:'Открытые раздачи'+(partial?' (частично)':''),items:items,onBack:function(){cancel();controller(focus);},onSelect:function(item){var r=rows[item.index];if(!r)return;Lampa.Select.show({title:r.title,items:[{title:'Открыть в CrabServer',subtitle:esc(r.creator+' · '+r.license)},{title:'Источник и лицензия',subtitle:esc(r.details)}],onBack:function(){chooseRows(rows,focus,partial);},onSelect:function(choice){if(choice.title==='Открыть в CrabServer')openSelected(r,focus);else{try{if(Lampa.Android&&typeof Lampa.Android.openBrowser==='function')Lampa.Android.openBrowser(r.details);else if(typeof window.open==='function')window.open(r.details,'_blank','noopener,noreferrer');else notice(esc(r.details));}catch(e){notice(esc(r.details));}chooseRows(rows,focus,partial);}}});}});
   }
   function search(title,focus) {
     if(!enabled()||!capable())return;var q=queryString(title);if(q.length<2){notice('Введите название для поиска');return;}
@@ -148,11 +148,12 @@
   }
   function init() {
     if(started||!capable()||!Lampa.SettingsApi||!Lampa.Listener)return;started=true;
+    if(Lampa.Manifest) Lampa.Manifest.plugins={type:'other',version:'1.0.0',name:'Открытые раздачи',description:'Поиск открыто лицензированного видео в архивах и статистика локального Torznab',component:COMPONENT};
     Lampa.SettingsApi.addComponent({component:COMPONENT,name:'Открытые раздачи',icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg>'});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:ENABLE,type:'trigger',default:true},field:{name:'Кнопка в карточке',description:'Поиск только по открытым каталогам с лицензией'}});
-    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:QUERY,type:'input',default:'',values:''},field:{name:'Название для поиска'}});
+    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:QUERY,type:'input',default:'',values:'',placeholder:'Введите название'},field:{name:'Название для поиска'}});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crab_open_torrent_run',type:'button'},field:{name:'Найти открытые раздачи'},onChange:function(){search(Lampa.Storage.get(QUERY,''),'settings_component');}});
-    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:INDEXER,type:'input',default:'',values:''},field:{name:'Torznab (необязательно)',description:'Один законный локальный индексатор; только статистика по подтверждённым хешам'}});
+    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:INDEXER,type:'input',default:'',values:'',placeholder:'Не настроен'},field:{name:'Torznab (необязательно)',description:'Один законный локальный индексатор; только статистика по подтверждённым хешам'}});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crab_open_torrent_key_session',type:'button'},field:{name:'Ключ локального Torznab',description:'Необязательно. Введите один раз до перезапуска, ключ не сохраняется.'},onChange:function(){if(!Lampa.Input||typeof Lampa.Input.edit!=='function'){notice('В этом клиенте ввод ключа недоступен');return;}Lampa.Input.edit({title:'Ключ локального Torznab (только на текущий запуск)',value:'',password:true,nosave:true,confirmOnly:true},function(value){if(setKey(value))notice(value?'Ключ принят на текущий запуск':'Ключ очищен');else notice('Некорректный формат ключа');});}});
     Lampa.Listener.follow('full',cardButton);
   }
