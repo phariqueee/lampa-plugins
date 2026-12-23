@@ -596,7 +596,10 @@
         Lampa.Storage.set('internal_torrclient',true);
         if(Lampa.Noty&&Lampa.Noty.show) Lampa.Noty.show('Встроенный клиент Lampa включён');
       } else if(Lampa.Noty&&Lampa.Noty.show) {
-        Lampa.Noty.show('CrabServer отвечает, но WebView не прошёл проверку. Разрешите точный адрес Lampa в CrabServer TV.');
+        var origin=currentWebOrigin();
+        if (/^https?:\/\/(?:[a-z0-9-]+\.)*bylampa\.online\.?(?::[0-9]+)?$/i.test(origin))
+          Lampa.Noty.show('Домен byLampa блокируется встроенным WAF CrabServer 0.4.0. Для прямого режима выберите поддерживаемый источник Lampa.');
+        else Lampa.Noty.show('CrabServer отвечает, но WebView не прошёл проверку. Разрешите точный адрес Lampa в CrabServer TV.');
       }
     }
     try {
