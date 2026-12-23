@@ -14,6 +14,23 @@ https://cdn.jsdelivr.net/gh/phariqueee/lampa-plugins@cs/c.js
 
 [Исходник плагина](crabserver-settings.js) · [Сообщить о проблеме](https://github.com/phariqueee/lampa-plugins/issues)
 
+## Скачать всё необходимое
+
+Сначала установите клиент Lampa, затем запустите один из серверов. Плагин устанавливается по короткой ссылке выше.
+
+| Устройство / приложение | Где скачать |
+| --- | --- |
+| Windows x64, macOS, Linux — Lampa Desktop | [Релизы независимого клиента Kolovatoff](https://github.com/Kolovatoff/lampa-desktop/releases/latest) |
+| Windows — оригинальная portable-сборка Lampa v1.4.1 | [x64](https://github.com/yumata/lampa/releases/download/v1.4.1/lampa-portable.zip) · [x86](https://github.com/yumata/lampa/releases/download/v1.4.1/lampa-portable_ia32.zip) (архивная версия; совместимость новых функций может отличаться) |
+| Android, Android TV, Google TV — Lampa | [Скачать APK](https://github.com/lampa-app/LAMPA/releases/latest/download/app-lite-release.apk) · [Все релизы](https://github.com/lampa-app/LAMPA/releases) |
+| Браузер | [Веб-версия Lampa](https://yumata.github.io/lampa/) (доступ к локальной сети зависит от браузера) |
+| CrabServer — Windows, macOS, Linux | [Официальные релизы Sheinices](https://github.com/Sheinices/CrabServer/releases/latest) · [Windows x64](https://github.com/Sheinices/CrabServer/releases/latest/download/CrabServer-windows-amd64.zip) |
+| CrabPlay с CrabServer — Android / Android TV | [Официальные релизы CrabPlay](https://github.com/Sheinices/CrabPlay/releases/latest); выберите `-universal.apk`, затем установите модуль сервера через приложение. |
+| TorrServer — ПК и другие платформы | [Официальные релизы YouROK](https://github.com/YouROK/TorrServer/releases/latest) |
+| TorrServe — Android / Android TV | [Официальные релизы YouROK](https://github.com/YouROK/TorrServe/releases/latest) |
+
+Для Windows распакуйте portable-архив или установите выбранную desktop-версию. На Android TV скачайте APK из указанного репозитория и установите через файловый менеджер; разрешение установки из этого источника выдавайте только для доверенного файла. Разные сборки клиентов могут отличаться по интерфейсу и сетевым возможностям.
+
 ## Что умеет плагин
 
 - Показывает состояние CrabServer или TorrServer в самом низу главного меню настроек, не изменяя шапку Lampa.
@@ -110,6 +127,7 @@ https://cdn.jsdelivr.net/gh/phariqueee/lampa-plugins@cs/c.js
 - **[lampa-app / LAMPA](https://github.com/lampa-app/LAMPA)** — исходники Android-клиента и его JavaScript-интерфейса.
 - **[Andrea Giammarchi (WebReflection)](https://github.com/WebReflection) и контрибьюторы [LinkeDOM](https://github.com/WebReflection/linkedom)** — библиотека DOM, использованная при проверке плагина.
 - **Команды Android Developers и Chrome for Developers** — [документация сетевого обнаружения Android](https://developer.android.com/develop/connectivity/wifi/use-nsd) и [ограничений доступа к локальной сети](https://developer.chrome.com/docs/modern-web-guidance/guides/security/local-network-access).
+- **[Kolovatoff](https://github.com/Kolovatoff/lampa-desktop)** — дополнительный вариант настольного клиента Lampa.
 - **Команда [jsDelivr](https://www.jsdelivr.com/)** — доставка JavaScript через CDN.
 
 Это независимый плагин. Lampa, byLampa, CrabServer и TorrServer — отдельные проекты их разработчиков.
