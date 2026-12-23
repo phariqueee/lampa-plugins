@@ -58,32 +58,55 @@
     var style = document.createElement('style');
     style.id = STYLE_ID;
     style.textContent =
-      '#' + WIDGET_ID + '{display:flex;align-items:center;gap:7px;max-width:42vw;margin:0 12px;padding:5px 9px;border-radius:8px;background:rgba(127,127,127,.13);color:inherit;font-size:13px;line-height:1.25;white-space:nowrap;overflow:hidden;}' +
-      '#' + WIDGET_ID + ' .crabserver-dot{width:9px;height:9px;min-width:9px;border-radius:50%;background:#999;box-shadow:0 0 7px currentColor;}' +
+      '#' + WIDGET_ID + '{display:inline-flex;vertical-align:middle;align-items:center;gap:6px;margin:0 8px;padding:0 5px;color:inherit;font-size:12px;line-height:1;white-space:nowrap;max-width:180px;overflow:hidden;}' +
+      '#' + WIDGET_ID + ' .crabserver-dot{display:inline-block;width:9px;height:9px;min-width:9px;border-radius:50%;background:#999;box-shadow:0 0 6px currentColor;}' +
       '#' + WIDGET_ID + '.is-online .crabserver-dot{background:#25c768;color:#25c768;}' +
       '#' + WIDGET_ID + '.is-offline .crabserver-dot{background:#ed4545;color:#ed4545;}' +
       '#' + WIDGET_ID + ' .crabserver-label{overflow:hidden;text-overflow:ellipsis;}' +
-      '@media(max-width:600px){#' + WIDGET_ID + '{max-width:48vw;margin:0 5px;padding:4px 6px;font-size:11px;gap:5px;}}';
+      '@media(max-width:600px){#' + WIDGET_ID + '{margin:0 4px;gap:4px;font-size:11px;max-width:125px;}}';
     document.head.appendChild(style);
   }
 
-  function findHeader() {
-    return document.querySelector('.head__actions') ||
-      document.querySelector('.head .head__right') ||
-      document.querySelector('.head') ||
-      document.querySelector('header');
+  function findSearchButton() {
+    var selectors = [
+      '.head__action--search',
+      '.head__action.search',
+      '.head__search',
+      '[data-action="search"]',
+      '[aria-label*="search" i]',
+      '[title*="search" i]'
+    ];
+    for (var i = 0; i < selectors.length; i++) {
+      var found = document.querySelector(selectors[i]);
+      if (found) return found;
+    }
+    var actions = document.querySelectorAll('.head__action, .head__actions button, .head__actions a');
+    for (var j = 0; j < actions.length; j++) {
+      var el = actions[j];
+      var hint = ((el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('title') || '') + ' ' + (el.className || '')).toLowerCase();
+      if (hint.indexOf('search') >= 0 || hint.indexOf('поиск') >= 0) return el;
+    }
+    return null;
   }
 
   function renderWidget() {
     addStyles();
-    var host = findHeader();
+    var search = findSearchButton();
+    var host = search && search.parentNode;
+    if (!host) host = document.querySelector('.head__actions') ||
+      document.querySelector('.head .head__right') ||
+      document.querySelector('.head') ||
+      document.querySelector('header');
     if (!host) return false;
+
     var widget = document.getElementById(WIDGET_ID);
     if (!widget) {
       widget = document.createElement('div');
       widget.id = WIDGET_ID;
-      widget.innerHTML = '<span class="crabserver-dot"></span><span class="crabserver-label">CrabServer: проверка…</span>';
-      host.appendChild(widget);
+      widget.innerHTML = '<span class="crabserver-dot"></span><span class="crabserver-label">CrabServer</span>';
+    }
+    if (search && search.parentNode === host) {
+      if (widget.nextSibling !== search) host.insertBefore(widget, search);
     } else if (widget.parentNode !== host) {
       host.appendChild(widget);
     }
@@ -148,7 +171,7 @@
 
     // Lampa may rebuild the header while navigating between screens.
     var observer = new MutationObserver(function () {
-      if (!document.getElementById(WIDGET_ID)) renderWidget();
+      renderWidget();
     });
     observer.observe(document.body, { childList: true, subtree: true });
 
