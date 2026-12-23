@@ -9,7 +9,9 @@
   var AUTO = 'crabserver_discovery_auto';
   var SUBNET = 'crabserver_discovery_subnet';
   var LAST = 'crabserver_discovery_last';
-  var SCAN_PORT = 8090, CONCURRENCY = 10, SCAN_TIMEOUT = 1200;
+  var SCAN_PORT = 8090, CONCURRENCY = 10, SCAN_TIMEOUT = 1800;
+  var COMPANION_URL = 'http://127.0.0.1:8091/discovery';
+  var COMPANION_TIMEOUT = 2200, COMPANION_ATTEMPTS = 30, COMPANION_RETRY = 1000, COMPANION_WINDOW = 30000;
   var found = null, applyRow = null, servers = [];
   var scanCancel = null, scopeRevision = 0;
   var suggested = '';
@@ -123,10 +125,10 @@
     return function () { if (!finished) { controller.abort(); finish(null); } };
   }
 
-  function discover(prefix, skip, done, collectAll, onCandidate) {
+  function discover(prefix, skip, done, collectAll, onCandidate, onProgress) {
     // At most 254 hosts, one port, ten simultaneous requests. Stop after a
     // validated result (or cancel). No background polling.
-    var urls = [], i, cursor = 0, active = 0, stopped = false, cancels = [], results = [];
+    var urls = [], i, cursor = 0, active = 0, completed = 0, stopped = false, cancels = [], results = [];
     for (i = 1; i <= 254; i++) {
       var url = 'http://' + prefix + '.' + i + ':' + SCAN_PORT;
       if (skip.indexOf(url) === -1) urls.push(url);
@@ -146,6 +148,8 @@
         var cancel = probe(urls[cursor++], function (result) {
           active--;
           if (stopped) return;
+          completed++;
+          if (onProgress && (completed===urls.length || completed%10===0)) onProgress(completed,urls.length);
           if (result && !collectAll) finish(result, false);
           else {
             if (result) { results.push(result); if (onCandidate) onCandidate(result); }
@@ -158,6 +162,103 @@
     // Start asynchronously, after scanCancel is installed.
     setTimeout(pump, 0);
     return function () { finish(null, true); };
+  }
+
+  function nativeAvailable() {
+    try {
+      return typeof AndroidJS !== 'undefined' && typeof AndroidJS.httpReq === 'function' &&
+        Lampa.Platform && Lampa.Platform.is('android') && typeof Lampa.Reguest === 'function';
+    } catch (e) { return false; }
+  }
+
+  // Native companion snapshots may include services announced on non-default
+  // ports. Only canonical RFC1918 IPv4 and exact loopback are accepted, with
+  // explicit ports and without credentials, hostnames, paths or query strings.
+  function companionAddress(value) {
+    if (typeof value !== 'string' || value.length > 35) return '';
+    var m = /^http:\/\/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}):(\d{1,5})$/.exec(value);
+    if (!m) return '';
+    var a=+m[1], b=+m[2], c=+m[3], d=+m[4], port=+m[5];
+    if (a>255 || b>255 || c>255 || d>255 || !port || port>65535 || port===8091) return '';
+    if (value !== 'http://'+a+'.'+b+'.'+c+'.'+d+':'+port) return '';
+    if (a===127 && b===0 && c===0 && d===1) return value;
+    return d>=1 && d<=254 && privatePrefix(a+'.'+b+'.'+c) ? value : '';
+  }
+  function companionIdentity(item) {
+    if (!item || typeof item.version !== 'string' || item.version.length > 120) return null;
+    if (item.name === 'CrabServer') {
+      var crab = identify(item.version);
+      if (!crab && /^v?\d/.test(item.version)) crab=identify('CrabServer '+item.version);
+      return crab && crab.kind === item.name ? crab : null;
+    }
+    if (item.name === 'TorrServer') {
+      var torr = identify(item.version);
+      return torr && torr.kind === item.name ? torr : null;
+    }
+    return null;
+  }
+
+  // A read-only local companion endpoint: no subnet probes or credentials are
+  // issued through Android's redirect-following native HTTP bridge. Validate
+  // the final response URL as well as a bounded protocol payload.
+  function readCompanion(done) {
+    if (!nativeAvailable()) { done(null); return function () {}; }
+    var finished = false, timer, req;
+    function finish(snapshot) {
+      if (finished) return;
+      finished = true; clearTimeout(timer);
+      if (req && typeof req.clear === 'function') req.clear();
+      done(snapshot);
+    }
+    timer = setTimeout(function () { finish(null); }, COMPANION_TIMEOUT);
+    try {
+      req = new Lampa.Reguest();
+      req.timeout(1500);
+      req.native(COMPANION_URL, function (res) {
+        try {
+          if (typeof res === 'string') res=JSON.parse(res);
+          if (!res || res.currentUrl!==COMPANION_URL || typeof res.body!=='string' || res.body.length>65536) {finish(null);return;}
+          var body=JSON.parse(res.body);
+          if (!body || body.protocol!==1 || !Array.isArray(body.servers) || body.servers.length>256 || typeof body.scanning!=='boolean') {finish(null);return;}
+          var candidates=[], seen={};
+          body.servers.forEach(function (item) {
+            var url = item && companionAddress(item.url);
+            var identity = url && companionIdentity(item);
+            if (identity && !seen[url]) {
+              seen[url]=true;
+              candidates.push({url:url,kind:identity.kind,detail:identity.detail,source:'companion'});
+            }
+          });
+          finish({servers:candidates,scanning:body.scanning});
+        } catch(e) {finish(null);}
+      }, function () { finish(null); }, null, {method:'GET',type:'GET',dataType:'json',returnHeaders:true,timeout:1500,headers:{}});
+    } catch (e) {finish(null);}
+    return function () {finish(null);};
+  }
+
+  // No persistent timer: a bounded read of the ongoing companion scan during
+  // an explicit search/autostart only. This endpoint never starts a scan.
+  function collectCompanion(onSnapshot, done) {
+    var stopped=false, attempts=0, timer, cancel, mostRecent=null, deadline=Date.now()+COMPANION_WINDOW;
+    function finish(snapshot) {
+      if (stopped) return;
+      stopped=true;clearTimeout(timer);done(snapshot);
+    }
+    function next() {
+      if (stopped) return;
+      attempts++;
+      cancel=readCompanion(function (snapshot) {
+        if (stopped) return;
+        if (!snapshot) {finish(mostRecent);return;}
+        mostRecent=snapshot;onSnapshot(snapshot);
+        if (!snapshot.scanning || attempts>=COMPANION_ATTEMPTS || Date.now()+COMPANION_RETRY>=deadline) {finish(snapshot);return;}
+        timer=setTimeout(next,COMPANION_RETRY);
+      });
+    }
+    // Ensures caller installs its cancellation handle even if a native callback
+    // returns immediately on some clients.
+    timer=setTimeout(next,0);
+    return function () {if (!stopped) {stopped=true;clearTimeout(timer);if(cancel)cancel();}};
   }
 
   function configuredAuth(item) {
@@ -190,14 +291,7 @@
   // user's configured endpoints and loopback, not for a range of unknown IPs:
   // the bridge does not expose a no-redirect setting.
   function getEcho(item, done) {
-    var supported = false;
-    try {
-      supported = typeof AndroidJS !== 'undefined' &&
-        typeof AndroidJS.httpReq === 'function' &&
-        Lampa.Platform && Lampa.Platform.is('android') &&
-        typeof Lampa.Reguest === 'function';
-    } catch (e) {}
-    if (!supported) { browserEcho(item, done); return; }
+    if (!nativeAvailable()) { browserEcho(item, done); return; }
 
     var finished = false, timer, url = item.url + '/echo', headers = {};
     function finish(status, text, fallback) {
@@ -267,7 +361,10 @@
   function recordServer(result) {
     if (!result || !result.url) return;
     for (var i = 0; i < servers.length; i++) {
-      if (servers[i].url === result.url) { servers[i] = result; return; }
+      if (servers[i].url === result.url) {
+        if (result.source!=='companion' || servers[i].source==='companion') servers[i] = result;
+        return;
+      }
     }
     servers.push(result);
   }
@@ -282,9 +379,12 @@
     }
     if (applyRow) {
       var applyDescr = applyRow.querySelector('.settings-param__descr');
-      if (applyDescr) applyDescr.textContent = servers.length
-        ? 'Найдено: ' + servers.length + ' · ' + servers.map(function (item) {return item.kind + ' ' + item.url;}).join(' | ')
-        : 'Сначала найдите сервер';
+      if (applyDescr) {
+        var prefix = busy && current.state==='scanning' ? 'Дождитесь окончания поиска · ' : '';
+        applyDescr.textContent = prefix + (servers.length
+          ? 'Найдено: ' + servers.length + ' · ' + servers.map(function (item) {return item.kind + ' ' + item.url;}).join(' | ')
+          : 'Сначала найдите сервер');
+      }
     }
     if (detailRow) {
       var descr = detailRow.querySelector('.settings-param__descr');
@@ -322,7 +422,25 @@
       }
     }
     function fallback() {
-      // Only a user-selected private /24 may be searched.
+      if ((!autoEnabled() && !manual) || !allowScan || !nativeAvailable()) {browserFallback();return;}
+      var revision=scopeRevision;
+      show('scanning','','','Проверка CrabServer TV');
+      function stop() {if (scanCancel===stop) scanCancel=null;cancel();fail('Поиск отменён');}
+      var cancel=collectCompanion(function(){},function(snapshot){
+        scanCancel=null;
+        if (revision!==scopeRevision) {fail('Поиск отменён');return;}
+        if (snapshot && snapshot.servers.length) {
+          snapshot.servers.forEach(recordServer);
+          var first=snapshot.servers[0];
+          found=first;busy=false;
+          if (inScope(first.url,chosenPrefix(false))) Lampa.Storage.set(LAST,first.url);
+          show('found', first.kind, first.url, first.detail);
+        } else browserFallback();
+      });
+      scanCancel=stop;
+    }
+    function browserFallback() {
+      // Only a user-selected private /24 may be searched by the browser.
       var prefix = chosenPrefix(!!manual);
       if ((!autoEnabled() && !manual) || !prefix) {
         fail(manual && !prefix ? 'Укажите домашнюю подсеть /24' : '');
@@ -339,7 +457,7 @@
         }
         show('scanning', '', prefix + '.0/24');
         var skip = list.map(function (item) { return item.url; });
-        if (last) skip.push(last);
+        // A failed cached probe may be transient; the normal bounded sweep retries it once.
         scanCancel = discover(prefix, skip, function (result, cancelled) {
           scanCancel = null;
           if (result && revision === scopeRevision) remember(result);
@@ -405,19 +523,19 @@
     function next() {
       if (!alive()) return;
       if (i === list.length) {
-        if (!prefix) { done('Укажите домашнюю подсеть /24'); return; }
-        if (typeof fetch !== 'function' || typeof AbortController !== 'function') { done('Поиск по сети не поддерживается этим клиентом'); return; }
-        var skip = list.map(function (item) {return item.url;});
-        scanCancel = discover(prefix, skip, function (_results, stopped) {
-          if (revision !== scopeRevision) { done('Подсеть изменена'); return; }
-          done(stopped ? 'Поиск отменён' : 'Найдено: ' + servers.length);
-        }, true, function (result) {
-          if (!alive()) return;
-          if (!servers.some(function (item) { return item.url === result.url; })) {
-            if (!found || found.url === 'http://127.0.0.1:8090') { found = result; Lampa.Storage.set(LAST, result.url); }
-            recordServer(result); render();
-          }
-        });
+        if (nativeAvailable()) {
+          var cancelCompanion=collectCompanion(function(snapshot) {
+            if (!alive()) return;
+            snapshot.servers.forEach(recordServer);
+            if (snapshot.scanning) show('scanning','','','CrabServer TV ищет устройства…');
+          },function(snapshot) {
+            if (!alive()) return;
+            if (snapshot && snapshot.servers.length) {
+              done(snapshot.scanning ? 'CrabServer TV продолжает поиск — повторите позже' : 'Найдено: '+servers.length+' · CrabServer TV');
+            } else browserScan(nativeAvailable() ? 'CrabServer TV не нашёл серверы или не запущен' : '');
+          });
+          scanCancel=function(){cancelCompanion();cancel();};
+        } else browserScan('');
         return;
       }
       var item = list[i++];
@@ -432,6 +550,26 @@
           render();
         }
         next();
+      });
+    }
+    function browserScan(companionNote) {
+      if (!alive()) return;
+      if (!prefix) { done(companionNote || 'Укажите домашнюю подсеть /24'); return; }
+      if (typeof fetch !== 'function' || typeof AbortController !== 'function') { done('Поиск по сети не поддерживается этим клиентом'); return; }
+      var skip = list.map(function (item) {return item.url;});
+      show('scanning','',prefix+'.0/24',companionNote ? 'Поиск браузером — '+companionNote : '');
+      scanCancel = discover(prefix, skip, function (_results, stopped) {
+        if (revision !== scopeRevision) { done('Подсеть изменена'); return; }
+        done(stopped ? 'Поиск отменён' :
+          'Найдено: ' + servers.length + (companionNote ? ' · Для поиска без ограничений запустите CrabServer TV' : ''));
+      }, true, function (result) {
+        if (!alive()) return;
+        if (!servers.some(function (item) { return item.url === result.url; })) {
+          if (!found || found.url === 'http://127.0.0.1:8090') { found = result; Lampa.Storage.set(LAST, result.url); }
+          recordServer(result); render();
+        }
+      }, function (count,total) {
+        if (alive()) show('scanning','',prefix+'.0/24','Проверено '+count+'/'+total+' · найдено '+servers.length);
       });
     }
     next();
@@ -485,7 +623,13 @@
       if (inScope(candidate.url, chosenPrefix(false))) Lampa.Storage.set(LAST, candidate.url);
       found = null; check(false);
     }
-    if (candidate.url === 'http://127.0.0.1:8090') {
+    if (candidate.source === 'companion') {
+      readCompanion(function(snapshot) {
+        apply(snapshot && snapshot.servers.some(function(item) {
+          return item.url===candidate.url && item.kind===candidate.kind;
+        }));
+      });
+    } else if (candidate.url === 'http://127.0.0.1:8090') {
       getEcho({url:candidate.url,configured:false}, function (status,text) {apply(status===200 && identify(text));});
     } else if (inScope(candidate.url, chosenPrefix(false))) {
       probe(candidate.url, apply);
@@ -511,12 +655,26 @@
     var missing = addresses().filter(function (item) {
       return item.configured && !servers.some(function (server) {return server.url === item.url;});
     });
-    if (!missing.length) { showChooser(); return; }
+    if (!missing.length && !nativeAvailable()) { showChooser(); return; }
     var i = 0, rev = scopeRevision, row = applyRow;
     busy = true;
     function next() {
       if (rev !== scopeRevision || (row && row !== applyRow)) { busy = false; return; }
-      if (i === missing.length) { busy = false; render(); showChooser(); return; }
+      if (i === missing.length) {
+        if (!nativeAvailable()) {busy=false;render();showChooser();return;}
+        readCompanion(function(snapshot) {
+          busy=false;
+          if (rev!==scopeRevision || (row && row!==applyRow)) return;
+          // Refresh companion-origin entries so the dialog does not offer a
+          // device that disappeared since the last companion snapshot.
+          servers=servers.filter(function(server){return server.source!=='companion';});
+          if (snapshot) snapshot.servers.forEach(recordServer);
+          render();
+          if (servers.length) showChooser();
+          else show('offline','','',snapshot && snapshot.scanning ? 'CrabServer TV продолжает поиск' : 'Запустите CrabServer TV или выполните поиск');
+        });
+        return;
+      }
       var item = missing[i++];
       getEcho(item,function(status,text) {
         if (rev !== scopeRevision || (row && row !== applyRow)) {busy = false;return;}
