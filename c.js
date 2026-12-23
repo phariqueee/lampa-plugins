@@ -575,6 +575,51 @@
     next();
   }
 
+  // Selecting a verified CrabServer is an explicit choice to use the
+  // built-in JS client, but native /echo alone is not sufficient. Older
+  // mobile cores reject WebView origins. Only switch after the same direct,
+  // read-only settings API call used by Lampa succeeds in the WebView.
+  var playbackCheck = 0;
+  function activateInternalClient(kind, url) {
+    var ticket = ++playbackCheck;
+    if (kind !== 'CrabServer') return;
+    try {
+      if (!Lampa.Platform || !Lampa.Platform.is('android') ||
+          typeof fetch !== 'function' || String(Lampa.Storage.get('torrserver_auth',false)) === 'true') return;
+    } catch (e) { return; }
+    var revision = scopeRevision, completed = false, ctrl, timer;
+    function finish(ok) {
+      if (completed) return; completed = true; clearTimeout(timer);
+      var active=addresses()[0];
+      if(ticket!==playbackCheck||revision!==scopeRevision||!active||!active.configured||active.url!==url) return;
+      if(ok) {
+        Lampa.Storage.set('internal_torrclient',true);
+        if(Lampa.Noty&&Lampa.Noty.show) Lampa.Noty.show('Встроенный клиент Lampa включён');
+      } else if(Lampa.Noty&&Lampa.Noty.show) {
+        Lampa.Noty.show('CrabServer отвечает, но WebView не прошёл проверку. Разрешите точный адрес Lampa в CrabServer TV.');
+      }
+    }
+    try {
+      ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+      timer = setTimeout(function(){ if(ctrl)ctrl.abort(); finish(false); },3000);
+      var options={method:'POST',body:'{"action":"get"}',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'},credentials:'omit',redirect:'error',cache:'no-store'};
+      if(ctrl) options.signal=ctrl.signal;
+      fetch(url+'/settings',options).then(function(resp){
+        if(resp.status!==200)throw new Error('settings');
+        return resp.json();
+      }).then(function(data){
+        finish(!!data&&typeof data.CacheSize!=='undefined');
+      },function(){finish(false);});
+    } catch(e){finish(false);}
+  }
+
+  function currentWebOrigin() {
+    try {
+      var origin = String(window.location && window.location.origin || '');
+      return /^https?:\/\/[^\s/?#@]+$/i.test(origin) ? origin : '';
+    } catch (e) { return ''; }
+  }
+
   function connectCandidate(candidate, replaceSlot) {
     if (busy || !candidate) return;
     var revision = scopeRevision;
@@ -588,8 +633,10 @@
       getEcho(matched, function (status, text) {
         busy = false;
         if (revision !== scopeRevision) return;
-        if (status !== 200 || !identify(text)) { show('offline', '', '', 'Выбранный сервер не отвечает'); return; }
+        var identity = status === 200 && identify(text);
+        if (!identity) { show('offline', '', '', 'Выбранный сервер не отвечает'); return; }
         Lampa.Storage.set('torrserver_use_link', matched.slot);
+        activateInternalClient(identity.kind, matched.url);
         check(false);
       });
       return;
@@ -620,6 +667,7 @@
       if (!result) { show('offline', '', '', 'Найденный сервер больше не отвечает'); return; }
       Lampa.Storage.set(slot === 'one' ? 'torrserver_url' : 'torrserver_url_two', candidate.url);
       Lampa.Storage.set('torrserver_use_link', slot);
+      activateInternalClient(result && result.kind ? result.kind : candidate.kind, candidate.url);
       if (inScope(candidate.url, chosenPrefix(false))) Lampa.Storage.set(LAST, candidate.url);
       found = null; check(false);
     }
@@ -724,6 +772,12 @@
       field: { name: 'Проверить сейчас', description: 'Проверка соединения' },
       onRender: function (item) { detailRow = element(item); render(); },
       onChange: function () { check(false); }
+    });
+    Lampa.SettingsApi.addParam({
+      component: COMPONENT,
+      param: { name: 'crabserver_lampa_origin', type: 'button' },
+      field: { name: 'Адрес сайта Lampa', description: escapeText(currentWebOrigin() || 'Не определён') + ' · для настройки доступа в CrabServer TV' },
+      onChange: function () { if (Lampa.Noty && Lampa.Noty.show) Lampa.Noty.show(escapeText(currentWebOrigin() || 'Адрес сайта не определён')); }
     });
     Lampa.SettingsApi.addParam({
       component: COMPONENT,
