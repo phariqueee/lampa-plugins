@@ -1,7 +1,7 @@
 # CrabServer / TorrServer: статус и автопоиск
 
 ## Установка и использование
-Плагин сохраняет прежнее имя файла crabserver-check-header.js. Не подключайте одновременно старую и новую версии: перезапустите Lampa после замены ссылки.
+Актуальный файл: crabserver-settings.js. Используйте CDN, который отдаёт JavaScript с корректным MIME-типом, а не GitHub Raw: https://cdn.jsdelivr.net/gh/phariqueee/lampa-plugins@e87aa27105189c8e1bd9955888ee372b5d738e63/crabserver-settings.js . Не подключайте одновременно старую и новую версии: перезапустите Lampa после замены ссылки.
 
 Внизу главных настроек Lampa появляется строка CrabServer / TorrServer. Откройте её:
 1. Укажите домашнюю подсеть IPv4 в формате 192.168.1.0/24 (пример, не универсальный адрес). Если в настройках TorrServer уже есть частный IP, плагин предложит его подсеть.
@@ -21,7 +21,7 @@ npm install
 npm test
 ```
 
-Тесты запускают плагин в модели DOM LinkeDOM с имитированными Lampa Settings API, Storage, XMLHttpRequest и Fetch. Сеть не используется. Проверено 24 сценария. Реальную доступность серверов, интерфейс на телевизоре и ограничения WebView/браузеров необходимо проверить на устройствах пользователя.
+Тесты запускают плагин в модели DOM LinkeDOM с имитированными Lampa Settings API, Storage, XMLHttpRequest и Fetch. Сеть не используется. Проверено 26 сценариев, включая привязку текстового поля подсети в byLampa и пропущенное событие готовности. Реальную доступность серверов, интерфейс на телевизоре и ограничения WebView/браузеров необходимо проверить на устройствах пользователя.
 
 Источники: https://github.com/yumata/lampa-source/blob/main/src/interaction/settings/component.js
 https://github.com/YouROK/TorrServer
