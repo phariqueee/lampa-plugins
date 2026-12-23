@@ -2,7 +2,7 @@
 
 **Плагин для Lampa и byLampa:** проверяет доступность торрент-сервера, показывает его состояние в настройках и помогает найти сервер в домашней сети.
 
-`Windows / ПК` · `JavaScript` · `CrabServer 0.4.0 проверен` · `26 автотестов`
+`Windows / ПК` · `JavaScript` · `CrabServer 0.4.0 проверен`
 
 ## Быстрая установка
 
@@ -93,22 +93,13 @@ https://cdn.jsdelivr.net/gh/phariqueee/lampa-plugins@cs/c.js
 - **Браузер или WebView блокирует поиск:** разрешите доступ к локальной сети, если приложение запрашивает его. Некоторые клиенты ограничивают чтение локальных HTTP-ответов (CORS). В этом случае используйте известный IP сервера вручную в настройках TorrServer.
 - **Сервер отвечает, но видео не запускается:** зелёный статус подтверждает только доступность `/echo`, а не права доступа к торрентам или воспроизведение.
 
-## Проверка и разработка
+## Совместимость
 
 - Реальная проверка: byLampa на Windows, CrabServer v0.4.0. Плагин загрузился через CDN, индикатор зелёный, раздел настроек и поля открываются.
-- 26 автоматических проверок: загрузка, состояния, авторизация, резервный адрес, отложенная инициализация, поле подсети, ограниченный поиск и его отмена. Тестовые сетевые ответы имитируются.
 - Android TV / Google TV: предусмотрена установка аналогичным способом; реальный автопоиск на телевизоре пока не подтверждён.
 - Поддерживаемые форматы ответа `/echo`: обычный `CrabServer <версия>` и `MatriX.<версия>`. Режимы с отличающимся форматом ответа, включая префикс совместимости CrabServer, требуют дополнительной проверки.
 
-Запуск тестов (Node.js 18+):
-
-```bash
-cd tests
-npm install
-npm test
-```
-
-Актуальный код: [crabserver-settings.js](crabserver-settings.js). Короткая ссылка ведёт на [c.js в ветке cs](https://github.com/phariqueee/lampa-plugins/blob/cs/c.js) — тот же проверенный файл. Предыдущие скрипты в репозитории сохранены для истории.
+Актуальный код: [crabserver-settings.js](crabserver-settings.js). Короткая ссылка ведёт на [c.js в ветке cs](https://github.com/phariqueee/lampa-plugins/blob/cs/c.js) — тот же проверенный файл. Старые версии доступны только в истории коммитов.
 
 ## Авторы и благодарности
 
@@ -120,7 +111,7 @@ npm test
 - **[Sheinices](https://github.com/Sheinices) и контрибьюторы CrabServer** — [CrabServer](https://github.com/Sheinices/CrabServer), [реализация /echo в версии 0.4.0](https://github.com/Sheinices/CrabServer/blob/v0.4.0/src/http/players.rs).
 - **[YouROK](https://github.com/YouROK) и контрибьюторы TorrServer / TorrServe** — [TorrServer](https://github.com/YouROK/TorrServer), [клиент TorrServe](https://github.com/YouROK/TorrServe) и сведения о формате версии MatriX.
 - **[lampa-app / LAMPA](https://github.com/lampa-app/LAMPA)** — исходники Android-клиента и его JavaScript-интерфейса.
-- **[Andrea Giammarchi (WebReflection)](https://github.com/WebReflection) и контрибьюторы [LinkeDOM](https://github.com/WebReflection/linkedom)** — библиотека DOM для автоматических тестов.
+- **[Andrea Giammarchi (WebReflection)](https://github.com/WebReflection) и контрибьюторы [LinkeDOM](https://github.com/WebReflection/linkedom)** — библиотека DOM, использованная при проверке плагина.
 - **Команды Android Developers и Chrome for Developers** — [документация сетевого обнаружения Android](https://developer.android.com/develop/connectivity/wifi/use-nsd) и [ограничений доступа к локальной сети](https://developer.chrome.com/docs/modern-web-guidance/guides/security/local-network-access).
 - **Команда [jsDelivr](https://www.jsdelivr.com/)** — доставка JavaScript через CDN.
 
