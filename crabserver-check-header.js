@@ -73,8 +73,8 @@
       '.head__action.search',
       '.head__search',
       '[data-action="search"]',
-      '[aria-label*="search" i]',
-      '[title*="search" i]'
+      '[aria-label*="search"]',
+      '[title*="search"]'
     ];
     for (var i = 0; i < selectors.length; i++) {
       var found = document.querySelector(selectors[i]);
@@ -118,7 +118,8 @@
     var widget = document.getElementById(WIDGET_ID);
     if (!widget) return;
     widget.classList.remove('is-online', 'is-offline');
-    widget.classList.add(state === 'online' ? 'is-online' : state === 'offline' ? 'is-offline' : '');
+    if (state === 'online') widget.classList.add('is-online');
+    if (state === 'offline') widget.classList.add('is-offline');
     var label = widget.querySelector('.crabserver-label');
     if (label) {
       label.textContent = 'CrabServer: ' + (state === 'online' ? 'доступен' : state === 'offline' ? 'недоступен' : 'проверка…') +
@@ -171,7 +172,7 @@
 
     // Lampa may rebuild the header while navigating between screens.
     var observer = new MutationObserver(function () {
-      renderWidget();
+      if (!document.getElementById(WIDGET_ID)) renderWidget();
     });
     observer.observe(document.body, { childList: true, subtree: true });
 
