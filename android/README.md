@@ -1,55 +1,42 @@
-# 🦀 CrabServer TV 0.1.1
+# CrabServer TV 0.1.3
 
-**Разработчик оболочки: [phariqueee](https://github.com/phariqueee).** Оригинальное Rust-ядро CrabServer 0.4.0 и логотип: [Sheinices](https://github.com/Sheinices/CrabServer). Неофициальное приложение для Android TV / Google TV, Android 7 и новее.
+Неофициальное отдельное приложение для Android TV / Google TV (Android 7+).
+Rust-ядро CrabServer 0.4.0, принадлежит [Sheinices](https://github.com/Sheinices/CrabServer).
+Оболочка Java от **phariqueee**, интерфейс с пультом, без встроенного плеера. Оригинальный логотип CrabServer от Sheinices, неофициальная оболочка без аффилиации с upstream.
 
-## Скачать
+> [!IMPORTANT]
+> **На `http://my.bylampa.online` прямое воспроизведение не работает** из-за встроенного WAF ядра CrabServer 0.4.0. Обнаружение серверов может работать. Не отключайте защиту. Проверка прямого просмотра с разрешённым клиентом на реальном ТВ ещё ожидается.
 
-| ABI (архитектура ОС) | Размер | APK |
-| --- | ---: | --- |
-| **Universal (все четыре ABI)** | **51,1 МБ** | **[Универсальный APK](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v0.1.1/CrabServer-TV-0.1.1-universal.apk)** |
-| arm64-v8a | 13,22 МБ | [ARM64](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.1-arm64-v8a.apk) |
-| armeabi-v7a | 11,93 МБ | [ARMv7](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.1-armeabi-v7a.apk) |
-| x86 | 14,32 МБ | [x86](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.1-x86.apk) |
-| x86_64 | 14,03 МБ | [x86_64](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.1-x86_64.apk) |
+## Скачать 0.1.3
 
-Если не знаете архитектуру устройства, выберите универсальный APK. [Страница официального релиза проекта 0.1.1](https://github.com/phariqueee/lampa-plugins/releases/tag/tv-v0.1.1).
+| Сборка | Ссылка |
+| --- | --- |
+| Universal (51,1 МБ) | [APK](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v0.1.3/CrabServer-TV-0.1.3-universal.apk) |
+| ARM64 | [APK](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.3-arm64-v8a.apk) |
+| ARMv7 | [APK](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.3-armeabi-v7a.apk) |
+| x86 | [APK](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.3-x86.apk) |
+| x86_64 | [APK](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.3-x86_64.apk) |
 
-[SHA-256](SHA256SUMS) · [Архив исходников](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.1-source.zip) · [Плагин Lampa и Windows-установщик](../README.md)
+[Исходники](CrabServer-TV-0.1.3-source.zip) · [SHA-256](SHA256SUMS) · [Полный гайд](../README.md) · [Релиз](https://github.com/phariqueee/lampa-plugins/releases/tag/tv-v0.1.3).
 
-Отпечаток сертификата подписи APK (SHA-256): `cb5fe35923e2f5b78253c1eb1a6c55978199ee90f19d7b084869dfac7e04193c`.
+Все APK и архив исходников скачаны после публикации, шесть SHA-256 совпали. Сертификат подписи APK SHA-256: `cb5fe35923e2f5b78253c1eb1a6c55978199ee90f19d7b084869dfac7e04193c`.
 
 ## Установка и использование
+1. Выберите APK под архитектуру ОС телевизора (обычно arm64-v8a, на некоторых старых ТВ armeabi-v7a). Чтобы узнать архитектуру, можно выполнить через ADB: `adb shell getprop ro.product.cpu.abilist`; выберите первое подходящее значение. Если не знаете архитектуру, скачайте Universal APK по ссылке выше. Скопируйте APK на телевизор и установите через файловый менеджер; разрешите установку из этого источника при необходимости.
+2. Запустите CrabServer TV из списка приложений. Разрешение на уведомления полезно для видимого статуса фоновой службы. Перед запуском ядра для прямого просмотра выберите пункт «Lampa» и разрешите точный адрес сайта Lampa (например https://yumata.github.io для страницы https://yumata.github.io/lampa/). Не разрешайте произвольные сайты; режим без сайта предназначен для нативных клиентов. HTTP не шифрует сайт; используйте доверенную сеть.
+3. Для локального сервера нажмите «Запустить CrabServer». Порт по умолчанию 8090; если на самом ТВ уже работает TorrServe, сначала остановите его или выберите порт 8092. Для одного только поиска запускать ядро необязательно.
+4. В Lampa с обновлённым плагином CrabServer выберите «Найти сервер сейчас» → «Выбрать сервер». Для локального ядра вручную можно указать http://127.0.0.1:8090 или выбранный порт; в Lampa должен быть включён «Встроенный клиент». Отдельное приложение TorrServe не требуется в этом режиме. Встроенный WAF CrabServer 0.4.0 запрещает byLampa.online и его поддомены, включая `http://my.bylampa.online`. Обнаружение сервера в плагине может при этом работать, но прямое воспроизведение — нет. Настройка разрешённого сайта не отменяет этот запрет; используйте действительный поддерживаемый источник Lampa. Оболочка не отключает и не обходит встроенную защиту.
+5. Если нужен доступ с других устройств, включите «Доступ из домашней сети» только в доверенной сети; при этом сервер доступен без пароля. По умолчанию ядро слушает только loopback.
+6. В разделе «Обновления» приложение при открытии проверяет версию, не скачивает и не устанавливает ничего автоматически. При наличии новой версии нажмите «Скачать».
+7. Для фоновой работы не нажимайте «Остановить службу и поиск». Android может остановить сервис из-за ограничений производителя. Автозапуск после включения ТВ можно включить отдельно.
 
-1. Выберите APK для архитектуры телевизора. Обычно ARM64, на 32-битных ТВ — ARMv7; можно проверить через ADB: `adb shell getprop ro.product.cpu.abilist`.
-2. Перенесите файл на устройство и установите через доверенный файловый менеджер. Разрешение на уведомления полезно для видимого статуса фоновой службы.
-3. Для сервера на ТВ нажмите «Запустить CrabServer». Порт 8090 по умолчанию; если занят TorrServe, выберите например 8092.
-4. Для поиска серверов ПК/планшета запускать локальное ядро необязательно. Нажмите «Обновить список», затем в Lampa с установленным плагином «Найти сервер сейчас» → «Выбрать сервер».
-5. Доступ из домашней сети включайте только в доверенной сети: сервер будет доступен без пароля. По умолчанию он слушает только loopback.
-6. В разделе «Обновления» при открытии автоматически проверяется публичная версия. При появлении новой версии нажмите «Скачать». Установка обновления подтверждается пользователем на Android.
-7. Для фоновой работы не останавливайте службу и поиск. Автозапуск после включения ТВ можно включить отдельно.
+Нативный поиск проверяет частный IPv4-сегмент Wi-Fi/Ethernet (максимум 254 хоста на порт 8090), а также loopback. Он выполняется при открытии приложения, при смене сети, по кнопке и примерно каждые 90 секунд пока служба работает. Сканирование не следует HTTP-перенаправлениям и не передаёт учётные данные. Результаты доступны только на локальном интерфейсе ТВ: GET http://127.0.0.1:8091/discovery (JSON protocol 1). Запрос читает список, но не запускает сканирование. Опциональный сетевой доступ ядра рекламируется по mDNS.
 
-Нативный поиск проверяет частный IPv4-сегмент Wi-Fi/Ethernet (до 254 адресов на порту 8090), а также loopback. Срабатывает при открытии, смене сети, по кнопке и примерно каждые 90 секунд пока служба работает. Перенаправления HTTP и передача учётных данных исключены. Локальный список для плагина: GET http://127.0.0.1:8091/discovery (JSON protocol 1). Запрос читает список, но не запускает сканирование.
+## Сборка
+- JDK 17; Android SDK Platform 36; Build Tools 36.0.0; zip/unzip.
+- Официальный [CrabServerKit.aar 0.4.0](https://github.com/Sheinices/CrabServer/releases/download/v0.4.0/CrabServerKit.aar), SHA-256 `425f52bb53a1f3ed80911ea1b67dc39837fc40d3a348a9b5cba12cd8df37f259`. Сохраните в `app/libs/`.
+- Kotlin stdlib 2.2.21: [Maven Central](https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.2.21/kotlin-stdlib-2.2.21.jar). Сохраните в `tools/kotlin-stdlib.jar`.
+- Укажите путь к android.jar и build-tools, JAVA_HOME, локальный KEYSTORE и KEY_PASS_FILE; ключ с alias `crabtv`. Запустите `./build.sh`. Ключ разработчика не входит в исходники. Выходные APK находятся в build/output/: четыре одноархитектурных и, по умолчанию, universal. Установите `BUILD_UNIVERSAL=0`, если он не нужен; `OUTPUT_DIR` позволяет выбрать отдельную папку. Для опубликованной оптимизированной сборки использовался LLVM 19.1.7 (`LLVM_STRIP=/path/to/llvm-strip`), совместим также llvm-strip из NDK. Скрипт удаляет только статические/отладочные символы (`--strip-unneeded`) и перед сборкой проверяет идентичность всех сегментов PT_LOAD, всех SHF_ALLOC секций, динамических экспортов и JNI с исходным ядром (`tests/verify_strip.py`; нужны Python 3 и GNU readelf). Без `LLVM_STRIP` ядро упаковывается без изменений. APK использует обычный ZIP/Deflate. Файл update.json содержит только versionCode и versionName; URL скачивания составляется из фиксированного пути проекта, без внешних ссылок из манифеста.
+- Полный исходный код upstream в приложенном `CrabServer-source.tar.gz`; сверить SHA-256: `076b104f968a53758b638010b89104fceabdcd1cce79406163c631ebfd783978`. В нём инструкция для пересборки Rust-ядра. Оболочка и исходное ядро GPL-3.0; лицензии зависимостей включены в assets/licences.
 
-## Оптимизация и проверка
-
-В ABI-сборках включена только библиотека нужной архитектуры. LLVM удаляет неиспользуемые статические/отладочные символы; все исполняемые ELF-сегменты, загружаемые секции, динамические и JNI-символы проверены. Меньший APK экономит место; использование памяти при воспроизведении определяется ядром и ресурсами устройства. В состоянии ожидания рабочие потоки завершаются, интерфейс обновляет только изменённые надписи.
-
-11 проверок сети и 26 проверок обновлений прошли. Версия 0.1.0 реально проверена на Android TV — найдено три сервера. 0.1.1 собрана, подписана и успешно проверена разработчиком непосредственно на телевизоре.
-
-## Сборка из исходников
-
-Распакуйте [архив исходников](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.1-source.zip). Он включает Java-оболочку, точный исходный код оригинального ядра, лицензии, сценарий сборки и тесты.
-
-Потребуются JDK 17, Android SDK Platform 36, Build Tools 36.0.0, zip/unzip. Официальный [CrabServerKit.aar 0.4.0](https://github.com/Sheinices/CrabServer/releases/download/v0.4.0/CrabServerKit.aar) и [Kotlin stdlib 2.2.21](https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.2.21/kotlin-stdlib-2.2.21.jar). Следуйте README внутри архива. Для оптимизированной сборки используйте LLVM 19 или llvm-strip из NDK (`LLVM_STRIP`). Закрытый ключ разработчика не входит в исходники.
-
-Манифест проверки обновлений — [update.json](update.json). Содержит только versionCode и versionName; URL скачивания составляется из фиксированного пути проекта и ABI.
-
-## Авторы
-
-- **[phariqueee](https://github.com/phariqueee)** — разработчик оболочки и интеграции с Lampa.
-- [Sheinices / CrabServer](https://github.com/Sheinices/CrabServer) — Rust-ядро и [оригинальный логотип](https://github.com/Sheinices/CrabServer/blob/v0.4.0/web/favicon.png), GPL-3.0.
-- [JetBrains Kotlin](https://github.com/JetBrains/kotlin) — стандартная библиотека.
-- [Android Developers](https://developer.android.com/) — Android API и инструменты; [LLVM](https://github.com/llvm/llvm-project) — оптимизация размера.
-- [OpenAI](https://openai.com/) — помощь в разработке и проверке.
-
-[Лицензия GPL-3.0](LICENSE). Лицензии зависимостей включены в APK и исходники.
+Сборка поддерживает arm64-v8a, armeabi-v7a, x86, x86_64. Размеры опубликованных APK: ARM64 — 13,22 МБ, ARMv7 — 11,93 МБ, x86 — 14,32 МБ, x86_64 — 14,03 МБ. Удаление статических символов уменьшает файл и занятое место, но не память активного Rust-ядра. Одноархитектурный APK меньше universal; в ожидании фонового поиска рабочие потоки завершаются, а интерфейс обновляет только изменившиеся надписи. Rust-ядро и интервал поиска 90 секунд сохранены. Версии 0.1.0 и 0.1.1 проверены на Android TV. Версия 0.1.3 содержит режим WebView с точным доверенным источником и прошла 65 автоматических проверок; прямое воспроизведение требует проверки на реальном ТВ. 0.1.3 подписана постоянным ключом 0.1.1 и устанавливается поверх неё. Для пересборки оптимизированного APK с неизменным AAR можно указать VERIFIED_NATIVE_DIR с уже проверенными библиотеками из предыдущего релиза; build.sh сверит их с оригинальным AAR перед упаковкой.

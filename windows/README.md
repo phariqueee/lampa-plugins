@@ -31,6 +31,18 @@ Get-FileHash .\CrabServer-Setup.exe -Algorithm SHA256
 3. Для телевизора и планшета подключите устройства к одной домашней сети. Узнайте IPv4 ПК командой `ipconfig`. Если локальный сервер недоступен другим устройствам, проверьте настройки доступа CrabServer и брандмауэр Windows для частной сети. Не открывайте порт 8090 в интернет.
 4. В Lampa нажмите «Найти сервер сейчас» → «Выбрать сервер». На Android TV используйте нативный поиск CrabServer TV, если приложение установлено.
 
+### Доступ с телевизора и совместимость Lampa
+
+По умолчанию Tray запускает ядро на loopback (только данный ПК). Если нужно подключение с ТВ по сети, полностью завершите Tray и CrabServer, затем запустите в PowerShell:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\CrabServer\CrabServer.exe" --lan --path "$env:LOCALAPPDATA\CrabServer"
+```
+
+Не запускайте две копии с одним каталогом данных. Разрешайте доступ только в частной сети. [Документация CrabServer](https://github.com/Sheinices/CrabServer/blob/v0.4.0/docs/access.md).
+
+**На `http://my.bylampa.online` прямое воспроизведение не работает:** WAF оригинального CrabServer 0.4.0 отклоняет запросы, даже если обнаружение сервера прошло. На действующем ПК API `/echo` и `/settings` ответили 200 для `https://yumata.github.io`, `http://lampa.mx` и `https://lampa.mx`, и 403 для `http://my.bylampa.online`. В браузере используйте [официальный HTTPS-клиент](https://yumata.github.io/lampa/) и разрешение локальной сети для него, не отключая глобальную защиту.
+
 ## Что умеет Tray
 
 - Открывать панель управления, папку данных и журнал.
