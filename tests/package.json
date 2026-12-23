@@ -1,0 +1,11 @@
+{
+  "name": "lampa-crabserver-settings-tests",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node test-settings-final.cjs ../crabserver-settings.js"
+  },
+  "devDependencies": {
+    "linkedom": "0.18.15"
+  }
+}
