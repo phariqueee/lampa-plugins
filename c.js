@@ -783,7 +783,7 @@
       ((Lampa.Router && typeof Lampa.Router.call === 'function') || (Lampa.Activity && typeof Lampa.Activity.push === 'function'));
   }
   var libraryTicket = 0;
-  function openLibrary(card) {
+  function openLibrary(card, onVerified) {
     var ticket = ++libraryTicket, url = activeLibraryServer(), revision = scopeRevision;
     if (!libraryEnabled() || !libraryCapable()) return;
     if (!url) { libraryNotice('Сначала выберите локальный CrabServer в настройках плагина'); return; }
@@ -816,6 +816,7 @@
         completed = true; clearTimeout(timer);
         if (!stillActive()) return;
         if (!ok) {failed(); return;}
+        if (typeof onVerified === 'function') {onVerified();return;}
         if (Lampa.Router && typeof Lampa.Router.call === 'function') Lampa.Router.call('mytorrents', {title:'Моя библиотека CrabServer'});
         else Lampa.Activity.push({url:'',title:'Моя библиотека CrabServer',component:'mytorrents',page:1});
       }
@@ -826,6 +827,61 @@
       } catch (e) {finish(false);}
     });
   }
+  // A local, user-configured parser switcher. No public indexers are embedded,
+  // no API keys/transfers are copied by this plugin, and no native feature flags are unlocked.
+  function localParserUrl(raw) {
+    try {
+      var value=String(raw||'').trim();if(!value)return '';
+      if(!/^https?:\/\//i.test(value))value='http://'+value;
+      var u=new URL(value), h=u.hostname, parts=h.split('.').map(Number);
+      if(!/^https?:$/.test(u.protocol)||u.username||u.password||u.search||u.hash||!/^\/(?:[A-Za-z0-9_-]+\/?)?$/.test(u.pathname))return '';
+      var privateHost=h==='localhost'||h==='[::1]'||(/^\d+\.\d+\.\d+\.\d+$/.test(h)&&parts.length===4&&parts.every(function(n){return n>=0&&n<=255;})&&(parts[0]===127||parts[0]===10||(parts[0]===192&&parts[1]===168)||(parts[0]===172&&parts[1]>=16&&parts[1]<=31)));
+      return privateHost?u.origin+u.pathname.replace(/\/$/,''):'';
+    } catch(e){return '';}
+  }
+  function readParser(name,def) {try{return typeof Lampa.Storage.field==='function'?Lampa.Storage.field(name):Lampa.Storage.get(name,def);}catch(e){return Lampa.Storage.get(name,def);}}
+  function parserProfiles() {
+    var kind=String(readParser('parser_torrent_type','jackett')||'jackett');
+    // Do not turn on the native torrent feature when a client has disabled it.
+    if(kind!=='jackett'||String(readParser('parser_use',false))!=='true'||(window.lampa_settings&&window.lampa_settings.torrents_use===false))return [];
+    if(!Lampa.Component||typeof Lampa.Component.get!=='function'||!Lampa.Component.get('torrents')||!Lampa.Activity||typeof Lampa.Activity.push!=='function')return [];
+    var slots=[{slot:'one',name:'Свой Jackett 1',key:'jackett_url'},{slot:'two',name:'Свой Jackett 2',key:'jackett_url_two'}];
+    return slots.map(function(p){return {slot:p.slot,name:p.name,url:localParserUrl(readParser(p.key,''))};}).filter(function(p){return p.url;});
+  }
+  function approvedProfile(profile) {return parserProfiles().some(function(p){return p.slot===profile.slot&&p.url===profile.url;});}
+  function parserSelect(profile) {
+    if(!approvedProfile(profile))return false;
+    Lampa.Storage.set('parser_use_link',profile.slot);
+    Lampa.Storage.set('torrents_sort','Seeders');
+    return true;
+  }
+  function nativeRoute(movie, profile) {
+    if(!movie||!parserSelect(profile))return;
+    var title=String(movie.title||movie.name||''), original=String(movie.original_title||movie.original_name||title);
+    if(!title&&!original)return;
+    var info={};Object.keys(movie).forEach(function(k){info[k]=movie[k];});
+    info.title=title;info.original_title=original;if(!Array.isArray(info.genres))info.genres=[];
+    // Open Lampa's own torrent screen, which uses the active user-configured server profile.
+    Lampa.Activity.push({url:'',title:'CrabServer · раздачи',component:'torrents',search:original||title,search_one:title||original,search_two:original||title,movie:info,page:1,crabserver_local_parser:true});
+  }
+  function parserMenu(movie,card,fromList) {
+    if(!Lampa.Select||typeof Lampa.Select.show!=='function')return;
+    var profiles=parserProfiles(), activeSlot=String(readParser('parser_use_link','one')||'one');
+    var items=profiles.map(function(p,i){return {title:p.name,subtitle:escapeText(p.url)+' · Только разрешённое содержимое',selected:p.slot===activeSlot,value:i};});
+    if(!fromList)items.push({title:'Моя библиотека CrabServer',subtitle:'Уже добавленные файлы',value:'library'});
+    items.push({title:'Настроить свой парсер',subtitle:'Настройки Lampa → Парсер. Добавьте локальный Jackett с разрешёнными источниками.',value:'help'});
+    function back(){if(Lampa.Controller&&Lampa.Controller.toggle)Lampa.Controller.toggle('content');}
+    Lampa.Select.show({title:'Смотреть через CrabServer — парсер',items:items,onBack:back,onSelect:function(a){
+      if(a.value==='help'){back();libraryNotice('Откройте настройки Lampa → Парсер и добавьте собственный локальный Jackett');return;}
+      if(a.value==='library'){back();openLibrary(card);return;}
+      var p=profiles[Number(a.value)];if(!p||!approvedProfile(p)){back();return;}
+      back();openLibrary(card,function(){
+        if(!approvedProfile(p))return;
+        if(fromList){if(parserSelect(p)&&Lampa.Activity&&typeof Lampa.Activity.refresh==='function')Lampa.Activity.refresh();}
+        else nativeRoute(movie,p);
+      });
+    }});
+  }
   function addLibraryButton(e) {
     if (!e || e.type !== 'complite' || !libraryEnabled() || !libraryCapable()) return;
     var root = e.body || (e.object && e.object.activity && e.object.activity.render && e.object.activity.render());
@@ -834,12 +890,65 @@
     var container = root.find('.full-start-new__buttons').first();
     if (!container.length) container = root.find('.full-start__buttons').first();
     if (!container.length) return;
-    var button = window.$('<div class="full-start__button selector view--crabserver-library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v14H4z"/><path d="m10 9 5 3-5 3z"/></svg><span>Смотреть из CrabServer</span></div>');
+    var button = window.$('<div class="full-start__button selector view--crabserver-library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v14H4z"/><path d="m10 9 5 3-5 3z"/></svg><span>Смотреть через CrabServer</span></div>');
     button.on('hover:enter', function () {
       var card = Lampa.Activity && typeof Lampa.Activity.active === 'function' ? Lampa.Activity.active() : null;
-      openLibrary(card);
+      var movie=e.data&&e.data.movie;
+      if(movie&&Lampa.Select&&typeof Lampa.Select.show==='function')parserMenu(movie,card,false);
+      else openLibrary(card);
     });
     container.append(button);
+  }
+  var filterRevision=0;
+  function addParserSwitcher(e) {
+    if(!e||e.component!=='torrents'||(e.type!=='start'&&e.type!=='init'))return;
+    var active=Lampa.Activity&&Lampa.Activity.active&&Lampa.Activity.active();
+    if(!active||!active.crabserver_local_parser)return;
+    var ticket=++filterRevision,tries=0;
+    function render() {
+      if(ticket!==filterRevision||Lampa.Activity.active()!==active||++tries>20)return;
+      var root=active.activity&&active.activity.render&&active.activity.render();
+      var filter=root&&root.find&&root.find('.torrent-filter').first();
+      if(!filter||!filter.length){setTimeout(render,250);return;}
+      if(filter.find('.crab-local-parser-switch').length)return;
+      if(typeof window.$!=='function')return;
+      var label=String(readParser('parser_use_link','one'))==='two'?'Jackett 2':'Jackett 1';
+      var btn=window.$('<div class="simple-button simple-button--filter selector crab-local-parser-switch">Парсер: '+label+'</div>');
+      btn.on('hover:enter',function(){parserMenu(active.movie,active,true);});filter.append(btn);
+    }
+    render();
+  }
+
+  // Independent MediaInfo hints; uses only already-present file metadata and names.
+  // Inspiration: IPTVgeek/lampa-plugins/mediainfo (no upstream code copied).
+  function localMediaInfo(event) {
+    if (String(Lampa.Storage.get('crabserver_local_mediainfo',true))==='false'||!event||event.type!=='render'||!event.element||!event.item) return;
+    var el=event.element, path=el.path||el.path_human||'';
+    if(typeof path!=='string'||!/\.(mkv|mp4|webm|mov|avi|m4v|ts|m2ts|mpeg|mpg|wmv)$/i.test(path))return;
+    var row=element(event.item);if(!row||!row.querySelector||!row.appendChild||row.querySelector('.crab-local-mediainfo'))return;
+    var name=path.slice(-512).replace(/_/g,' '), inferred=[], observed=[];
+    var hints=[[/\b(?:2160p|4k|uhd)\b/i,'2160p/4K'],[/\b1080[pi]\b/i,'1080p/i'],[/\b720p\b/i,'720p'],[/\b(?:hevc|[xh][. ]?265)\b/i,'HEVC'],[/\b(?:avc|[xh][. ]?264)\b/i,'AVC'],[/\bav1\b/i,'AV1'],[/\b(?:hdr10\+?|hdr|hlg)\b/i,'HDR'],[/\b(?:dolby[ ._-]*vision|dovi|dv)\b/i,'Dolby Vision']];
+    hints.forEach(function(pair){if(pair[0].test(name))inferred.push(pair[1]);});
+    function number(value,limit){var n=Number(value);return isFinite(n)&&n>0&&n<=limit?Math.round(n):0;}
+    function word(value){return typeof value==='string'&&/^[a-z0-9][a-z0-9._-]{0,23}$/i.test(value)?value.toUpperCase():'';}
+    // Older Lampa may reuse shared ffprobe across several files. Only trust it for one-file lists.
+    if(Array.isArray(event.items)&&event.items.length===1){
+      var probeData=el.ffprobe, streams=Array.isArray(probeData)?probeData:probeData&&probeData.streams;
+      if(Array.isArray(streams))streams.slice(0,64).forEach(function(st){
+        if(!st||typeof st!=='object'||observed.length>=12)return;
+        var codec=word(st.codec_name),lang=word(st.tags&&st.tags.language);
+        if(st.codec_type==='video'&&(!st.disposition||Number(st.disposition.attached_pic)!==1)){
+          var w=number(st.width,16384),h=number(st.height,16384);
+          if(w&&h||codec)observed.push('Видео: '+(w&&h?w+'×'+h:'')+(w&&h&&codec?' · ':'')+codec);
+        }else if(st.codec_type==='audio'){
+          var channels=number(st.channels,32); if(codec||channels||lang)observed.push('Аудио: '+[codec,channels?channels+' кан.':'',lang].filter(Boolean).join(' · '));
+        }else if(st.codec_type==='subtitle'&&(codec||lang))observed.push('Субтитры: '+[codec,lang].filter(Boolean).join(' · '));
+      });
+    }
+    if(!observed.length&&!inferred.length)return;
+    var wrap=window.document.createElement('div');wrap.className='crab-local-mediainfo';wrap.style.cssText='font-size:.76em;line-height:1.45;margin-top:.35em;opacity:.85;white-space:normal;overflow-wrap:anywhere';
+    wrap.textContent=observed.length?'MediaInfo: '+observed.join(' | '):'По имени файла: '+inferred.join(' · ');
+    (row.querySelector('.torrent-serial__content')||row).appendChild(wrap);
   }
 
   function init() {
@@ -907,9 +1016,10 @@
     Lampa.SettingsApi.addParam({
       component: COMPONENT,
       param: { name: LIBRARY_BUTTON, type: 'trigger', default: true },
-      field: { name: 'Кнопка просмотра в карточке', description: 'Открывает собственную библиотеку выбранного CrabServer. Не добавляет источники фильмов.' }
+      field: { name: 'Кнопка просмотра в карточке', description: 'Открывает личную библиотеку или штатный список разрешённого локального Jackett.' }
     });
-    if (Lampa.Listener && typeof Lampa.Listener.follow === 'function') Lampa.Listener.follow('full', addLibraryButton);
+        Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_local_mediainfo',type:'trigger',default:true},field:{name:'MediaInfo в списке файлов',description:'Показывает имеющиеся сведения о видео и дорожках, либо признаки по имени. Без фоновой загрузки.'}});
+    if (Lampa.Listener && typeof Lampa.Listener.follow === 'function') { Lampa.Listener.follow('full', addLibraryButton); Lampa.Listener.follow('activity', addParserSwitcher); Lampa.Listener.follow('torrent_file',function(e){try{localMediaInfo(e);}catch(ignore){}}); }
     if (Lampa.Settings && Lampa.Settings.listener) {
       Lampa.Settings.listener.follow('open', function (e) {
         var root = element(e.body);
