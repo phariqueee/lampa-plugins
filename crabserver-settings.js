@@ -765,6 +765,9 @@
   function activeLibraryServer() {
     var slot = String(Lampa.Storage.get('torrserver_use_link', 'one')) === 'two' ? 'two' : 'one';
     var url = normalize(Lampa.Storage.get(slot === 'two' ? 'torrserver_url_two' : 'torrserver_url', ''));
+    // Accept only the exact configured loopback hostname or IPv6 loopback, not arbitrary DNS hosts.
+    var loopback = /^https?:\/\/(?:localhost|\[::1\])(?::(\d{1,5}))?$/i.exec(url);
+    if (loopback) return !loopback[1] || (+loopback[1] >= 1 && +loopback[1] <= 65535) ? url : '';
     var parts = /^https?:\/\/(\d{1,3}\.\d{1,3}\.\d{1,3})\.(\d{1,3})(?::(\d{1,5}))?$/i.exec(url);
     if (!parts || (parts[3] && (+parts[3] < 1 || +parts[3] > 65535))) return '';
     return (+parts[2] >= 1 && +parts[2] <= 254 && (parts[1] === '127.0.0' || privatePrefix(parts[1]))) ? url : '';
