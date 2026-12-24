@@ -827,7 +827,7 @@
       } catch (e) {finish(false);}
     });
   }
-  // A local, user-configured parser switcher. No public indexers are embedded,
+  // User-configured parser switcher. No public indexers are embedded,
   // no API keys/transfers are copied by this plugin, and no native feature flags are unlocked.
   function localParserUrl(raw) {
     try {
@@ -840,20 +840,96 @@
     } catch(e){return '';}
   }
   function readParser(name,def) {try{return typeof Lampa.Storage.field==='function'?Lampa.Storage.field(name):Lampa.Storage.get(name,def);}catch(e){return Lampa.Storage.get(name,def);}}
-  function parserProfiles() {
-    var kind=String(readParser('parser_torrent_type','jackett')||'jackett');
-    // Do not turn on the native torrent feature when a client has disabled it.
-    if(kind!=='jackett'||String(readParser('parser_use',false))!=='true'||(window.lampa_settings&&window.lampa_settings.torrents_use===false))return [];
-    if(!Lampa.Component||typeof Lampa.Component.get!=='function'||!Lampa.Component.get('torrents')||!Lampa.Activity||typeof Lampa.Activity.push!=='function')return [];
-    var slots=[{slot:'one',name:'Свой Jackett 1',key:'jackett_url'},{slot:'two',name:'Свой Jackett 2',key:'jackett_url_two'}];
-    return slots.map(function(p){return {slot:p.slot,name:p.name,url:localParserUrl(readParser(p.key,''))};}).filter(function(p){return p.url;});
+  var USER_PARSER_KEYS=['crabserver_parser_url_1','crabserver_parser_url_2','crabserver_parser_url_3','crabserver_parser_url_4'];
+  var OWNED_PARSER_KEY='crabserver_parser_owned_slot';
+  function userParserUrl(raw) {
+    var local=localParserUrl(raw);if(local)return local;
+    try {
+      var u=new URL(String(raw||'').trim());
+      if(u.protocol!=='https:'||!u.hostname||u.username||u.password||u.search||u.hash||!/^\/(?:[A-Za-z0-9_-]+\/?)?$/.test(u.pathname))return '';
+      return u.origin+u.pathname.replace(/\/$/,'');
+    }catch(e){return '';}
   }
-  function approvedProfile(profile) {return parserProfiles().some(function(p){return p.slot===profile.slot&&p.url===profile.url;});}
+  function parserEnabled() {
+    var kind=String(readParser('parser_torrent_type','jackett')||'jackett');
+    return kind==='jackett'&&String(readParser('parser_use',false))==='true'&&!(window.lampa_settings&&window.lampa_settings.torrents_use===false)&&Lampa.Component&&typeof Lampa.Component.get==='function'&&!!Lampa.Component.get('torrents')&&Lampa.Activity&&typeof Lampa.Activity.push==='function';
+  }
+  function userParserProfiles(){
+    if(!parserEnabled())return [];
+    var seen={};
+    return USER_PARSER_KEYS.map(function(k,i){
+      var url=userParserUrl(Lampa.Storage.get(k,''));
+      return {slot:'custom'+i,name:'Мой парсер '+(i+1),url:url,custom:true};
+    }).filter(function(p){if(!p.url||seen[p.url])return false;seen[p.url]=true;return true;});
+  }
+  function nativeSlot(slot){return {url:slot==='two'?'jackett_url_two':'jackett_url',key:slot==='two'?'jackett_key_two':'jackett_key'};}
+  function availableNativeSlot(){
+    var owned=Lampa.Storage.get(OWNED_PARSER_KEY,null);
+    if(typeof owned==='string'){try{owned=JSON.parse(owned);}catch(e){owned=null;}}
+    var slots=['one','two'];
+    for(var i=0;i<slots.length;i++){
+      var slot=slots[i], keys=nativeSlot(slot), url=String(readParser(keys.url,'')||'').trim(), key=String(readParser(keys.key,'')||'').trim();
+      if(!key&&(!url||(owned&&owned.slot===slot&&owned.url===url)))return slot;
+    }
+    return '';
+  }
+  function parserProfiles() {
+    if(!parserEnabled())return [];
+    var slots=[{slot:'one',name:'Свой Jackett 1',key:'jackett_url'},{slot:'two',name:'Свой Jackett 2',key:'jackett_url_two'}];
+    return slots.map(function(p){return {slot:p.slot,name:p.name,url:localParserUrl(readParser(p.key,''))};}).filter(function(p){return p.url;}).concat(userParserProfiles());
+  }
+  function approvedProfile(profile) {return parserProfiles().some(function(p){return p.slot===profile.slot&&p.url===profile.url&&!!p.custom===!!profile.custom;});}
   function parserSelect(profile) {
     if(!approvedProfile(profile))return false;
-    Lampa.Storage.set('parser_use_link',profile.slot);
+    var slot=profile.slot;
+    if(profile.custom){
+      slot=availableNativeSlot();
+      if(!slot){libraryNotice('Нет свободного профиля Jackett без ключа. Освободите основной или дополнительный профиль в настройках Lampa.');return false;}
+      var k=nativeSlot(slot);
+      // This slot was empty or owned by this plugin and must not contain credentials.
+      Lampa.Storage.set(k.url,profile.url);
+      Lampa.Storage.set(OWNED_PARSER_KEY,{slot:slot,url:profile.url});
+    }
+    Lampa.Storage.set('parser_use_link',slot);
     Lampa.Storage.set('torrents_sort','Seeders');
     return true;
+  }
+  function probeUserParser(profile){
+    return new Promise(function(resolve){
+      if(typeof fetch!=='function'||typeof AbortController!=='function'){resolve(null);return;}
+      var controller=new AbortController(),done=false,started=Date.now();
+      var timer=setTimeout(function(){controller.abort();finish(null);},3500);
+      function finish(value){if(done)return;done=true;clearTimeout(timer);resolve(value);}
+      // Neutral API connectivity check, no film identifier or credentials.
+      var endpoint=profile.url+'/api/v2.0/indexers/all/results?apikey=&Query=crabserver-connectivity-check';
+      try{
+        fetch(endpoint,{method:'GET',credentials:'omit',redirect:'error',cache:'no-store',signal:controller.signal})
+          .then(function(r){if(r.status!==200||r.redirected)throw new Error('bad response');return r.json();})
+          .then(function(data){finish(data&&Array.isArray(data.Results)?{profile:profile,ms:Date.now()-started}:null);},function(){finish(null);});
+      }catch(e){finish(null);}
+    });
+  }
+  function autoParser(onReady){
+    var profiles=userParserProfiles();
+    if(!profiles.length){libraryNotice('Сначала добавьте адреса своих разрешённых парсеров в настройках CrabServer.');return;}
+    if(!availableNativeSlot()){libraryNotice('Нет свободного профиля Jackett без ключа.');return;}
+    libraryNotice('Проверяю доступность ваших парсеров…');
+    Promise.all(profiles.map(probeUserParser)).then(function(results){
+      var good=results.filter(function(r){return r&&approvedProfile(r.profile);}).sort(function(a,b){return a.ms-b.ms;});
+      if(!good.length){libraryNotice('Ни один парсер не подтвердил совместимый API Jackett.');return;}
+      onReady(good[0].profile);
+    });
+  }
+  function settingsParserMenu(){
+    if(!Lampa.Select||typeof Lampa.Select.show!=='function')return;
+    var profiles=parserProfiles(),slot=String(readParser('parser_use_link','one')||'one'),activeUrl=userParserUrl(readParser(nativeSlot(slot).url,''));
+    if(!parserEnabled()){libraryNotice('Сначала включите парсер Jackett в настройках Lampa.');return;}
+    if(!profiles.length){libraryNotice('Введите свои адреса в настройках CrabServer / TorrServer.');return;}
+    var items=profiles.map(function(p,i){return {title:p.name,subtitle:escapeText(p.url),selected:p.custom?p.url===activeUrl:p.slot===slot,value:i};});
+    if(userParserProfiles().length)items.unshift({title:'Автовыбор',subtitle:'Самый быстрый совместимый ответ среди ваших адресов',value:'auto'});
+    function back(){if(Lampa.Controller&&Lampa.Controller.toggle)Lampa.Controller.toggle('settings_component');}
+    function apply(p){if(!parserSelect(p))return;libraryNotice('Выбран '+escapeText(p.url));try{if(Lampa.Settings&&typeof Lampa.Settings.update==='function'&&Lampa.Controller&&typeof Lampa.Controller.enabled==='function'&&Lampa.Controller.enabled().name==='settings_component')Lampa.Settings.update();}catch(e){}}
+    Lampa.Select.show({title:'CrabServer — выбор парсера',items:items,onBack:back,onSelect:function(a){back();if(a.value==='auto'){autoParser(apply);return;}var p=profiles[Number(a.value)];if(p&&approvedProfile(p))apply(p);}});
   }
   function nativeRoute(movie, profile) {
     if(!movie||!parserSelect(profile))return;
@@ -867,13 +943,16 @@
   function parserMenu(movie,card,fromList) {
     if(!Lampa.Select||typeof Lampa.Select.show!=='function')return;
     var profiles=parserProfiles(), activeSlot=String(readParser('parser_use_link','one')||'one');
-    var items=profiles.map(function(p,i){return {title:p.name,subtitle:escapeText(p.url)+' · Только разрешённое содержимое',selected:p.slot===activeSlot,value:i};});
+    var activeUrl=userParserUrl(readParser(nativeSlot(activeSlot).url,''));
+    var items=profiles.map(function(p,i){return {title:p.name,subtitle:escapeText(p.url)+' · Только разрешённое содержимое',selected:p.custom?p.url===activeUrl:p.slot===activeSlot,value:i};});
+    if(userParserProfiles().length)items.unshift({title:'Автовыбор парсера',subtitle:'Проверить сохранённые адреса без API-ключей и выбрать быстрый доступный Jackett',value:'auto'});
     if(!fromList)items.push({title:'Моя библиотека CrabServer',subtitle:'Уже добавленные файлы',value:'library'});
-    items.push({title:'Настроить свой парсер',subtitle:'Настройки Lampa → Парсер. Добавьте локальный Jackett с разрешёнными источниками.',value:'help'});
+    items.push({title:'Настроить свой парсер',subtitle:'Настройки Lampa → Парсер. Добавьте собственный Jackett или адрес в настройках CrabServer.',value:'help'});
     function back(){if(Lampa.Controller&&Lampa.Controller.toggle)Lampa.Controller.toggle('content');}
     Lampa.Select.show({title:'Смотреть через CrabServer — парсер',items:items,onBack:back,onSelect:function(a){
-      if(a.value==='help'){back();libraryNotice('Откройте настройки Lampa → Парсер и добавьте собственный локальный Jackett');return;}
+      if(a.value==='help'){back();libraryNotice('Откройте настройки CrabServer и добавьте адреса разрешённых парсеров');return;}
       if(a.value==='library'){back();openLibrary(card);return;}
+      if(a.value==='auto'){back();openLibrary(card,function(){autoParser(function(p){if(Lampa.Activity.active()!==card)return;if(fromList){if(parserSelect(p)&&Lampa.Activity&&typeof Lampa.Activity.refresh==='function')Lampa.Activity.refresh();}else nativeRoute(movie,p);});});return;}
       var p=profiles[Number(a.value)];if(!p||!approvedProfile(p)){back();return;}
       back();openLibrary(card,function(){
         if(!approvedProfile(p))return;
@@ -912,7 +991,10 @@
       if(!filter||!filter.length){setTimeout(render,250);return;}
       if(filter.find('.crab-local-parser-switch').length)return;
       if(typeof window.$!=='function')return;
-      var label=String(readParser('parser_use_link','one'))==='two'?'Jackett 2':'Jackett 1';
+      var slot=String(readParser('parser_use_link','one'));
+      var activeUrl=userParserUrl(readParser(nativeSlot(slot).url,''));
+      var custom=userParserProfiles().filter(function(p){return p.url===activeUrl;})[0];
+      var label=custom?custom.name:(slot==='two'?'Jackett 2':'Jackett 1');
       var btn=window.$('<div class="simple-button simple-button--filter selector crab-local-parser-switch">Парсер: '+label+'</div>');
       btn.on('hover:enter',function(){parserMenu(active.movie,active,true);});filter.append(btn);
     }
@@ -1016,9 +1098,14 @@
     Lampa.SettingsApi.addParam({
       component: COMPONENT,
       param: { name: LIBRARY_BUTTON, type: 'trigger', default: true },
-      field: { name: 'Кнопка просмотра в карточке', description: 'Открывает личную библиотеку или штатный список разрешённого локального Jackett.' }
+      field: { name: 'Кнопка просмотра в карточке', description: 'Открывает личную библиотеку или штатный список разрешённого Jackett.' }
     });
         Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_local_mediainfo',type:'trigger',default:true},field:{name:'MediaInfo в списке файлов',description:'Показывает имеющиеся сведения о видео и дорожках, либо признаки по имени. Без фоновой загрузки.'}});
+    USER_PARSER_KEYS.forEach(function(key,i){
+      Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:key,type:'input',values:'',default:'',placeholder:'https://example.org'},field:{name:'Мой парсер '+(i+1),description:'Адрес совместимого Jackett без API-ключа; только разрешённые источники. HTTPS или частная сеть.'}});
+    });
+    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_parser_auto_choose',type:'button'},field:{name:'Автовыбор парсера',description:'Проверяет сохранённые адреса и записывает самый быстрый совместимый в свободную ссылку Jackett. Не меняет ключи.'},onChange:function(){autoParser(function(p){if(parserSelect(p))libraryNotice('Выбран '+escapeText(p.url));});}});
+    Lampa.SettingsApi.addParam({component:'parser',param:{name:'crabserver_native_parser_select',type:'button'},field:{name:'CrabServer — выбрать парсер',description:'Выбрать вручную или автоматически из личных адресов в настройках CrabServer.'},onRender:function(item){try{var el=element(item),slot=String(readParser('parser_use_link','one')||'one'),url=userParserUrl(readParser(nativeSlot(slot).url,'')),desc=el&&el.querySelector('.settings-param__descr');if(desc&&url)desc.textContent='Текущая ссылка: '+url+' · сменить';}catch(e){}},onChange:settingsParserMenu});
     if (Lampa.Listener && typeof Lampa.Listener.follow === 'function') { Lampa.Listener.follow('full', addLibraryButton); Lampa.Listener.follow('activity', addParserSwitcher); Lampa.Listener.follow('torrent_file',function(e){try{localMediaInfo(e);}catch(ignore){}}); }
     if (Lampa.Settings && Lampa.Settings.listener) {
       Lampa.Settings.listener.follow('open', function (e) {
@@ -1080,4 +1167,5 @@
   }
   tryStart(false);
 })();
+
 
