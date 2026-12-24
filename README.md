@@ -5,15 +5,13 @@
   <p><a href="https://github.com/phariqueee/lampa-plugins/releases/latest"><b>Android TV</b></a> · <a href="#windows"><b>Windows</b></a> · <a href="#плагин-lampa"><b>Плагин Lampa</b></a></p>
 </div>
 
-> **Предпросмотр инструкции к релизу 1.0.** До публикации стабильный адрес и загрузка ведут на текущий публичный релиз; для проверки нового плагина используйте [R28](https://cdn.jsdelivr.net/gh/phariqueee/lampa-plugins@r28/c.js).
-
 CrabServer TV — приложение для Android TV / Google TV на базе Rust-ядра [CrabServer](https://github.com/Sheinices/CrabServer). Запускайте сервер на телевизоре или ПК, подключайте его к Lampa.
 
 ## Скачать
 
 | Платформа | Загрузка |
 | --- | --- |
-| **Android TV / Google TV (Android 7+)** | [Universal APK](https://github.com/phariqueee/lampa-plugins/releases/latest) · [Все версии](https://github.com/phariqueee/lampa-plugins/releases) |
+| **Android TV / Google TV (Android 7+)** | [Universal APK 1.0](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.0/CrabServer-TV-1.0.0-universal.apk) · [Все версии](https://github.com/phariqueee/lampa-plugins/releases) |
 | **Windows x64** | [CrabServer Setup](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/windows/CrabServer-Setup.exe) |
 | **Lampa** | [Android / TV](https://github.com/lampa-app/LAMPA/releases/tag/v1.14.1) · [Windows](https://github.com/Kolovatoff/lampa-desktop/releases/tag/v1.9.0) |
 
@@ -63,6 +61,6 @@ https://phariqueee.github.io/lampa-plugins/c.js
 - [Lampa](https://github.com/yumata/lampa-source), [LAMPA Android](https://github.com/lampa-app/LAMPA) и [Lampa Desktop](https://github.com/Kolovatoff/lampa-desktop) — клиенты и API.
 - [YouROK / TorrServer](https://github.com/YouROK/TorrServer) — совместимый протокол; [Jackett](https://github.com/Jackett/Jackett) — API собственных парсеров.
 
-[Исходники Android](android/README.md) · [Исходник плагина](crabserver-settings.js) · [Лицензия](android/LICENSE)
+[Исходники Android 1.0](android/CrabServer-TV-1.0.0-source.zip) · [Исходник плагина](crabserver-settings.js) · [Лицензия](android/LICENSE)
 
 Независимый проект, не официальный релиз CrabServer или Lampa.
