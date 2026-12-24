@@ -490,7 +490,7 @@
 
   // A fixed repository manifest can warn about a newer plugin; it never
   // downloads or installs a replacement script, and never modifies Lampa URLs.
-  var PLUGIN_RELEASE_CODE = 29,
+  var PLUGIN_RELEASE_CODE = 30,
     PLUGIN_MANIFEST_URL = 'https://raw.githubusercontent.com/phariqueee/lampa-plugins/plugin-channel-preview/plugin-update.json';
   function validPluginManifest(data) {
     if (!data || Object.keys(data).length !== 2 || !Number.isSafeInteger(data.versionCode) || data.versionCode < 1 || data.versionCode > 999999 || data.ref !== 'r' + data.versionCode) return 0;
@@ -4233,6 +4233,192 @@
       notice: libraryNotice
     }, createFailoverGate, buildFailoverAdapter, createReviewController);
   }
+  // Optional, read-only diagnostics in Lampa's own info panel.
+  // Never modify player state, start torrents, or keep an inactive torrent alive.
+  function createPlaybackDiagnostics(d) {
+    var L = d.Lampa, doc = d.document, enabled = d.enabled;
+    var active = null, row = null, timer = null, disposed = false;
+    var canonical = d.canonical;
+    function integer(v) { return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0; }
+    function parseStream(value, hash, file) {
+      try {
+        var u = new URL(value);
+        if (!canonical(u.origin) || u.username || u.password || u.hash ||
+            !/^\/stream(?:\/[^/]+)?$/.test(u.pathname) ||
+            u.searchParams.getAll('link').length !== 1 || u.searchParams.get('link') !== hash ||
+            u.searchParams.getAll('index').length !== 1 || u.searchParams.get('index') !== String(file) ||
+            !((u.searchParams.getAll('play').length === 1 && u.searchParams.get('play') === '') ||
+              (u.searchParams.getAll('preload').length === 1 && u.searchParams.get('preload') === '')) ||
+            Array.from(u.searchParams.keys()).length !== 3) return '';
+        return u.origin;
+      } catch (_) { return ''; }
+    }
+    function snapshot() {
+      try {
+        if (disposed || !enabled() || doc.hidden || doc.pictureInPictureElement ||
+            !L.Player.opened() || d.authEnabled()) return null;
+        var info = d.element(L.PlayerInfo.render()), v = L.PlayerVideo.video(), w = L.Player.playdata();
+        if (!info || !info.classList.contains('info--visible') || !v || v.tagName !== 'VIDEO' ||
+            !w || w.iptv || w.tv || v.ended || !/^[a-f0-9]{40}$/.test(w.torrent_hash || '') ||
+            !integer(w.id) || w.id < 1 || !integer(w.length) || w.length < 1) return null;
+        var url = parseStream(v.currentSrc, w.torrent_hash, w.id);
+        if (!url || parseStream(w.url, w.torrent_hash, w.id) !== url ||
+            d.addresses().indexOf(url) === -1) return null;
+        var parent = info.querySelector('.player-info__values');
+        return parent ? { work:w, video:v, url:url, hash:w.torrent_hash, file:w.id,
+          length:w.length, src:v.currentSrc, parent:parent } : null;
+      } catch (_) { return null; }
+    }
+    function same(a,b) { return !!a && !!b && a.work === b.work && a.video === b.video &&
+        a.url === b.url && a.src === b.src && a.hash === b.hash && a.file === b.file &&
+        a.length === b.length && a.parent === b.parent; }
+    function cacheStats(response, q) {
+      if (!response || response.kind !== 'response' || response.url !== q.url + '/cache' ||
+          response.status !== 200 || response.redirected !== false || typeof response.body !== 'string'
+          || response.body.length > 65536) return null;
+      try {
+        var c = JSON.parse(response.body);
+        if (!c || !/^CrabServer \d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(String(c.Server || '')) ||
+            c.Hash !== q.hash || c.FileId !== q.file || c.FileLength !== q.length ||
+            !integer(c.Capacity) || c.Capacity <= 0 || !integer(c.Filled) || c.Filled > c.Capacity) return null;
+        return { capacity:c.Capacity, filled:c.Filled,
+          ahead:integer(c.Ahead) && c.Ahead <= q.length && c.Ahead <= c.Filled ? c.Ahead : null,
+          speed:c.Torrent && integer(c.Torrent.download_speed) ? c.Torrent.download_speed : null };
+      } catch (_) { return null; }
+    }
+    function bufferedSeconds(v) {
+      try {
+        var t = v.currentTime;
+        if (typeof t !== 'number' || !Number.isFinite(t) || t < 0 || !v.buffered) return null;
+        for (var i = 0; i < v.buffered.length; i++) {
+          if (v.buffered.start(i) <= t && t <= v.buffered.end(i)) {
+            var seconds = v.buffered.end(i)-t;
+            return Number.isFinite(seconds) && seconds >= 0 ? Math.floor(seconds) : null;
+          }
+        }
+        return 0;
+      } catch (_) { return null; }
+    }
+    function mib(v) { if(v > 0 && v < 104858) return v < 1024 ? v + ' Б' : (v/1024).toFixed(1).replace('.', ',') + ' КиБ'; return (v/1048576).toFixed(v < 10485760 ? 1 : 0).replace('.', ',') + ' МиБ'; }
+    function describe(video, stats, loading) {
+      var seconds = bufferedSeconds(video);
+      var state = video.error ? 'Ошибка плеера' : video.seeking ? 'Перемотка' :
+        video.paused ? 'Пауза' : video.readyState < 3 ? 'Буферизация' : 'Воспроизведение';
+      var values = [state];
+      if (seconds !== null) values.push('Буфер видео: ' + seconds + ' с');
+      if (stats) {
+        values.push('Кэш раздачи: ' + mib(stats.filled) + ' / ' + mib(stats.capacity));
+        if (stats.ahead !== null) values.push('Запас сервера: ' + mib(stats.ahead));
+        if (state === 'Буферизация' && stats.speed === 0) values.push('Сервер сейчас не загружает данные');
+      } else values.push(loading ? 'Кэш: проверка…' : 'Статистика сервера недоступна');
+      return values.join(' · ');
+    }
+    function clear() {
+      if (timer !== null) { d.clearTimeout(timer); timer = null; }
+      if (active && active.abort) active.abort.abort();
+      active = null;
+      if (row && row.parentNode) row.parentNode.removeChild(row);
+      row = null;
+    }
+    function paint(a) {
+      if (!row || row.parentNode !== a.parent) {
+        if (row && row.parentNode) row.parentNode.removeChild(row);
+        row = doc.createElement('div');
+        row.className = 'crabserver-playback-diagnostics';
+        row.style.cssText = 'flex-basis:100%;font-size:1.13em;opacity:.92;line-height:1.55;pointer-events:none;overflow-wrap:anywhere;white-space:normal;margin-top:.25em;';
+        a.parent.appendChild(row);
+      }
+      var label = describe(a.video, a.stats, a.loading);
+      if (row.textContent !== label) row.textContent = label;
+    }
+    function refresh() {
+      var q = snapshot();
+      if (!q) { clear(); return; }
+      if (!same(active, q)) {
+        clear();
+        active = q; active.stats = null; active.loading = true; active.pending = false;
+        active.next = 0;
+      }
+      var a = active;
+      var now = d.now();
+      if (a.stats && now - a.updated > 12000) a.stats = null;
+      paint(a);
+      if (!a.pending && now >= a.next) {
+        a.pending = true; a.abort = new AbortController();
+        var abort = a.abort;
+        Promise.resolve(d.request(a.url + '/cache', 'POST',
+          {action:'get',hash:a.hash,playback_file:a.file},65536,abort.signal)).then(function(result) {
+          if (active !== a || abort.signal.aborted || !same(a,snapshot())) return;
+          a.stats = cacheStats(result,a); a.updated=d.now();
+        }, function () {
+          if (active === a) a.stats=null;
+        }).then(function () {
+          if (active !== a) return;
+          a.pending=false; a.abort=null; a.loading=false; a.next=d.now()+5000;
+          if (!same(a,snapshot())) { clear(); return; }
+          paint(a);
+        });
+      }
+      if (timer === null) timer = d.setTimeout(function(){timer=null;refresh();},1000);
+    }
+    // Panel toggles can precede DOM class updates, so let Lampa finish its event.
+    var wakeTimer = null;
+    function wake() {
+      if (disposed || wakeTimer !== null || timer !== null || !enabled() || doc.hidden) return;
+      try {
+        var info=d.element(L.PlayerInfo.render());
+        if (!info || !info.classList.contains('info--visible')) return;
+      } catch (_) { return; }
+      wakeTimer=d.setTimeout(function(){wakeTimer=null;refresh();},0);
+    }
+    function stop() {
+      if (wakeTimer !== null) { d.clearTimeout(wakeTimer); wakeTimer=null; }
+      clear();
+    }
+    function bind() {
+      ['ready','start'].forEach(function(e){L.Player.listener.follow(e,wake);});
+      ['create','close','destroy','external'].forEach(function(e){L.Player.listener.follow(e,stop);});
+      ['loadeddata','play','pause','timeupdate','rewind','error'].forEach(function(e){L.PlayerVideo.listener.follow(e,wake);});
+      L.PlayerVideo.listener.follow('destroy',stop);
+      if (L.PlayerPanel && L.PlayerPanel.listener) L.PlayerPanel.listener.follow('visible',function(e){
+        if (e && e.status === false) stop(); else wake();
+      });
+      if (L.Storage.listener) L.Storage.listener.follow('change',function(e){
+        if(e && ['crabserver_playback_diagnostics','torrserver_url','torrserver_url_two','torrserver_use_link','torrserver_auth','player','player_torrent'].indexOf(e.name)!==-1){stop();wake();}
+      });
+      doc.addEventListener('visibilitychange',function(){if(doc.hidden)stop();else wake();});
+      wake();
+    }
+    return {bind:bind,refresh:refresh,stop:stop,describe:describe,bufferedSeconds:bufferedSeconds,
+      parseStream:parseStream,cacheStats:cacheStats,dispose:function(){disposed=true;stop();}};
+  }
+  function installPlaybackDiagnostics() {
+    var key = 'crabserver_playback_diagnostics';
+    if (!Lampa.Player || !Lampa.Player.listener || !Lampa.PlayerVideo || !Lampa.PlayerVideo.listener ||
+        !Lampa.PlayerInfo || !Lampa.PlayerInfo.render || typeof AbortController !== 'function' ||
+        typeof TextDecoder !== 'function' || typeof fetch !== 'function' || typeof URL !== 'function') return;
+    var local = createFailoverGate().canonical;
+    function canonical(s) {
+      if (local(s)) return s;
+      var m = /^http:\/\/localhost:(\d{1,5})$/.exec(s || '');
+      return m && +m[1] > 0 && +m[1] <= 65535 && +m[1] !== 8091 && String(+m[1]) === m[1] ? s : '';
+    }
+    var controller = createPlaybackDiagnostics({
+      Lampa:Lampa,document:window.document,element:element,canonical:canonical,
+      enabled:function(){return String(Lampa.Storage.get(key,false))==='true';},
+      authEnabled:function(){return String(Lampa.Storage.get('torrserver_auth',false))==='true';},
+      addresses:function(){return ['torrserver_url','torrserver_url_two'].map(function(k){
+        return canonical(normalize(Lampa.Storage.get(k,'')));
+      }).filter(Boolean);},
+      request:boundedRequest,now:function(){return Date.now();},
+      setTimeout:function(fn,ms){return window.setTimeout(fn,ms);},
+      clearTimeout:function(id){window.clearTimeout(id);}
+    });
+    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:key,type:'trigger',default:false},
+      field:{name:'Диагностика воспроизведения',description:'Дополнительные показатели кэша и буфера в информационной панели встроенного плеера Lampa. Не изменяет настройки сервера.'},
+      onChange:function(){controller.stop();controller.refresh();}});
+    controller.bind();
+  }
   function init() {
     if (initialized) return;
     initialized = true;
@@ -4490,6 +4676,7 @@
     try { qualitySettings(); } catch (ignore) {}
     try { cardInfoSettings(); } catch (ignore) {}
     installR27Failover();
+    try { installPlaybackDiagnostics(); } catch (ignore) {}
     // Check saved endpoints at startup, then opt-in discovery if needed; no background polling.
     check(true, false, true);
     setTimeout(syncAppSelection, 1200);
