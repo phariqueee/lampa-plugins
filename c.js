@@ -1182,6 +1182,62 @@
     badge.style.setProperty('background-color', color, 'important');
     badge.style.setProperty('color', '#201c19', 'important');
   }
+  // Initial focus uses displayed metadata only. Never fetches or starts media
+  // and never overrides a user who has already interacted with the list.
+  var BANDWIDTH_KEY = 'crabserver_bandwidth_mbps', AUTO_FOCUS_KEY = 'crabserver_smart_focus';
+  function connectionBudget() {
+    var configured = Number(Lampa.Storage.get(BANDWIDTH_KEY,0));
+    if (isFinite(configured) && configured > 0) return configured;
+    var c = window.navigator && window.navigator.connection;
+    var estimate = c && Number(c.downlink);
+    return isFinite(estimate) && estimate > 0 ? estimate : 0;
+  }
+  function rankInitialCandidate(entries, speed) {
+    if (!isFinite(speed) || speed <= 0) return null;
+    var ceiling = speed * 0.65, best = null, bestScore = -1;
+    for (var i = 0; i < entries.length; i++) {
+      var data = entries[i].data || {}, bitrate = Number(data.bitrate), seeds = Number(data.Seeders);
+      if (!isFinite(bitrate) || bitrate <= 0 || bitrate > ceiling || !isFinite(seeds) || seeds <= 0) continue;
+      var score = 0.75 * Math.min(1,Math.log(1+seeds)/Math.log(101)) + 0.25 * bitrate/ceiling;
+      if (score > bestScore) { best = entries[i]; bestScore = score; }
+    }
+    return best;
+  }
+  var initialFocus = null;
+  function queueInitialFocus(active,row,data) {
+    if (String(Lampa.Storage.get(AUTO_FOCUS_KEY,true)) === 'false' || !row || !data || !row.ownerDocument) return;
+    if (!initialFocus || initialFocus.active !== active) {
+      if (initialFocus && initialFocus.finish) initialFocus.finish();
+      var state = {active:active, entries:[], done:false, interacted:false, timer:null};
+      var doc = row.ownerDocument;
+      function interaction(){state.interacted=true;state.finish();}
+      state.finish=function(){
+        clearTimeout(state.timer);state.done=true;
+        doc.removeEventListener('keydown',interaction,true);doc.removeEventListener('pointerdown',interaction,true);
+      };
+      initialFocus=state;
+      doc.addEventListener('keydown',interaction,true);
+      doc.addEventListener('pointerdown',interaction,true);
+      state.timer=setTimeout(function(){
+        state.finish();
+        if (state.interacted || Lampa.Activity.active()!==active || !Lampa.Controller || typeof Lampa.Controller.collectionFocus!=='function' || typeof Lampa.Controller.enabled!=='function' || Lampa.Controller.enabled().name!=='content') return;
+        var root=element(active.activity&&active.activity.render&&active.activity.render());
+        if (!root || !root.contains) return;
+        var best=rankInitialCandidate(state.entries.filter(function(entry){return root.contains(entry.row) && entry.row.offsetParent!==null;}),connectionBudget());
+        if(best) Lampa.Controller.collectionFocus(best.row,root);
+      },450);
+    }
+    if (!initialFocus.done) initialFocus.entries.push({row:row,data:data});
+  }
+  function editBandwidth(){
+    if(!Lampa.Input||typeof Lampa.Input.edit!=='function')return;
+    Lampa.Input.edit({title:'Скорость сети, Мбит/с (0 — авто)',value:String(Lampa.Storage.get(BANDWIDTH_KEY,0)),nosave:true,nomic:true,confirmOnly:true},function(raw){
+      var v=Number(String(raw||'').trim().replace(',','.'));
+      if (!isFinite(v)||v<0||v>10000){libraryNotice('Введите скорость от 0 до 10000 Мбит/с');return;}
+      Lampa.Storage.set(BANDWIDTH_KEY,v);
+      libraryNotice(v?'Задано '+v+' Мбит/с':'Автооценка сети; без данных фокус не меняется');
+    });
+  }
   function highlightReleaseQuality(event) {
     if (!event || event.type !== 'render') return;
     var active = Lampa.Activity && Lampa.Activity.active && Lampa.Activity.active();
@@ -1191,6 +1247,7 @@
     paintReleaseCount(row, '.torrent-item__seeds span', false);
     paintReleaseCount(row, '.torrent-item__grabs span', true);
     paintReleaseSize(row, event.element);
+    queueInitialFocus(active,row,event.element);
     var chips = row.querySelectorAll('.torrent-item__ffprobe .m-resolution');
     for (var i = 0; i < chips.length; i++) {
       var chip = chips[i], label = String(chip.textContent || '').trim();
@@ -1299,6 +1356,8 @@
       field: { name: 'Кнопка просмотра в карточке', description: 'Автоматически выбирает быстрый доступный личный парсер и открывает список; ручной выбор остаётся в списке.' }
     });
         Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_local_mediainfo',type:'trigger',default:true},field:{name:'MediaInfo в списке файлов',description:'Показывает имеющиеся сведения о видео и дорожках, либо признаки по имени. Без фоновой загрузки.'}});
+    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:AUTO_FOCUS_KEY,type:'trigger',default:true},field:{name:'Умный начальный фокус',description:'Один раз выделяет подходящий вариант по битрейту и доступной оценке скорости; не запускает просмотр.'}});
+    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:BANDWIDTH_KEY,type:'button'},field:{name:'Скорость сети, Мбит/с',description:'0 — приблизительная оценка устройства, если доступна. Можно ввести известную скорость вручную.'},onChange:editBandwidth});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_manage_parsers',type:'button'},field:{name:'Мои парсеры',description:'Четыре личных адреса. Откройте список для ручного редактирования.'},onRender:function(item){try{var el=element(item),descr=el&&el.querySelector('.settings-param__descr');if(descr)descr.textContent='Заполнено: '+USER_PARSER_KEYS.filter(function(k){return !!userParserUrl(Lampa.Storage.get(k,''));}).length+' из 4 · ручное редактирование';}catch(e){}},onChange:manageParserFields});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_parser_remote_input',type:'button'},field:{name:'Ввести с ПК или телефона',description:'Одна QR-форма для всех четырёх адресов. Пустые поля не меняются. Требуется CrabServer TV 0.1.13.'},onChange:remoteParserMenu});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_parser_auto_choose',type:'button'},field:{name:'Автовыбор парсера',description:'Проверяет сохранённые адреса и записывает самый быстрый совместимый в свободную ссылку Jackett. Не меняет ключи.'},onChange:function(){autoParser(function(p){if(parserSelect(p))libraryNotice('Выбран '+escapeText(p.url));});}});
