@@ -791,6 +791,34 @@
     libraryNotice('Android: Настройки → TorrServer → Встроенный клиент → Да. Затем снова выберите CrabServer.');
     return false;
   }
+  // Keep the stock Lampa library and translations untouched. Only rename the
+  // empty-state description in our own specifically titled library activity.
+  var libraryTitleRevision = 0;
+  function renameLibraryEmpty(active) {
+    if (!active || active.component !== 'mytorrents' || active.title !== 'Моя библиотека CrabServer') return false;
+    var root = element(active.activity && active.activity.render && active.activity.render());
+    if (!root || !root.querySelectorAll) return false;
+    var nodes = root.querySelectorAll('.empty__descr'), changed = false;
+    for (var i = 0; i < nodes.length; i++) {
+      var text = String(nodes[i].textContent || '');
+      var next = text.replace(/\bTorr?Server\b|торр?сервер(?:а|ом|е|у)?/gi, 'CrabServer');
+      if (text !== next) { nodes[i].textContent = next; changed = true; }
+      else if (text.indexOf('CrabServer') !== -1) changed = true;
+    }
+    return changed;
+  }
+  function updateLibraryEmpty(e) {
+    if (!e || e.component !== 'mytorrents' || e.type !== 'start') return;
+    var active = Lampa.Activity && Lampa.Activity.active && Lampa.Activity.active();
+    if (!active || active.title !== 'Моя библиотека CrabServer') return;
+    var ticket = ++libraryTitleRevision, tries = 0;
+    function render() {
+      if (ticket !== libraryTitleRevision || Lampa.Activity.active() !== active || ++tries > 40) return;
+      try { if (renameLibraryEmpty(active)) return; } catch (ignore) {}
+      setTimeout(render, 250);
+    }
+    render();
+  }
   var libraryTicket = 0;
   function openLibrary(card, onVerified) {
     var ticket = ++libraryTicket, url = activeLibraryServer(), revision = scopeRevision;
@@ -1216,7 +1244,7 @@
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_parser_remote_input',type:'button'},field:{name:'Ввести с ПК или телефона',description:'Одна QR-форма для всех четырёх адресов. Пустые поля не меняются. Требуется CrabServer TV 0.1.13.'},onChange:remoteParserMenu});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_parser_auto_choose',type:'button'},field:{name:'Автовыбор парсера',description:'Проверяет сохранённые адреса и записывает самый быстрый совместимый в свободную ссылку Jackett. Не меняет ключи.'},onChange:function(){autoParser(function(p){if(parserSelect(p))libraryNotice('Выбран '+escapeText(p.url));});}});
     Lampa.SettingsApi.addParam({component:'parser',param:{name:'crabserver_native_parser_select',type:'button'},field:{name:'CrabServer — выбрать парсер',description:'Выбрать вручную или автоматически из личных адресов в настройках CrabServer.'},onRender:function(item){try{var el=element(item),slot=String(readParser('parser_use_link','one')||'one'),url=userParserUrl(readParser(nativeSlot(slot).url,'')),desc=el&&el.querySelector('.settings-param__descr');if(desc&&url)desc.textContent='Текущая ссылка: '+url+' · сменить';}catch(e){}},onChange:settingsParserMenu});
-    if (Lampa.Listener && typeof Lampa.Listener.follow === 'function') { Lampa.Listener.follow('full', addLibraryButton); Lampa.Listener.follow('activity', addParserSwitcher); Lampa.Listener.follow('torrent_file',function(e){try{localMediaInfo(e);}catch(ignore){}}); }
+    if (Lampa.Listener && typeof Lampa.Listener.follow === 'function') { Lampa.Listener.follow('full', addLibraryButton); Lampa.Listener.follow('activity', addParserSwitcher); Lampa.Listener.follow('activity', updateLibraryEmpty); Lampa.Listener.follow('torrent_file',function(e){try{localMediaInfo(e);}catch(ignore){}}); }
     if (Lampa.Settings && Lampa.Settings.listener) {
       Lampa.Settings.listener.follow('open', function (e) {
         var root = element(e.body);
