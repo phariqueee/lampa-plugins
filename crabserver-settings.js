@@ -958,14 +958,15 @@
       }catch(e){finish(null);}
     });
   }
-  function autoParser(onReady){
+  function autoParser(onReady,onFail){
+    function fail(message){libraryNotice(message);if(typeof onFail==='function')onFail();}
     var profiles=userParserProfiles();
-    if(!profiles.length){libraryNotice('Сначала добавьте адреса своих разрешённых парсеров в настройках CrabServer.');return;}
-    if(!availableNativeSlot()){libraryNotice('Нет свободного профиля Jackett без ключа.');return;}
+    if(!profiles.length){fail('Сначала добавьте адреса своих разрешённых парсеров в настройках CrabServer.');return;}
+    if(!availableNativeSlot()){fail('Нет свободного профиля Jackett без ключа.');return;}
     libraryNotice('Проверяю доступность ваших парсеров…');
     Promise.all(profiles.map(probeUserParser)).then(function(results){
       var good=results.filter(function(r){return r&&approvedProfile(r.profile);}).sort(function(a,b){return a.ms-b.ms;});
-      if(!good.length){libraryNotice('Ни один парсер не подтвердил совместимый API Jackett.');return;}
+      if(!good.length){fail('Ни один парсер не подтвердил совместимый API Jackett.');return;}
       onReady(good[0].profile);
     });
   }
@@ -1010,6 +1011,26 @@
       });
     }});
   }
+  // Explicit card action starts a bounded availability check only for user-configured addresses.
+  // Manual switching remains in the list. Never select a provider not configured by the user.
+  var directTicket=0;
+  function openDirectCard(movie,card){
+    if(!requireInternalClient())return;
+    var ticket=++directTicket;
+    function stillActive(){return ticket===directTicket&&(!card||Lampa.Activity.active()===card)&&internalClientEnabled();}
+    function fallback(){if(stillActive())parserMenu(movie,card,false);}
+    openLibrary(card,function(){
+      if(!stillActive())return;
+      if(userParserProfiles().length){
+        autoParser(function(p){if(stillActive()&&approvedProfile(p))nativeRoute(movie,p);},fallback);
+      }else{
+        var slot=String(readParser('parser_use_link','one')||'one'),profiles=parserProfiles();
+        var current=profiles.filter(function(p){return !p.custom&&p.slot===slot;})[0]||profiles[0];
+        if(current&&approvedProfile(current))nativeRoute(movie,current);
+        else fallback();
+      }
+    });
+  }
   function addLibraryButton(e) {
     if (!e || e.type !== 'complite' || !libraryEnabled() || !libraryCapable()) return;
     var root = e.body || (e.object && e.object.activity && e.object.activity.render && e.object.activity.render());
@@ -1022,7 +1043,7 @@
     button.on('hover:enter', function () {
       var card = Lampa.Activity && typeof Lampa.Activity.active === 'function' ? Lampa.Activity.active() : null;
       var movie=e.data&&e.data.movie;
-      if(movie&&Lampa.Select&&typeof Lampa.Select.show==='function')parserMenu(movie,card,false);
+      if(movie&&Lampa.Select&&typeof Lampa.Select.show==='function')openDirectCard(movie,card);
       else openLibrary(card);
     });
     container.append(button);
@@ -1147,12 +1168,13 @@
     Lampa.SettingsApi.addParam({
       component: COMPONENT,
       param: { name: LIBRARY_BUTTON, type: 'trigger', default: true },
-      field: { name: 'Кнопка просмотра в карточке', description: 'Открывает личную библиотеку или штатный список разрешённого Jackett.' }
+      field: { name: 'Кнопка просмотра в карточке', description: 'Автоматически выбирает быстрый доступный личный парсер и открывает список; ручной выбор остаётся в списке.' }
     });
         Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_local_mediainfo',type:'trigger',default:true},field:{name:'MediaInfo в списке файлов',description:'Показывает имеющиеся сведения о видео и дорожках, либо признаки по имени. Без фоновой загрузки.'}});
     USER_PARSER_KEYS.forEach(function(key,i){
       Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:key,type:'input',values:'',default:'',placeholder:'https://example.org'},field:{name:'Мой парсер '+(i+1),description:'Адрес совместимого Jackett без API-ключа; только разрешённые источники. HTTPS или частная сеть.'}});
     });
+    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_open_library',type:'button'},field:{name:'Моя библиотека CrabServer',description:'Открыть уже добавленные файлы локального сервера.'},onChange:function(){openLibrary(null);}});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_parser_remote_input',type:'button'},field:{name:'Ввести с ПК или телефона',description:'Откройте локальную форму по QR или адресу. Сохранение подтверждается на ТВ; требуется CrabServer TV 0.1.7.'},onChange:remoteParserMenu});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_parser_auto_choose',type:'button'},field:{name:'Автовыбор парсера',description:'Проверяет сохранённые адреса и записывает самый быстрый совместимый в свободную ссылку Jackett. Не меняет ключи.'},onChange:function(){autoParser(function(p){if(parserSelect(p))libraryNotice('Выбран '+escapeText(p.url));});}});
     Lampa.SettingsApi.addParam({component:'parser',param:{name:'crabserver_native_parser_select',type:'button'},field:{name:'CrabServer — выбрать парсер',description:'Выбрать вручную или автоматически из личных адресов в настройках CrabServer.'},onRender:function(item){try{var el=element(item),slot=String(readParser('parser_use_link','one')||'one'),url=userParserUrl(readParser(nativeSlot(slot).url,'')),desc=el&&el.querySelector('.settings-param__descr');if(desc&&url)desc.textContent='Текущая ссылка: '+url+' · сменить';}catch(e){}},onChange:settingsParserMenu});
