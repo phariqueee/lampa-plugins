@@ -11,7 +11,7 @@ CrabServer TV — приложение для Android TV, планшетов и 
 
 | Платформа | Загрузка |
 | --- | --- |
-| **Android TV / планшеты / смартфоны (Android 7+)** | [Universal APK 1.0.1](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.1/CrabServer-TV-1.0.1-universal.apk) · [Все версии](https://github.com/phariqueee/lampa-plugins/releases) |
+| **Android TV / планшеты / смартфоны (Android 7+)** | [Universal APK 1.0.2](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.2/CrabServer-TV-1.0.2-universal.apk) · [Все версии](https://github.com/phariqueee/lampa-plugins/releases) |
 | **Windows x64** | [CrabServer Setup](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/windows/CrabServer-Setup.exe) |
 | **Lampa** | [Android / TV](https://github.com/lampa-app/LAMPA/releases/tag/v1.14.1) · [Windows](https://github.com/Kolovatoff/lampa-desktop/releases/tag/v1.9.0) |
 
@@ -24,6 +24,14 @@ https://phariqueee.github.io/lampa-plugins/c.js
 В Lampa откройте **Настройки → Расширения → Добавить плагин**, вставьте ссылку, подтвердите и перезапустите приложение. При обновлении меняйте ссылку существующего расширения, не добавляйте вторую копию.
 
 [Запасная ссылка через CDN](https://cdn.jsdelivr.net/gh/phariqueee/lampa-plugins@cs/c.js)
+
+### Карточки и ввод адресов
+
+- **Отображать качество на карточках → Да**: показывает качество найденной раздачи по выбранному личному парсеру, не по TMDB. CAMRip/TS выделены красным. По умолчанию выключено.
+- **Тип карточки и сведения о сериале**: «Фильм» / «Сериал», сезоны, серии, прогресс и статус по данным каталога Lampa.
+- **Ввести с ПК или телефона** (Android): сканируйте один QR, заполните нужные поля за 5 минут, нажмите «Отправить на ТВ» и подтвердите сохранение. Пустые поля сохраняют прежние значения.
+
+**Samsung / LG с Lampa через MSX:** запустите CrabServer на другом устройстве в домашней сети. Автопоиск зависит от доступных сетевых API; если не сработал, используйте ту же кнопку «Найти сервер сейчас» и введите IP один раз. Физические Samsung/LG пока не проверены.
 
 ## Android TV
 
@@ -63,8 +71,9 @@ https://phariqueee.github.io/lampa-plugins/c.js
 
 - [Sheinices / CrabServer](https://github.com/Sheinices/CrabServer) — оригинальное ядро, CrabServerKit и логотип (GPL-3.0).
 - [Lampa](https://github.com/yumata/lampa-source), [LAMPA Android](https://github.com/lampa-app/LAMPA) и [Lampa Desktop](https://github.com/Kolovatoff/lampa-desktop) — клиенты и API.
+- [TMDB](https://www.themoviedb.org/) — сведения о сериалах (проект не одобрен и не сертифицирован TMDB).
 - [YouROK / TorrServer](https://github.com/YouROK/TorrServer) — совместимый протокол; [Jackett](https://github.com/Jackett/Jackett) — API собственных парсеров.
 
-[Исходники Android 1.0.1](android/CrabServer-TV-1.0.1-source.zip) · [Исходник плагина](crabserver-settings.js) · [Лицензия](android/LICENSE)
+[Исходники Android 1.0.2](android/CrabServer-TV-1.0.2-source.zip) · [Исходник плагина](crabserver-settings.js) · [Лицензия](android/LICENSE)
 
 Независимый проект, не официальный релиз CrabServer или Lampa.
