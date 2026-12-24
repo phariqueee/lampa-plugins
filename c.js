@@ -1196,9 +1196,14 @@
     if (!isFinite(speed) || speed <= 0) return null;
     var ceiling = speed * 0.65, best = null, bestScore = -1;
     for (var i = 0; i < entries.length; i++) {
-      var data = entries[i].data || {}, bitrate = Number(data.bitrate), seeds = Number(data.Seeders);
+      var data = entries[i].data || {}, bitrate = Number(data.bitrate), seeds = Number(data.Seeders), peers = Number(data.Peers);
       if (!isFinite(bitrate) || bitrate <= 0 || bitrate > ceiling || !isFinite(seeds) || seeds <= 0) continue;
-      var score = 0.75 * Math.min(1,Math.log(1+seeds)/Math.log(101)) + 0.25 * bitrate/ceiling;
+      // Use reported availability only. A healthy band wins over a higher
+      // bitrate with a sparse listing; never interpret reported seeds as live peers.
+      var band = seeds >= 100 ? 3 : seeds >= 20 ? 2 : seeds >= 5 ? 1 : 0;
+      var availability = Math.min(1,Math.log(1+seeds)/Math.log(1001));
+      var balance = isFinite(peers) && peers >= 0 ? seeds/(seeds+peers+1) : 0.5;
+      var score = band + 0.70 * availability + 0.20 * balance + 0.10 * bitrate/ceiling;
       if (score > bestScore) { best = entries[i]; bestScore = score; }
     }
     return best;
@@ -1356,7 +1361,7 @@
       field: { name: 'Кнопка просмотра в карточке', description: 'Автоматически выбирает быстрый доступный личный парсер и открывает список; ручной выбор остаётся в списке.' }
     });
         Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_local_mediainfo',type:'trigger',default:true},field:{name:'MediaInfo в списке файлов',description:'Показывает имеющиеся сведения о видео и дорожках, либо признаки по имени. Без фоновой загрузки.'}});
-    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:AUTO_FOCUS_KEY,type:'trigger',default:true},field:{name:'Умный начальный фокус',description:'Один раз выделяет подходящий вариант по битрейту и доступной оценке скорости; не запускает просмотр.'}});
+    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:AUTO_FOCUS_KEY,type:'trigger',default:true},field:{name:'Умный начальный фокус',description:'Один раз выделяет вариант по битрейту, оценке скорости и данным доступности в списке. Не проверяет реальные подключения и не запускает просмотр.'}});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:BANDWIDTH_KEY,type:'button'},field:{name:'Скорость сети, Мбит/с',description:'0 — приблизительная оценка устройства, если доступна. Можно ввести известную скорость вручную.'},onChange:editBandwidth});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_manage_parsers',type:'button'},field:{name:'Мои парсеры',description:'Четыре личных адреса. Откройте список для ручного редактирования.'},onRender:function(item){try{var el=element(item),descr=el&&el.querySelector('.settings-param__descr');if(descr)descr.textContent='Заполнено: '+USER_PARSER_KEYS.filter(function(k){return !!userParserUrl(Lampa.Storage.get(k,''));}).length+' из 4 · ручное редактирование';}catch(e){}},onChange:manageParserFields});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_parser_remote_input',type:'button'},field:{name:'Ввести с ПК или телефона',description:'Одна QR-форма для всех четырёх адресов. Пустые поля не меняются. Требуется CrabServer TV 0.1.13.'},onChange:remoteParserMenu});
