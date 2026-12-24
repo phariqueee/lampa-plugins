@@ -1,6 +1,6 @@
 'use strict';
-const assert=require('node:assert/strict'),fs=require('fs'),vm=require('vm');const src=fs.readFileSync(__dirname+'/../crabserver-settings.js','utf8');const hook=src.replace('  tryStart(false);\n})();','  window.test={openDirectCard,pairingSession,requireInternalClient,settingsParserMenu,localParserUrl,userParserUrl,userParserProfiles,autoParser,availableNativeSlot,parserProfiles,parserSelect,parserMenu,nativeRoute,addParserSwitcher,addLibraryButton,openLibrary,localMediaInfo,activeLibraryServer,stub:(fn)=>probe=fn};\n})();');assert.notEqual(hook,src);
-function env(opt={}){const calls=[],route=[],writes=[],notices=[],menus=[],probes=[],refreshes=[],buttons=[];const state={torrserver_use_link:'one',torrserver_url:'http://localhost:8090',internal_torrclient:true,parser_use:true,parser_torrent_type:'jackett',parser_use_link:'one',jackett_url:'127.0.0.1:9117',jackett_url_two:'192.168.0.9:9117',...opt.state};let card={component:'full'};const root={find:(sel)=>sel==='.view--crabserver-library'?{length:buttons.length}:sel==='.full-start-new__buttons'?{length:1,first(){return this},append(btn){buttons.push(btn)}}:{length:0,first(){return this}}};const doc={createElement:()=>({className:'',style:{},textContent:''})};const window={location:{origin:opt.origin||'null'},lampa_settings:{torrents_use:!opt.noTorrents},document:doc,$:html=>({html,on:function(event,fn){this.callback=fn;this.event=event;return this;}})};const Lampa={Storage:{get:(k,d)=>k in state?state[k]:d,field:k=>state[k],set:(k,v)=>{writes.push([k,v]);state[k]=v}},Platform:{is:x=>Boolean(opt.android&&x==='android')},Component:{get:()=>()=>{}},Activity:{active:()=>card,push:x=>route.push(x),refresh:()=>refreshes.push(true)},Router:{call:(...args)=>route.push(args)},Select:{show:x=>menus.push(x)},Controller:{toggle(){}},Noty:{show:x=>notices.push(x)}};const fetch=(url,options)=>{calls.push({url,options});if(url.includes('/api/v2.0/')){if(opt.realFetch)return globalThis.fetch(url,options);return Promise.resolve({status:200,redirected:false,json:()=>Promise.resolve(opt.userProbe && opt.userProbe(url) || {Results:[]})})}return Promise.resolve({status:opt.blocked?403:200,redirected:false,json:()=>Promise.resolve({CacheSize:64})})};vm.runInNewContext(hook,{window,Lampa,fetch,AbortController,setTimeout,clearTimeout,console,URL});window.test.stub((url,cb)=>{probes.push(url);cb(opt.echoFail?null:{kind:'CrabServer'})});return{api:window.test,window,Lampa,calls,route,writes,notices,menus,probes,refreshes,buttons,state,root,getCard:()=>card,setCard:x=>card=x};}
+const assert=require('node:assert/strict'),fs=require('fs'),vm=require('vm');const src=fs.readFileSync(__dirname+'/../crabserver-settings.js','utf8');const hook=src.replace('  tryStart(false);\n})();','  window.test={openDirectCard,pairingSession,requireInternalClient,settingsParserMenu,localParserUrl,userParserUrl,userParserProfiles,autoParser,availableNativeSlot,parserProfiles,parserSelect,parserMenu,nativeRoute,addParserSwitcher,addLibraryButton,openLibrary,localMediaInfo,activeLibraryServer,show,toggleAutoParser,autoParserRequested,parserStatus,visibleParserProfiles,savedUserParserProfiles,parserSelectManual,selectedManualParser,scheduleAutoParser,stub:(fn)=>probe=fn};\n})();');assert.notEqual(hook,src);
+function env(opt={}){const calls=[],route=[],writes=[],notices=[],menus=[],probes=[],refreshes=[],buttons=[];const state={torrserver_use_link:'one',torrserver_url:'http://localhost:8090',internal_torrclient:true,parser_use:true,parser_torrent_type:'jackett',parser_use_link:'one',jackett_url:'127.0.0.1:9117',jackett_url_two:'192.168.0.9:9117',...opt.state};let card={component:'full'};const root={find:(sel)=>sel==='.view--crabserver-library'?{length:buttons.length}:sel==='.full-start-new__buttons'?{length:1,first(){return this},append(btn){buttons.push(btn)}}:{length:0,first(){return this}}};const doc={createElement:()=>({className:'',style:{},textContent:''})};const window={location:{origin:opt.origin||'null'},lampa_settings:{torrents_use:!opt.noTorrents},document:doc,$:html=>({html,on:function(event,fn){this.callback=fn;this.event=event;return this;}})};const Lampa={Storage:{get:(k,d)=>k in state?state[k]:d,field:k=>state[k],set:(k,v)=>{writes.push([k,v]);state[k]=v}},Platform:{is:x=>Boolean(opt.android&&x==='android')},Component:{get:()=>()=>{}},Activity:{active:()=>card,push:x=>route.push(x),refresh:()=>refreshes.push(true)},Router:{call:(...args)=>route.push(args)},Select:{show:x=>menus.push(x)},Controller:{toggle(){}},Noty:{show:x=>notices.push(x)}};const fetch=(url,options)=>{calls.push({url,options});if(opt.fetchHook){const result=opt.fetchHook(url,options);if(result)return result;}if(url.includes('/api/v2.0/')){if(opt.realFetch)return globalThis.fetch(url,options);return Promise.resolve({status:200,redirected:false,json:()=>Promise.resolve(opt.userProbe && opt.userProbe(url) || {Results:[]})})}return Promise.resolve({status:opt.blocked?403:200,redirected:false,json:()=>Promise.resolve({CacheSize:64})})};vm.runInNewContext(hook,{window,Lampa,fetch,AbortController:opt.noAbort?undefined:AbortController,setTimeout,clearTimeout,console,URL});window.test.stub((url,cb)=>{probes.push(url);if(opt.probeHook)return opt.probeHook(url,cb,probes.length);cb(opt.echoFail?null:{kind:'CrabServer'})});return{api:window.test,window,Lampa,calls,route,writes,notices,menus,probes,refreshes,buttons,state,root,getCard:()=>card,setCard:x=>card=x};}
 const tick=()=>new Promise(r=>setImmediate(r));const movie={id:123,title:'Sintel',original_title:'Sintel',genres:[]};let n=0;async function test(label,fn){await fn();n++;console.log('PASS '+label)}
 (async()=>{
 await test('accepts local host only; rejects public provider and URL credentials',()=>{let e=env();for(const u of ['127.0.0.1:9117','http://localhost:9117','http://192.168.0.9:9117','http://[::1]:9117'])assert(e.api.localParserUrl(u));for(const u of ['https://public.example','http://localhost.evil:9117','http://u:p@localhost:9117','http://127.0.0.1:9117/?apikey=key'])assert.equal(e.api.localParserUrl(u),'')});
@@ -32,5 +32,118 @@ await test('native mode rechecked immediately before route: no mutation when dis
 await test('one click with four configured sources chooses fastest compatible real HTTP response and skips the menu',async()=>{const http=require('node:http'),servers=[];let hits=[];async function start(label,delay,body){let srv=http.createServer((req,res)=>{hits.push(label);assert(req.url.includes('crabserver-connectivity-check'));setTimeout(()=>{res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(body))},delay)});servers.push(srv);await new Promise(r=>srv.listen(0,'127.0.0.1',r));return 'http://127.0.0.1:'+srv.address().port;}try{let [a,b,c,d]=await Promise.all([start('slow',220,{Results:[]}),start('invalid',5,{error:'incompatible'}),start('fast',35,{Results:[]}),start('medium',100,{Results:[]})]);let e=env({realFetch:true,state:{jackett_url_two:'',crabserver_parser_url_1:a,crabserver_parser_url_2:b,crabserver_parser_url_3:c,crabserver_parser_url_4:d}});e.api.openDirectCard(movie,e.getCard());await new Promise(r=>setTimeout(r,450));assert.equal(hits.length,4);assert.equal(e.menus.length,0);assert.equal(e.route.length,1);assert.equal(e.state.jackett_url_two,c);assert.equal(e.route[0].search,'Sintel');assert(e.calls.every(x=>x.url.includes('/settings')||x.url.includes('crabserver-connectivity-check')));}finally{for(let s of servers){s.closeAllConnections();await new Promise(r=>s.close(r))}}});
 await test('no compatible auto response opens fallback menu with no native writes',async()=>{let e=env({state:{jackett_url_two:'',crabserver_parser_url_1:'https://example.org'},userProbe:()=>({bad:true})});e.api.openDirectCard(movie,e.getCard());await tick();assert.equal(e.route.length,0);assert.equal(e.menus.length,1);assert.equal(e.writes.length,0);});
 await test('leaving card prevents automatic navigation and storage changes',async()=>{let e=env({state:{jackett_url_two:'',crabserver_parser_url_1:'https://example.org'}});e.api.openDirectCard(movie,e.getCard());e.setCard({component:'main'});await tick();assert.equal(e.route.length,0);assert.equal(e.writes.length,0);});
+await test('Huawei disabled parser explains why saved addresses hidden without changing settings',()=>{let e=env({android:true,state:{parser_use:false,crabserver_parser_url_1:'http://192.168.0.9:9117',jackett_url:'',jackett_url_two:''}});e.api.parserMenu(movie,e.getCard(),false);let help=e.menus[0].items.find(i=>i.value==='help');assert.equal(help.title,'Парсер недоступен');assert(help.subtitle.includes('Использовать парсер'));assert(help.subtitle.includes('не удалены'));e.menus[0].onSelect(help);assert(e.notices[0].includes('Использовать парсер'));assert.equal(e.writes.length,0);assert.equal(e.calls.length,0);e.state.parser_use=true;assert.equal(e.api.parserProfiles().length,1);e.api.parserMenu(movie,e.getCard(),false);assert(e.menus[1].items.some(i=>i.title==='Мой парсер 1'));assert.equal(e.state.crabserver_parser_url_1,'http://192.168.0.9:9117');});
+await test('unsupported parser kind or shell shows an accurate notice without enabling flags',()=>{for(const opts of [{state:{parser_torrent_type:'other'},message:'тип Jackett'},{noTorrents:true,message:'поиск раздач недоступен'}]){let e=env(opts);e.api.parserMenu(movie,e.getCard(),false);assert(e.menus[0].items.find(i=>i.value==='help').subtitle.includes(opts.message));e.api.settingsParserMenu();assert(e.notices[0].includes(opts.message));assert.equal(e.writes.length,0);assert.equal(e.calls.length,0)}});
+
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const response=(body,ms=0)=>new Promise(resolve=>setTimeout(()=>resolve({status:200,redirected:false,json:()=>Promise.resolve(body)}),ms));
+const autoState=(extra={})=>({jackett_url:'',jackett_url_two:'',crabserver_parser_url_1:'http://192.168.0.5:9117',crabserver_parser_url_2:'http://192.168.0.6:9117',crabserver_parser_auto_r31:true,...extra});
+const online=e=>e.api.show('online','CrabServer','http://localhost:8090');
+await test('R31 saved personal addresses remain visible while stock consent disabled; no network or flag changes',()=>{
+ let e=env({state:autoState({parser_use:false})});
+ e.api.settingsParserMenu();let m=e.menus[0];
+ assert(m.items.some(x=>x.title==='Мой парсер 1' && x.subtitle.includes('Не проверен')));
+ assert(m.items.some(x=>x.title==='Мой парсер 2'));
+ m.onSelect(m.items.find(x=>x.title==='Мой парсер 1'));
+ assert(e.notices.some(x=>x.includes('Использовать парсер')));
+ online(e);assert.equal(e.calls.length,0);assert.equal(e.writes.length,0);
+});
+await test('R31 background defaults off; opt-in is explicit and never accepts native consent',async()=>{
+ let e=env({state:autoState({parser_use:false,crabserver_parser_auto_r31:false})});
+ assert.equal(e.api.autoParserRequested(),false);online(e);await sleep(20);assert.equal(e.calls.length,0);
+ e.api.toggleAutoParser();assert.equal(e.writes.length,0);e.menus[0].onSelect(e.menus[0].items.find(x=>x.value==='no'));assert.equal(e.writes.length,0);
+ e.api.toggleAutoParser();e.menus[1].onSelect(e.menus[1].items.find(x=>x.value==='yes'));assert.equal(e.state.crabserver_parser_auto_r31,true);
+ assert.equal(e.state.parser_use,false);assert.equal(e.calls.length,0);assert(e.notices.some(x=>x.includes('Использовать парсер')));
+ assert(!e.writes.some(x=>x[0]==='parser_use'||x[0]==='parser_torrent_type'));
+});
+await test('R31 green/red statuses are explicit, include measured ms, and do not request on render',async()=>{
+ let e=env({state:autoState({crabserver_parser_auto_r31:false}),userProbe:u=>u.includes('0.5:')?{Results:[]}:{error:'bad'}});
+ e.api.settingsParserMenu();let m=e.menus[0];assert.equal(e.calls.length,0);
+ m.onSelect(m.items.find(x=>x.value==='check'));await sleep(30);
+ let rows=e.menus[e.menus.length-1].items;
+ assert(rows.find(x=>x.title==='Мой парсер 1').subtitle.includes('🟢 Доступен'));
+ assert(/\d+ мс/.test(rows.find(x=>x.title==='Мой парсер 1').subtitle));
+ assert(rows.find(x=>x.title==='Мой парсер 2').subtitle.includes('🔴 Ответ не подтверждён'));
+ assert.equal(e.calls.filter(c=>c.url.includes('connectivity-check')).length,2);
+ assert(e.calls.every(c=>c.options.credentials==='omit'&&c.options.redirect==='error'));
+ assert.equal(e.writes.length,0);
+});
+await test('R31 confirmed active CrabServer authorizes background fastest compatible selection, no sorting or consent change',async()=>{
+ let e=env({state:autoState({torrents_sort:'Title'}),fetchHook:u=>u.includes('connectivity-check')?response({Results:[]},u.includes('0.5:')?80:8):null});
+ online(e);await sleep(130);
+ assert.equal(e.probes.length,2,'server verified before and after parser requests');
+ assert.equal(e.state.jackett_url,'http://192.168.0.6:9117');
+ assert.equal(e.state.torrents_sort,'Title');
+ assert.equal(e.state.parser_use,true);assert.equal(e.route.length,0);
+ assert.equal(e.calls.filter(c=>c.url.includes('connectivity-check')).length,2);
+ assert(!e.writes.some(x=>['parser_use','parser_torrent_type','jackett_key','jackett_key_two','torrents_sort'].includes(x[0])));
+ let count=e.calls.length;online(e);await sleep(20);assert.equal(e.calls.length,count,'no repeated checks on same confirmed connection');
+});
+await test('R31 background respects unowned native profile and all existing keys',async()=>{
+ for(const extra of [{jackett_url:'http://192.168.0.9:9117'},{jackett_key:'secret'}, {jackett_url:'http://192.168.0.9:9117',jackett_key:'secret'}]){
+  let e=env({state:autoState(extra)});online(e);await sleep(20);assert.equal(e.calls.length,0);assert.equal(e.writes.length,0);
+ }
+});
+await test('R31 explicit manual choice disables background and remains selected on later card action',async()=>{
+ let e=env({state:autoState()});
+ e.api.settingsParserMenu();let m=e.menus[0];m.onSelect(m.items.find(x=>x.title==='Мой парсер 2'));
+ assert.equal(e.state.crabserver_parser_auto_r31,false);assert.equal(e.state.jackett_url,'http://192.168.0.6:9117');
+ assert.equal(e.api.selectedManualParser().url,'http://192.168.0.6:9117');
+ e.api.openDirectCard(movie,e.getCard());await sleep(25);
+ assert.equal(e.route.length,1);assert.equal(e.state.jackett_url,'http://192.168.0.6:9117');
+ assert.equal(e.calls.filter(c=>c.url.includes('connectivity-check')).length,0);
+});
+await test('R31 no duplicate rows for the plugin-owned native alias',()=>{
+ let e=env({state:autoState()});assert(e.api.parserSelectManual(e.api.savedUserParserProfiles()[0]));
+ let rows=e.api.visibleParserProfiles();assert.equal(rows.length,2);assert.equal(rows.filter(x=>x.url==='http://192.168.0.5:9117').length,1);
+});
+await test('R31 no background API traffic without confirmed active CrabServer (offline/found/TorrServer/other server)',async()=>{
+ for(const state of [['offline','CrabServer','http://localhost:8090'],['found','CrabServer','http://localhost:8090'],['online','TorrServer','http://localhost:8090'],['online','CrabServer','http://192.168.0.9:8090']]){
+ let e=env({state:autoState()});e.api.show(...state);await sleep(15);assert.equal(e.calls.length,0);assert.equal(e.writes.length,0);
+ }
+});
+await test('R31 second server verification failure suppresses writes after parser results',async()=>{
+ let e=env({state:autoState(),probeHook:(url,cb,count)=>cb(count===1?{kind:'CrabServer'}:null)});online(e);await sleep(30);assert.equal(e.probes.length,2);assert.equal(e.writes.length,0);
+});
+await test('R31 stale active server change, consent withdrawal, profile edit and user manual selection all suppress auto writes',async()=>{
+ const actions=[e=>e.state.torrserver_url='http://127.0.0.1:8090',e=>e.state.parser_use=false,e=>e.state.crabserver_parser_auto_r31=false,e=>e.state.crabserver_parser_url_1='http://192.168.0.8:9117',e=>e.state.jackett_url='http://192.168.0.8:9117'];
+ for(const mutate of actions){
+ let e=env({state:autoState(),fetchHook:u=>u.includes('connectivity-check')?response({Results:[]},45):null});
+ online(e);await sleep(10);mutate(e);await sleep(65);assert.equal(e.writes.length,0);
+ }
+});
+await test('R31 hidden or playing/torrent-list device receives no background probes',async()=>{
+ for(const change of [e=>e.window.document.hidden=true,e=>e.Lampa.Player={opened:()=>true},e=>e.setCard({component:'torrents'})]){
+ let e=env({state:autoState()});change(e);online(e);await sleep(15);assert.equal(e.calls.length,0);assert.equal(e.writes.length,0);
+ }
+});
+await test('R31 older WebView missing AbortController is manual-only; no false green and no network',async()=>{
+ let e=env({state:autoState(),noAbort:true});online(e);await sleep(20);assert.equal(e.calls.length,0);assert.equal(e.writes.length,0);
+ e.api.autoParser(()=>assert.fail('unexpected'));assert(e.notices.some(t=>t.includes('безопасно измерить')));
+ assert(e.api.parserStatus(e.api.savedUserParserProfiles()[0]).includes('Не проверен'));
+});
+await test('R31 stock native permission flags are never set by plugin source',()=>{
+ assert(!/Storage\.set\(\s*['"]parser_use['"]/.test(src));
+ assert(!/Storage\.set\(\s*['"]parser_torrent_type['"]/.test(src));
+});
+
+await test('R31 colored dot rendered by official onDraw without requiring emoji font, safe plain URL and text',async()=>{
+ let e=env({state:autoState({crabserver_parser_auto_r31:false}),userProbe:u=>u.includes('0.5:')?{Results:[]}:{error:'bad'}});
+ e.api.settingsParserMenu();let m=e.menus[0];m.onSelect(m.items.find(x=>x.value==='check'));await sleep(30);
+ let rows=e.menus[e.menus.length-1].items;
+ for(const [name,colour] of [['Мой парсер 1','#25c768'],['Мой парсер 2','#ed4545']]){
+  let children=[],sub={ownerDocument:{createElement:()=>({style:{},textContent:''})},appendChild:n=>children.push(n),textContent:''};
+  rows.find(x=>x.title===name).onDraw({nodeType:1,querySelector:()=>sub});
+  assert.equal(children[0].style.color,colour);assert.equal(children[0].textContent,'● ');assert(!children[1].textContent.includes('🟢'));assert(sub.textContent.includes('http://192.168.'));
+ }
+});
+
+await test('R31 long addresses wrap without modifying stored URL; older Select has display-only line breaks',()=>{
+ const long='http://192.168.10.203:9117/'+('long_parser_address_for_test_'.repeat(7));
+ let e=env({state:autoState({crabserver_parser_auto_r31:false,crabserver_parser_url_3:long})});
+ e.api.settingsParserMenu();let row=e.menus[0].items.find(x=>x.title==='Мой парсер 3');assert(row.subtitle.includes('\u200b'));assert(row.subtitle.replace(/\u200b/g,'').includes(long));
+ let children=[],sub={style:{},ownerDocument:{createElement:()=>({style:{},textContent:''})},appendChild:n=>children.push(n),textContent:''};
+ row.onDraw({nodeType:1,querySelector:()=>sub});assert.equal(sub.style.overflowWrap,'anywhere');assert.equal(sub.style.wordBreak,'break-word');assert.equal(children[2].textContent,long);assert.equal(children[2].title,long);assert.equal(children[2].style.textOverflow,'ellipsis');assert.equal(e.state.crabserver_parser_url_3,long);assert.equal(e.writes.length,0);
+});
 console.log(n+' tests passed')})().catch(err=>{console.error(err);process.exitCode=1;});
 
