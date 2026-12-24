@@ -11,7 +11,7 @@ CrabServer — отдельное Rust-ядро [Sheinices](https://github.com/S
 
 **На ПК:** [Windows Setup](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/windows/CrabServer-Setup.exe) → запустить сервер → [Lampa Desktop 1.9.0](https://github.com/Kolovatoff/lampa-desktop/releases/tag/v1.9.0) → установить плагин → выбрать `localhost:8090`.
 
-**На телевизоре без ПК:** [CrabServer TV Universal](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v0.1.5/CrabServer-TV-0.1.5-universal.apk) → установить APK → выбрать разрешённый адрес Lampa → запустить ядро → нажать «Скопировать и открыть Lampa» → вставить ссылку в Расширения → выбрать `127.0.0.1:8090`.
+**На телевизоре без ПК:** [CrabServer TV Universal](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v0.1.6/CrabServer-TV-0.1.6-universal.apk) → установить APK → выбрать разрешённый адрес Lampa → запустить ядро → нажать «Скопировать и открыть Lampa» → вставить ссылку в Расширения → выбрать `127.0.0.1:8090`.
 
 **ПК как сервер, ТВ как плеер:** включить частный сетевой доступ ядра на ПК (раздел 7) → установить плагин на ТВ → найти и выбрать IP ПК. CrabServer TV может помогать с обнаружением без запуска локального ядра.
 
@@ -37,12 +37,12 @@ CrabServer — отдельное Rust-ядро [Sheinices](https://github.com/S
 | Что | Скачать |
 | --- | --- |
 | **Windows x64: CrabServer Setup** | [CrabServer-Setup.exe](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/windows/CrabServer-Setup.exe) · [Документация установщика](windows/README.md) |
-| **Android TV / Google TV: Universal 0.1.5** | [Скачать универсальный APK](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v0.1.5/CrabServer-TV-0.1.5-universal.apk) · 51,1 МБ |
-| Android: компактный ARM64 | [Скачать APK](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.5-arm64-v8a.apk) · 13,2 МБ |
-| Android: компактный ARMv7 | [Скачать APK](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.5-armeabi-v7a.apk) · 11,9 МБ |
-| Android: x86 / x86_64 | [x86](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.5-x86.apk) · [x86_64](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.5-x86_64.apk) |
+| **Android TV / Google TV: Universal 0.1.6** | [Скачать универсальный APK](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v0.1.6/CrabServer-TV-0.1.6-universal.apk) · 51,1 МБ |
+| Android: компактный ARM64 | [Скачать APK](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.6-arm64-v8a.apk) · 13,2 МБ |
+| Android: компактный ARMv7 | [Скачать APK](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.6-armeabi-v7a.apk) · 11,9 МБ |
+| Android: x86 / x86_64 | [x86](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.6-x86.apk) · [x86_64](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.6-x86_64.apk) |
 | **Плагин Lampa** | Ссылка ниже |
-| Исходники и контрольные суммы APK | [Документация Android TV](android/README.md) · [SHA-256](android/SHA256SUMS) · [Исходники 0.1.5](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.5-source.zip) |
+| Исходники и контрольные суммы APK | [Документация Android TV](android/README.md) · [SHA-256](android/SHA256SUMS) · [Исходники 0.1.6](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.6-source.zip) |
 
 **Ссылка для установки плагина в Lampa:**
 
@@ -114,6 +114,10 @@ https://cdn.jsdelivr.net/gh/phariqueee/lampa-plugins@cs/c.js
 
 Если на устройстве установлен другой торрент-сервер, оба сервера не смогут слушать один порт одновременно. Остановите прежний сервер либо выберите в CrabServer TV другой свободный порт (например 8092). Не используйте служебный порт 8091.
 
+### Мои парсеры (0.1.6)
+
+В CrabServer TV можно сохранять до четырёх личных закладок для поддерживаемых парсеров. Выберите пустую строку, укажите название и адрес; заполненную строку можно изменить или скопировать. HTTP допускается только в домашней сети, HTTPS — для удалённых сервисов. Закладки пустые при установке и не настраивают Lampa автоматически. Поддержка API и разрешения на контент зависят от выбранного сервиса.
+
 ### 4.2. Если сервер работает на ПК, а Lampa — на ТВ
 
 CrabServer TV можно использовать только для нативного поиска домашних серверов. Запускать локальное Rust-ядро для этого необязательно.
@@ -128,7 +132,7 @@ CrabServer TV можно использовать только для натив
 
 1. Откройте Lampa / byLampa и ⚙️ «Настройки».
 2. Перейдите в **Расширения → Добавить плагин** (в некоторых клиентах «Плагины»).
-3. Вставьте постоянную ссылку из раздела 1 (или скопируйте её из CrabServer TV 0.1.5), подтвердите установку и полностью перезапустите клиент. Официальный Android-клиент можно открыть кнопкой в CrabServer TV, но автоматическая установка стороннего плагина через Intent не поддерживается.
+3. Вставьте постоянную ссылку из раздела 1 (или скопируйте её из CrabServer TV), подтвердите установку и полностью перезапустите клиент. Официальный Android-клиент можно открыть кнопкой в CrabServer TV, но автоматическая установка стороннего плагина через Intent не поддерживается.
 4. В самом низу главного меню настроек появится раздел **CrabServer / TorrServer**. Шапка Lampa не изменяется.
 5. Нажмите **Найти сервер сейчас**, потом **Выбрать сервер**. Плагин проверяет доступность перед изменением активного адреса.
 
@@ -228,7 +232,7 @@ JacRed предоставляет [Jackett-совместимый API](https://g
 
 - Windows-установщик: 45 файлов ядра официального выпуска побайтно совпали; EXE пересобран, контрольная сумма скачанного файла совпала. Обновлённый мастер на реальной Windows пока не запускался. На действующем ПК сервер слушал только loopback. Проверены реальные ответы `/echo` и читающего `/settings`: `https://yumata.github.io`, `http://lampa.mx`, `https://lampa.mx` — 200; `http://my.bylampa.online` — 403. HTTPS самого `lampa.mx` у разработчика не открылся, поэтому используйте HTTPS GitHub Pages. Пользователь подтвердил обнаружение локального CrabServer через официальный HTTPS-клиент Lampa на ПК. Воспроизведение через тот же официальный бинарник подтверждено отдельным контролируемым локальным тестом (см. ниже).
 - Плагин: предыдущая версия успешно обнаружила ПК, планшет и локальный сервер на реальном Android TV; дополнительно пройдены 12 тестов прямого выбора встроенного клиента и 15 тестов кнопки медиатеки; публикация CDN сверена. В настольной byLampa на Windows подтверждено открытие личной библиотеки через кнопку с сервером localhost; дополнительно пройдены 16 целевых тестов. Новая версия проверена на реальном Windows-клиенте **Kolovatoff Lampa Desktop 1.9.0** с сайтом http://lampa.mx: загрузка плагина, зелёный статус CrabServer 0.4.0 на localhost, меню из карточки Sintel (2010), открытие личной библиотеки, настройка MediaInfo. 14 автоматических проверок новой логики (переключение двух профилей, сортировка, запрет неподтверждённых источников, библиотека, MediaInfo) пройдены. После разрешения владельца штатный парсер включён; на реальном Lampa Desktop 1.9.0 два локальных тестовых Jackett API вернули раздельные демонстрационные результаты Sintel (2010), проверены переключения 1 → 2 → 1, обновление списка, порядок 12 → 2 сидов и отображение пиров. Тестовые адреса и ключи удалены, парсер оставлен включённым. В тесте реальных разрешённых файлов подтверждены открытие списка файлов, подсказка MediaInfo «По имени файла: AVC», запуск VLC с правильным локальным HTTP-URL CrabServer. После этого воспроизведение полностью проверено на Windows: отдельный экземпляр оригинального CrabServer 0.4.0 в штатном офлайн-режиме с одним локальным сидом передал наш 12-секундный H.264 MP4 побайтно (SHA-256 совпал). Из карточки Lampa Desktop 1.9.0 открыта библиотека, выбран файл, VLC запустился с HTTP-ссылкой CrabServer и показал движущееся тестовое изображение. Дополнительно проверено реальное интернет-воспроизведение на **основном** CrabServer 0.4.0 (`localhost:8090`) без изменений параметров ядра, VPN и брандмауэра: легальная раздача [Sintel (Blender Foundation, CC BY)](https://webtorrent.io/free-torrents) после ожидания доступных пиров отдала HTTP 206 с 2 МиБ данных, предзагрузила 32 МиБ, затем запустилась из библиотеки Lampa в VLC. Подтверждены последовательные видеокадры. Первая попытка на холодном запуске завершилась тайм-аутом, повторная после подключения сидов сработала; это не дефект поиска серверов. Основные настройки восстановлены, временные записи и файлы удалены. На реальном ТВ подтверждены загрузка плагина, выбор локального CrabServer и воспроизведение из библиотеки.
-- CrabServer TV 0.1.4 и 0.1.5 проверены на физическом Android TV: официальная Lampa 1.14.1 (`http://lampa.mx`) воспроизвела беззвучный тестовый MP4 через локальное ядро (509 078 байт, 32 части). Проверены поиск серверов (ПК, планшет, ТВ), копирование URL и открытие клиента. 0.1.5 установлена поверх 0.1.4, 90 автоматических проверок пройдены, подписи и выравнивание APK проверены. Все шесть ссылок 0.1.5 проверены. Полный цикл обновления 0.1.5 → следующая версия требует отдельной проверки. На byLampa прямой доступ отклонён исходным WAF.
+- CrabServer TV 0.1.4 и 0.1.5 проверены на физическом Android TV: официальная Lampa 1.14.1 (`http://lampa.mx`) воспроизвела беззвучный тестовый MP4 через локальное ядро (509 078 байт, 32 части). Проверены поиск серверов (ПК, планшет, ТВ), копирование URL и открытие клиента. 0.1.5 установлена поверх 0.1.4, 90 автоматических проверок пройдены, подписи и выравнивание APK проверены. Все шесть ссылок 0.1.5 проверены. Также проверено воспроизведение беззвучного 20-секундного фрагмента [«Путешествие на Луну» (1902)](https://commons.wikimedia.org/wiki/File:Le_Voyage_dans_la_Lune_(Georges_M%C3%A9li%C3%A8s,_1902).ogv) через локальный CrabServer 0.1.5: 635 326 байт, 39 частей, фильм дошёл до конца. 0.1.6 добавляет четыре редактируемые закладки; 136 автоматических проверок пройдены, подписи и все шесть файлов сверены. Полный цикл обновления 0.1.5 → 0.1.6 проверяется. На byLampa прямой доступ отклонён исходным WAF.
 
 Проверить новую логику локально: установите Node.js, сохраните исходники репозитория и выполните `node tests/plugin-local-parser.cjs`. Тесты не загружают видео и не используют реальные ключи.
 
@@ -246,6 +250,6 @@ JacRed предоставляет [Jackett-совместимый API](https://g
 - [IPTVgeek / MediaInfo](https://github.com/IPTVgeek/lampa-plugins/tree/main/mediainfo) — идея технических подсказок к файлам; реализован независимый пассивный вариант. [RootU / TS Preload](https://plugin.rootu.top/ts-preload.js) — исследован подход к предзагрузке; сторонний код не включён, используется штатный клиент Lampa.
 - [LinkeDOM / WebReflection](https://github.com/WebReflection/linkedom) — тестирование JavaScript; [jsDelivr](https://www.jsdelivr.com/) — CDN.
 
-[Исходники Android TV](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.5-source.zip) · [Исходник Windows Setup](windows/installer.nsi) · [Плагин](crabserver-settings.js) · [Обратная связь](https://github.com/phariqueee/lampa-plugins/issues)
+[Исходники Android TV](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.6-source.zip) · [Исходник Windows Setup](windows/installer.nsi) · [Плагин](crabserver-settings.js) · [Обратная связь](https://github.com/phariqueee/lampa-plugins/issues)
 
 Оригинальные проекты принадлежат их авторам. Это независимые инструменты, не официальный релиз Lampa или Sheinices. Лицензии оригинальных компонентов включены в дистрибутивы.
