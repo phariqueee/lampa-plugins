@@ -1165,6 +1165,23 @@
     badge.style.setProperty('background-color', color, 'important');
     badge.style.setProperty('color', '#201c19', 'important');
   }
+  function releaseSizeColor(bytes) {
+    var n = Number(bytes);
+    if (!isFinite(n) || n <= 0) return '';
+    var gib = n / 1073741824;
+    var fraction = gib <= 3 ? 0 : gib < 12 ? 0.5 * (gib - 3) / 9 : 0.5 + 0.5 * Math.min(1, (gib - 12) / 28);
+    var green = [101, 232, 161], amber = [255, 206, 120], red = [255, 119, 124];
+    var a = fraction < 0.5 ? green : amber, b = fraction < 0.5 ? amber : red;
+    var t = fraction < 0.5 ? fraction * 2 : (fraction - 0.5) * 2;
+    return 'rgb(' + a.map(function(c, i) { return Math.round(c + (b[i] - c) * t); }).join(', ') + ')';
+  }
+  function paintReleaseSize(row, data) {
+    if (!row.querySelector || !data) return;
+    var badge = row.querySelector('.torrent-item__size'), color = releaseSizeColor(data.Size);
+    if (!badge || !badge.style || !color) return;
+    badge.style.setProperty('background-color', color, 'important');
+    badge.style.setProperty('color', '#201c19', 'important');
+  }
   function highlightReleaseQuality(event) {
     if (!event || event.type !== 'render') return;
     var active = Lampa.Activity && Lampa.Activity.active && Lampa.Activity.active();
@@ -1173,6 +1190,7 @@
     if (!row || !row.querySelectorAll) return;
     paintReleaseCount(row, '.torrent-item__seeds span', false);
     paintReleaseCount(row, '.torrent-item__grabs span', true);
+    paintReleaseSize(row, event.element);
     var chips = row.querySelectorAll('.torrent-item__ffprobe .m-resolution');
     for (var i = 0; i < chips.length; i++) {
       var chip = chips[i], label = String(chip.textContent || '').trim();
