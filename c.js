@@ -1185,22 +1185,71 @@
   // Initial focus uses displayed metadata only. Never fetches or starts media
   // and never overrides a user who has already interacted with the list.
   var BANDWIDTH_KEY = 'crabserver_bandwidth_mbps', AUTO_FOCUS_KEY = 'crabserver_smart_focus';
+  var SPEED_TEST_KEY='crabserver_bandwidth_auto_test', SPEED_RESULT_KEY='crabserver_bandwidth_measurement', SPEED_ATTEMPT_KEY='crabserver_bandwidth_attempt';
+  var SPEED_BYTES=6000000, SPEED_DAY=86400000, speedTestRunning=false;
+  function freshBandwidth() {
+    var saved=Lampa.Storage.get(SPEED_RESULT_KEY,{});
+    var mbps=saved&&Number(saved.mbps), age=Date.now()-Number(saved&&saved.at);
+    return isFinite(mbps)&&mbps>0&&age>=0&&age<SPEED_DAY?mbps:0;
+  }
   function connectionBudget() {
     var configured = Number(Lampa.Storage.get(BANDWIDTH_KEY,0));
     if (isFinite(configured) && configured > 0) return configured;
+    var measured=freshBandwidth();
+    if(measured)return measured;
     var c = window.navigator && window.navigator.connection;
     var estimate = c && Number(c.downlink);
     return isFinite(estimate) && estimate > 0 ? estimate : 0;
+  }
+  function measureBandwidthSample(request, clock) {
+    var ctrl=new AbortController(), start=clock(), timer=setTimeout(function(){ctrl.abort();},8000);
+    var url='https://speed.cloudflare.com/__down?bytes='+SPEED_BYTES;
+    function consume(resp) {
+      if(!resp||resp.status!==200||resp.redirected||!resp.body||!resp.body.getReader)throw Error('speed test unsupported');
+      var reader=resp.body.getReader(), count=0;
+      function read(){
+        return reader.read().then(function(part){
+          if(part.done){if(count!==SPEED_BYTES)throw Error('incomplete sample');return count;}
+          count+=part.value.byteLength;
+          if(count>SPEED_BYTES){ctrl.abort();throw Error('oversize sample');}
+          return read();
+        });
+      }
+      return read();
+    }
+    return Promise.resolve().then(function(){return request(url,{method:'GET',mode:'cors',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:ctrl.signal});}).then(consume).then(function(bytes){
+      var ms=clock()-start;if(!isFinite(ms)||ms<10)throw Error('invalid duration');
+      var value=bytes*8/(ms*1000);
+      if(!isFinite(value)||value<=0||value>10000)throw Error('invalid speed');
+      return Math.round(value*10)/10;
+    }).then(function(v){clearTimeout(timer);return v;},function(err){clearTimeout(timer);throw err;});
+  }
+  function runBandwidthTest(manual){
+    if(speedTestRunning||typeof fetch!=='function'||typeof AbortController!=='function')return;
+    if(!manual){
+      if(String(Lampa.Storage.get(SPEED_TEST_KEY,false))!=='true'||Number(Lampa.Storage.get(BANDWIDTH_KEY,0))>0)return;
+      var last=Number(Lampa.Storage.get(SPEED_ATTEMPT_KEY,0));
+      if(last>0&&Date.now()-last<SPEED_DAY)return;
+      var active=Lampa.Activity&&Lampa.Activity.active&&Lampa.Activity.active();
+      if(active&&active.component!=='main'&&active.component!=='category')return;
+      if(window.document&&window.document.hidden)return;
+    }
+    speedTestRunning=true;Lampa.Storage.set(SPEED_ATTEMPT_KEY,Date.now());
+    if(manual)libraryNotice('Измерение скорости…');
+    measureBandwidthSample(fetch,function(){return window.performance&&window.performance.now?window.performance.now():Date.now();}).then(function(value){
+      Lampa.Storage.set(SPEED_RESULT_KEY,{mbps:value,at:Date.now()});
+      if(manual)libraryNotice('Измерено примерно '+value+' Мбит/с. Ручное значение имеет приоритет.');
+    },function(){if(manual)libraryNotice('Замер недоступен. Ручная скорость и прежняя оценка не изменены.');}).then(function(){speedTestRunning=false;},function(){speedTestRunning=false;});
   }
   function rankInitialCandidate(entries, speed) {
     if (!isFinite(speed) || speed <= 0) return null;
     var ceiling = speed * 0.65, best = null, bestScore = -1;
     for (var i = 0; i < entries.length; i++) {
       var data = entries[i].data || {}, bitrate = Number(data.bitrate), seeds = Number(data.Seeders), peers = Number(data.Peers);
-      if (!isFinite(bitrate) || bitrate <= 0 || bitrate > ceiling || !isFinite(seeds) || seeds <= 0) continue;
+      if (!isFinite(bitrate) || bitrate <= 0 || bitrate > ceiling || !isFinite(seeds) || seeds < 100) continue;
       // Use reported availability only. A healthy band wins over a higher
       // bitrate with a sparse listing; never interpret reported seeds as live peers.
-      var band = seeds >= 100 ? 3 : seeds >= 20 ? 2 : seeds >= 5 ? 1 : 0;
+      var band = seeds >= 500 ? 2 : seeds >= 200 ? 1 : 0;
       var availability = Math.min(1,Math.log(1+seeds)/Math.log(1001));
       var balance = isFinite(peers) && peers >= 0 ? seeds/(seeds+peers+1) : 0.5;
       var score = band + 0.70 * availability + 0.20 * balance + 0.10 * bitrate/ceiling;
@@ -1361,7 +1410,9 @@
       field: { name: 'Кнопка просмотра в карточке', description: 'Автоматически выбирает быстрый доступный личный парсер и открывает список; ручной выбор остаётся в списке.' }
     });
         Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_local_mediainfo',type:'trigger',default:true},field:{name:'MediaInfo в списке файлов',description:'Показывает имеющиеся сведения о видео и дорожках, либо признаки по имени. Без фоновой загрузки.'}});
-    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:AUTO_FOCUS_KEY,type:'trigger',default:true},field:{name:'Умный начальный фокус',description:'Один раз выделяет вариант по битрейту, оценке скорости и данным доступности в списке. Не проверяет реальные подключения и не запускает просмотр.'}});
+    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:AUTO_FOCUS_KEY,type:'trigger',default:true},field:{name:'Умный начальный фокус',description:'Не выделяет варианты с менее чем 100 заявленными раздающими, неизвестными данными или завышенным битрейтом. Числа каталога не гарантируют доступность. Не запускает просмотр.'}});
+    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:SPEED_TEST_KEY,type:'trigger',default:false},field:{name:'Автозамер скорости',description:'При скорости 0 измеряет загрузку с Cloudflare (6 МБ), не чаще раза в сутки. Не загружает видео.'}});
+    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_bandwidth_check_now',type:'button'},field:{name:'Измерить скорость сейчас',description:'Одна загрузка 6 МБ с Cloudflare. Результат хранится только на устройстве.'},onRender:function(item){try{var el=element(item),desc=el&&el.querySelector('.settings-param__descr'),v=freshBandwidth();if(desc&&v)desc.textContent='Последняя оценка: '+v+' Мбит/с · Cloudflare, 6 МБ';}catch(ignore){}},onChange:function(){runBandwidthTest(true);}});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:BANDWIDTH_KEY,type:'button'},field:{name:'Скорость сети, Мбит/с',description:'0 — приблизительная оценка устройства, если доступна. Можно ввести известную скорость вручную.'},onChange:editBandwidth});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_manage_parsers',type:'button'},field:{name:'Мои парсеры',description:'Четыре личных адреса. Откройте список для ручного редактирования.'},onRender:function(item){try{var el=element(item),descr=el&&el.querySelector('.settings-param__descr');if(descr)descr.textContent='Заполнено: '+USER_PARSER_KEYS.filter(function(k){return !!userParserUrl(Lampa.Storage.get(k,''));}).length+' из 4 · ручное редактирование';}catch(e){}},onChange:manageParserFields});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_parser_remote_input',type:'button'},field:{name:'Ввести с ПК или телефона',description:'Одна QR-форма для всех четырёх адресов. Пустые поля не меняются. Требуется CrabServer TV 0.1.13.'},onChange:remoteParserMenu});
@@ -1392,6 +1443,7 @@
     }
     // Check saved endpoints at startup, then opt-in discovery if needed; no background polling.
     check(true);
+    if(String(Lampa.Storage.get(SPEED_TEST_KEY,false))==='true')setTimeout(function(){runBandwidthTest(false);},5000);
   }
 
   var started = false, listenerAdded = false, attempts = 0, retryTimer;
