@@ -1377,14 +1377,14 @@
     return best;
   }
   function markInitialRecommendation(row){
-    if(!row||!row.querySelector||!row.ownerDocument||!row.ownerDocument.createElement)return;
-    var heading=row.querySelector('.torrent-item__title');
-    if(!heading||heading.querySelector&&heading.querySelector('.crabserver-recommended'))return;
+    if(!row||!row.querySelector||!row.ownerDocument||!row.ownerDocument.createElement||row.querySelector('.crabserver-recommended'))return;
+    var bitrate=row.querySelector('.torrent-item__bitrate')||row.querySelector('.bitrate');
+    if(!bitrate||!bitrate.parentNode)return;
     var badge=row.ownerDocument.createElement('span');
     badge.className='crabserver-recommended';
-    badge.textContent='Рекомендуем';
-    if(badge.style){badge.style.marginLeft='.5em';badge.style.color='#75e8a4';badge.style.fontSize='.75em';badge.style.fontWeight='bold';}
-    heading.appendChild(badge);
+    badge.textContent='РЕКОМЕНДУЕМ';
+    if(badge.style){badge.style.marginRight='.5em';badge.style.color='#75e8a4';badge.style.fontSize='.9em';badge.style.fontWeight='bold';badge.style.whiteSpace='nowrap';}
+    bitrate.parentNode.insertBefore(badge,bitrate);
   }
   var initialFocus = null;
   function queueInitialFocus(active,row,data) {
