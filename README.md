@@ -8,7 +8,7 @@
 | 🦀 **CrabServer TV** | 🎬 **Lampa Plugin** |
 | --- | --- |
 | Приложение-медиасервер для Android TV, планшетов и смартфонов. Установщик для Windows. | Отдельное расширение Lampa: поиск серверов, карточки, автопереключение и диагностика. |
-| **Версия приложения: 1.0.4** · ядро 0.4.4 | **Версия плагина: R30** |
+| **Версия приложения: 1.0.4** · ядро 0.4.4 | **Версия плагина: R31** |
 | [Скачать APK](https://github.com/phariqueee/lampa-plugins/releases/latest) · [Windows](windows/README.md) | [Установка и возможности плагина](https://github.com/phariqueee/lampa-plugins/tree/lampa-plugin) |
 | [Ветка crabserver-tv](https://github.com/phariqueee/lampa-plugins/tree/crabserver-tv) | [Ветка lampa-plugin](https://github.com/phariqueee/lampa-plugins/tree/lampa-plugin) |
 
@@ -33,6 +33,8 @@ https://phariqueee.github.io/lampa-plugins/c.js
 ```
 
 [Резервная ссылка CDN](https://cdn.jsdelivr.net/gh/phariqueee/lampa-plugins@cs/c.js). Установка: **Настройки → Расширения → Добавить плагин**. При обновлении меняйте существующую ссылку, не добавляйте вторую копию.
+
+Для своих разрешённых источников: **Настройки Lampa → Парсер → Использовать парсер → Да**, подтвердите предупреждение. В настройках CrabServer добавьте адреса вручную или через QR, затем выберите парсер вручную либо автоматически.
 
 [Полный гайд для приложения и Windows](https://github.com/phariqueee/lampa-plugins/tree/crabserver-tv) · [Возможности плагина и настройка Samsung/LG](https://github.com/phariqueee/lampa-plugins/tree/lampa-plugin)
 

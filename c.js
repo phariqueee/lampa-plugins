@@ -490,7 +490,7 @@
 
   // A fixed repository manifest can warn about a newer plugin; it never
   // downloads or installs a replacement script, and never modifies Lampa URLs.
-  var PLUGIN_RELEASE_CODE = 30,
+  var PLUGIN_RELEASE_CODE = 31,
     PLUGIN_MANIFEST_URL = 'https://raw.githubusercontent.com/phariqueee/lampa-plugins/plugin-channel-preview/plugin-update.json';
   function validPluginManifest(data) {
     if (!data || Object.keys(data).length !== 2 || !Number.isSafeInteger(data.versionCode) || data.versionCode < 1 || data.versionCode > 999999 || data.ref !== 'r' + data.versionCode) return 0;
@@ -776,6 +776,7 @@
     }
   }
   function show(state, kind, url, detail) {
+    if(state==='offline'||state==='auth'){parserAutoLast='';parserAutoRevision++;}
     current = {
       state: state,
       kind: kind || '',
@@ -783,6 +784,7 @@
       detail: detail || ''
     };
     render();
+    if (state==='online' && kind==='CrabServer' && url===activeLibraryServer()) scheduleAutoParser();
   }
   function check(allowScan, manual, startup) {
     if (busy) return;
@@ -1854,13 +1856,20 @@
       timer = setTimeout(poll, 1000);
     });
   }
+  function parserProblem() {
+    if (window.lampa_settings && window.lampa_settings.torrents_use === false || !Lampa.Component || typeof Lampa.Component.get !== 'function' || !Lampa.Component.get('torrents') || !Lampa.Activity || typeof Lampa.Activity.push !== 'function') return 'В этой версии Lampa поиск раздач недоступен.';
+    if (String(readParser('parser_use', false)) !== 'true') return 'Включите «Использовать парсер» в Настройки Lampa → Парсер. Сохранённые адреса не удалены.';
+    if (String(readParser('parser_torrent_type', 'jackett') || 'jackett') !== 'jackett') return 'В Настройки Lampa → Парсер выберите тип Jackett. Сохранённые адреса не удалены.';
+    return '';
+  }
   function parserEnabled() {
-    var kind = String(readParser('parser_torrent_type', 'jackett') || 'jackett');
-    return kind === 'jackett' && String(readParser('parser_use', false)) === 'true' && !(window.lampa_settings && window.lampa_settings.torrents_use === false) && Lampa.Component && typeof Lampa.Component.get === 'function' && !!Lampa.Component.get('torrents') && Lampa.Activity && typeof Lampa.Activity.push === 'function';
+    return !parserProblem();
   }
   function userParserProfiles() {
-    if (!parserEnabled()) return [];
-    var seen = {};
+    return parserEnabled() ? savedUserParserProfiles() : [];
+  }
+  function savedUserParserProfiles() {
+    var seen = Object.create(null);
     return USER_PARSER_KEYS.map(function (k, i) {
       var url = userParserUrl(Lampa.Storage.get(k, ''));
       return {
@@ -1890,7 +1899,7 @@
         owned = null;
       }
     }
-    var slots = ['one', 'two'];
+    var slots = owned && owned.slot === 'two' ? ['two', 'one'] : ['one', 'two'];
     for (var i = 0; i < slots.length; i++) {
       var slot = slots[i],
         keys = nativeSlot(slot),
@@ -1926,7 +1935,7 @@
       return p.slot === profile.slot && p.url === profile.url && !!p.custom === !!profile.custom;
     });
   }
-  function parserSelect(profile) {
+  function parserSelect(profile, background) {
     if (!approvedProfile(profile)) return false;
     var slot = profile.slot;
     if (profile.custom) {
@@ -1944,8 +1953,188 @@
       });
     }
     Lampa.Storage.set('parser_use_link', slot);
-    Lampa.Storage.set('torrents_sort', 'Seeders');
+    if (!background) Lampa.Storage.set('torrents_sort', 'Seeders');
     return true;
+  }
+  // R31: status is a recent, read-only neutral API check, not a film search or a guarantee of playability.
+  var PARSER_AUTO_KEY = 'crabserver_parser_auto_r31', PARSER_MANUAL_KEY = 'crabserver_parser_manual_r31';
+  var parserHealth = Object.create(null), parserHealthSequence = 0, parserMenuSequence = 0;
+  var parserAutoPending = false, parserAutoLast = '', parserAutoTimer = null, parserAutoRevision = 0;
+  function autoParserRequested() {
+    return String(Lampa.Storage.get(PARSER_AUTO_KEY, false)) === 'true';
+  }
+  function parserPreferenceSnapshot() {
+    var keys = ['parser_use','parser_torrent_type','parser_use_link','jackett_url','jackett_url_two','jackett_key','jackett_key_two'];
+    return JSON.stringify(keys.map(function(k){return String(readParser(k,''));}).concat(USER_PARSER_KEYS.map(function(k){return String(Lampa.Storage.get(k,''));})));
+  }
+  function currentParserOwner() {
+    var owned = Lampa.Storage.get(OWNED_PARSER_KEY, null);
+    if (typeof owned === 'string') { try { owned = JSON.parse(owned); } catch (ignore) { owned = null; } }
+    return owned;
+  }
+  function autoOwnsSelection() {
+    var slot = String(readParser('parser_use_link','one') || 'one');
+    if(slot!=='one' && slot!=='two')return false;
+    var keys = nativeSlot(slot), url = String(readParser(keys.url,'') || '').trim(), key = String(readParser(keys.key,'') || '').trim(), owned = currentParserOwner();
+    return !key && (!url || owned && owned.slot === slot && owned.url === url);
+  }
+  function parserIsIdle() {
+    try {
+      if (window.document && window.document.hidden || Lampa.Player && typeof Lampa.Player.opened === 'function' && Lampa.Player.opened()) return false;
+      var active = Lampa.Activity && Lampa.Activity.active && Lampa.Activity.active();
+      return !active || active.component !== 'torrents';
+    } catch (ignore) { return false; }
+  }
+  function selectedManualParser() {
+    var saved = Lampa.Storage.get(PARSER_MANUAL_KEY, null);
+    if (typeof saved === 'string') { try { saved = JSON.parse(saved); } catch (ignore) { saved = null; } }
+    if (!saved) return null;
+    var activeSlot = String(readParser('parser_use_link','one') || 'one'), activeUrl = userParserUrl(readParser(nativeSlot(activeSlot).url,''));
+    if (activeSlot !== saved.nativeSlot || activeUrl !== saved.url) return null;
+    return parserProfiles().filter(function(p){return p.slot === saved.slot && p.url === saved.url && !!p.custom === !!saved.custom;})[0] || null;
+  }
+  function parserSelectManual(profile) {
+    if (!parserSelect(profile)) return false;
+    parserAutoRevision++;
+    if (autoParserRequested()) Lampa.Storage.set(PARSER_AUTO_KEY,false);
+    Lampa.Storage.set(PARSER_MANUAL_KEY,{slot:profile.slot,url:profile.url,custom:!!profile.custom,nativeSlot:String(readParser('parser_use_link','one') || 'one')});
+    return true;
+  }
+  function clearParserManual() {
+    if (Lampa.Storage.get(PARSER_MANUAL_KEY,null)) Lampa.Storage.set(PARSER_MANUAL_KEY,null);
+  }
+  function parserStatus(profile) {
+    var result = parserHealth[profile.url], age = result ? Date.now() - result.at : -1;
+    if (!result || result.scope !== scopeRevision || age < 0 || age > 60000) return '⚪ Не проверен';
+    return result.ok ? '🟢 Доступен · '+result.ms+' мс' : '🔴 Ответ не подтверждён';
+  }
+  function visibleParserProfiles() {
+    var saved = savedUserParserProfiles(), native = parserEnabled() ? parserProfiles().filter(function(p){return !p.custom;}) : [];
+    // Hide the native alias which the plugin itself filled; retain user-configured native profiles.
+    var owner = currentParserOwner();
+    return native.filter(function(p){return !owner || owner.slot !== p.slot || userParserUrl(owner.url) !== p.url || !saved.some(function(q){return q.url===p.url;});}).concat(saved);
+  }
+  function parserMenuCompactDraw(item) {
+    // Limit compact spacing to our own Select menu; no global stylesheet or native menu changes.
+    try {
+      var node=element(item),title=node&&node.querySelector('.selectbox-item__title'),sub=node&&node.querySelector('.selectbox-item__subtitle');
+      if(!node||!node.style)return;
+      var selected=node.classList&&node.classList.contains('selected');
+      node.style.padding='0.68em '+(selected?'2.9em':'1.4em')+' 0.68em 1.4em';
+      if(title&&title.style&&window.innerWidth>=1000)title.style.fontSize='1.15em';
+      if(sub&&sub.style){sub.style.marginTop='.28em';sub.style.lineHeight='1.25';if(window.innerWidth>=1000)sub.style.fontSize='1em';}
+    } catch(ignore){}
+  }
+  function parserRows(profiles) {
+    var slot = String(readParser('parser_use_link','one') || 'one'), activeUrl = userParserUrl(readParser(nativeSlot(slot).url,''));
+    return profiles.map(function(p,i){
+      var status=p.custom?parserStatus(p):'Штатный профиль Lampa';
+      // Zero-width break opportunities are display-only for old Select builds without onDraw.
+      var displayUrl=p.url.length>60?p.url.replace(/(.{24})(?=.)/g,'$1\u200b'):p.url;
+      return {title:p.name,subtitle:escapeText(displayUrl)+' · '+status,selected:parserEnabled() && (p.custom?p.url===activeUrl:p.slot===slot),value:i,
+        onDraw:function(item){
+          // Current Lampa Select supports onDraw; old builds retain the readable text fallback.
+          parserMenuCompactDraw(item);
+          try{
+            var node=element(item), sub=node&&node.querySelector('.selectbox-item__subtitle'), doc=sub&&sub.ownerDocument;
+            if(!sub||!doc)return;
+            if(sub.style){sub.style.whiteSpace='normal';sub.style.wordBreak='break-word';sub.style.overflowWrap='anywhere';sub.style.maxWidth='100%';}
+            var long=p.url.length>60;
+            if(!p.custom&&!long)return;
+            sub.textContent=long?'':p.url+' · ';
+            if(p.custom){
+              var colour=status.indexOf('🟢')===0?'#25c768':status.indexOf('🔴')===0?'#ed4545':'#9ba6b7';
+              var mark=doc.createElement('span');mark.style.color=colour;mark.textContent='● ';
+              sub.appendChild(mark);
+            }
+            var text=doc.createElement('span');text.textContent=status.replace(/^🟢 |^🔴 |^⚪ /,'');text.style.whiteSpace='nowrap';
+            sub.appendChild(text);
+            if(long){
+              var addr=doc.createElement('span');addr.textContent=p.url;addr.title=p.url;addr.style.display='block';addr.style.whiteSpace='nowrap';addr.style.overflow='hidden';addr.style.textOverflow='ellipsis';addr.style.maxWidth='100%';sub.appendChild(addr);
+            }
+          }catch(ignore){}
+        }};
+    });
+  }
+  function checkPersonalParsers(profiles, done) {
+    var revision = scopeRevision, sequence = ++parserHealthSequence;
+    var saved = savedUserParserProfiles();
+    Object.keys(parserHealth).forEach(function(url){if(!saved.some(function(p){return p.url===url;}))delete parserHealth[url];});
+    if(typeof fetch!=='function'||typeof AbortController!=='function'){done([]);return;}
+    Promise.all(profiles.map(function(p){
+      return probeUserParser(p).then(function(result){
+        if (revision===scopeRevision && sequence===parserHealthSequence && savedUserParserProfiles().some(function(q){return q.slot===p.slot && q.url===p.url;})){
+          parserHealth[p.url]={at:Date.now(),scope:revision,ok:!!result,ms:result?Math.max(0,result.ms):0};
+        }
+        return result;
+      });
+    })).then(function(results){done(results);},function(){done([]);});
+  }
+  function verifyActiveParserServer(done) {
+    var url = activeLibraryServer(), revision = scopeRevision, finished = false, timer, controller;
+    function valid(){return url && url === activeLibraryServer() && revision === scopeRevision && String(Lampa.Storage.get('torrserver_auth',false)) !== 'true' && internalClientEnabled();}
+    function finish(ok){if(finished)return;finished=true;clearTimeout(timer);done(!!ok && !!valid());}
+    if (!valid() || typeof fetch !== 'function' || typeof AbortController !== 'function') {finish(false);return;}
+    timer = setTimeout(function(){if(controller)controller.abort();finish(false);},5500);
+    probe(url,function(result){
+      if(finished || !valid() || !result || result.kind !== 'CrabServer'){finish(false);return;}
+      try{
+        controller=new AbortController();
+        fetch(url+'/settings',{method:'POST',body:'{"action":"get"}',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'},credentials:'omit',redirect:'error',cache:'no-store',signal:controller.signal}).then(function(resp){
+          if(resp.status!==200 || resp.redirected) throw new Error('settings');
+          return resp.json();
+        }).then(function(data){finish(!!data && typeof data.CacheSize!=='undefined');},function(){finish(false);});
+      } catch(ignore){finish(false);}
+    });
+  }
+  function scheduleAutoParser() {
+    if (!autoParserRequested() || parserAutoTimer || parserAutoPending || !parserEnabled()) return;
+    if (current.state !== 'online' || current.kind !== 'CrabServer' || current.url !== activeLibraryServer() || !parserIsIdle()) return;
+    var profiles = userParserProfiles(), url = activeLibraryServer(), revision = scopeRevision, choice = parserPreferenceSnapshot(), generation = parserAutoRevision;
+    // Do not change a native choice not owned by us, or a remembered explicit manual selection.
+    if (!profiles.length || !availableNativeSlot() || !autoOwnsSelection() || selectedManualParser() || !internalClientEnabled()) return;
+    var attempt = JSON.stringify([url,revision,profiles]);
+    if (parserAutoLast === attempt) return;
+    parserAutoTimer=setTimeout(function(){
+      parserAutoTimer=null;
+      function relevant(){return generation===parserAutoRevision && autoParserRequested() && parserEnabled() && parserIsIdle() && revision===scopeRevision && url===activeLibraryServer() && current.state==='online' && current.kind==='CrabServer' && current.url===url && choice===parserPreferenceSnapshot() && autoOwnsSelection() && !selectedManualParser();}
+      if(!relevant())return;
+      parserAutoPending=true;
+      verifyActiveParserServer(function(ok){
+        if(!ok || !relevant()){parserAutoPending=false;return;}
+        parserAutoLast=attempt;
+        checkPersonalParsers(profiles,function(results){
+          if(!relevant()){parserAutoPending=false;return;}
+          var best=results.filter(function(r){return r && approvedProfile(r.profile);}).sort(function(a,b){return a.ms-b.ms;})[0];
+          if(!best){parserAutoPending=false;return;}
+          // The server might have disappeared while the parser check was running.
+          verifyActiveParserServer(function(stillOnline){
+            parserAutoPending=false;
+            if(stillOnline && relevant() && parserSelect(best.profile,true)) libraryNotice('CrabServer: автовыбор — '+best.profile.name+' · '+Math.max(0,best.ms)+' мс');
+          });
+        });
+      });
+    },0);
+  }
+  function toggleAutoParser() {
+    if (autoParserRequested()) {
+      Lampa.Storage.set(PARSER_AUTO_KEY,false);parserAutoRevision++;parserAutoLast='';
+      libraryNotice('Автовыбор при подключении выключен. Штатные настройки Lampa не изменены.');
+      return;
+    }
+    if (!Lampa.Select || typeof Lampa.Select.show!=='function') return;
+    Lampa.Select.show({title:'Автовыбор личного парсера при подключении?',items:[
+      {title:'Разрешаю автоматический выбор',subtitle:'Только мои сохранённые разрешённые источники. Проверка без ключей; только при доступном выбранном CrabServer. Штатный поиск Lampa включается вами отдельно.',value:'yes'},
+      {title:'Отмена',value:'no'}
+    ],onBack:returnToSettings,onSelect:function(a){
+      returnToSettings();
+      if(a.value!=='yes')return;
+      Lampa.Storage.set(PARSER_AUTO_KEY,true);clearParserManual();parserAutoRevision++;parserAutoLast='';
+      var problem=parserProblem();
+      if(problem){libraryNotice(problem);return;}
+      if(!autoOwnsSelection()){libraryNotice('Текущий профиль Lampa задан вручную. Для смены выберите «Автовыбор» в списке парсеров.');return;}
+      scheduleAutoParser();
+    }});
   }
   function probeUserParser(profile) {
     return new Promise(function (resolve) {
@@ -1996,6 +2185,8 @@
       libraryNotice(message);
       if (typeof onFail === 'function') onFail();
     }
+    if(parserProblem()){fail(parserProblem());return;}
+    if(typeof fetch!=='function'||typeof AbortController!=='function'){fail('В этом клиенте нельзя безопасно измерить ответ. Выберите личный источник вручную.');return;}
     var profiles = userParserProfiles();
     if (!profiles.length) {
       fail('Сначала добавьте адреса своих разрешённых парсеров в настройках CrabServer.');
@@ -2006,7 +2197,9 @@
       return;
     }
     libraryNotice('Проверяю доступность ваших парсеров…');
-    Promise.all(profiles.map(probeUserParser)).then(function (results) {
+    var preferences = parserPreferenceSnapshot(), revision = scopeRevision;
+    checkPersonalParsers(profiles,function (results) {
+      if (revision !== scopeRevision || preferences !== parserPreferenceSnapshot() || !parserEnabled()) { fail('Настройки изменились. Повторите автовыбор.'); return; }
       var good = results.filter(function (r) {
         return r && approvedProfile(r.profile);
       }).sort(function (a, b) {
@@ -2021,54 +2214,42 @@
   }
   function settingsParserMenu() {
     if (!Lampa.Select || typeof Lampa.Select.show !== 'function') return;
-    var profiles = parserProfiles(),
-      slot = String(readParser('parser_use_link', 'one') || 'one'),
-      activeUrl = userParserUrl(readParser(nativeSlot(slot).url, ''));
-    if (!parserEnabled()) {
-      libraryNotice('Сначала включите парсер Jackett в настройках Lampa.');
-      return;
+    var profiles=visibleParserProfiles(), problem=parserProblem(), ticket=++parserMenuSequence;
+    var items=parserRows(profiles);
+    if (userParserProfiles().length) {
+      items.unshift({title:'Проверить доступность',subtitle:'Обновить статус личных адресов · без поиска фильма',value:'check'});
+      items.unshift({title:'Автовыбор',subtitle:'Самый быстрый подтверждённый личный источник сейчас',value:'auto'});
     }
-    if (!profiles.length) {
-      libraryNotice('Введите свои адреса в настройках CrabServer / TorrServer.');
-      return;
+    if(problem) items.push({title:'Парсер недоступен',subtitle:problem,value:'help'});
+    items.push({title:'Редактировать личные адреса',subtitle:'До четырёх адресов · QR-ввод в настройках CrabServer',value:'edit'});
+    function back(){if(ticket===parserMenuSequence)parserMenuSequence++;returnToSettings();}
+    function apply(p,manual){
+      if (!(manual ? parserSelectManual(p) : parserSelect(p))) return;
+      if(!manual)clearParserManual();
+      libraryNotice('Выбран '+escapeText(p.name));
+      try{if(Lampa.Settings && typeof Lampa.Settings.update==='function' && Lampa.Controller && typeof Lampa.Controller.enabled==='function' && Lampa.Controller.enabled().name==='settings_component')Lampa.Settings.update();}catch(ignore){}
     }
-    var items = profiles.map(function (p, i) {
-      return {
-        title: p.name,
-        subtitle: escapeText(p.url),
-        selected: p.custom ? p.url === activeUrl : p.slot === slot,
-        value: i
-      };
-    });
-    if (userParserProfiles().length) items.unshift({
-      title: 'Автовыбор',
-      subtitle: 'Самый быстрый совместимый ответ среди ваших адресов',
-      value: 'auto'
-    });
-    function back() {
-      if (Lampa.Controller && Lampa.Controller.toggle) Lampa.Controller.toggle('settings_component');
-    }
-    function apply(p) {
-      if (!parserSelect(p)) return;
-      libraryNotice('Выбран ' + escapeText(p.url));
-      try {
-        if (Lampa.Settings && typeof Lampa.Settings.update === 'function' && Lampa.Controller && typeof Lampa.Controller.enabled === 'function' && Lampa.Controller.enabled().name === 'settings_component') Lampa.Settings.update();
-      } catch (e) {}
-    }
-    Lampa.Select.show({
-      title: 'CrabServer — выбор парсера',
-      items: items,
-      onBack: back,
-      onSelect: function (a) {
-        back();
-        if (a.value === 'auto') {
-          autoParser(apply);
-          return;
-        }
-        var p = profiles[Number(a.value)];
-        if (p && approvedProfile(p)) apply(p);
+    Lampa.Select.show({title:'Мои парсеры',items:items,onDraw:parserMenuCompactDraw,onBack:back,onSelect:function(a){
+      if(ticket!==parserMenuSequence)return;
+      back();
+      if(a.value==='help'){libraryNotice(parserProblem());return;}
+      if(a.value==='edit'){manageParserFields();return;}
+      if(parserProblem()){libraryNotice(parserProblem());return;}
+      var context=Lampa.Activity&&Lampa.Activity.active&&Lampa.Activity.active(), waitTicket=parserMenuSequence;
+      function same(){return waitTicket===parserMenuSequence && (!context || Lampa.Activity.active()===context) && (!Lampa.Controller || typeof Lampa.Controller.enabled!=='function' || Lampa.Controller.enabled().name==='settings_component');}
+      if(a.value==='check'||a.value==='auto'){
+        verifyActiveParserServer(function(ok){
+          if(!same())return;
+          if(!ok){libraryNotice('Сначала подтвердите доступность выбранного CrabServer.');return;}
+          if(a.value==='auto'){autoParser(function(p){if(same())verifyActiveParserServer(function(ready){if(ready&&same())apply(p,false);});});return;}
+          checkPersonalParsers(userParserProfiles(),function(){if(same())settingsParserMenu();});
+        });
+        return;
       }
-    });
+      var p=profiles[Number(a.value)];
+      if(p&&approvedProfile(p))apply(p,true);
+    }});
+    if(problem)libraryNotice(problem);
   }
   // Optional metadata-only adapter to the native Lampa parser. Use only the
   // four user-configured, approved sources. No automatic playback or media probing.
@@ -2231,14 +2412,15 @@
     if (card) card.crabserver_merged = !!merged;
     if (Lampa.Activity && typeof Lampa.Activity.refresh === 'function') Lampa.Activity.refresh();
   }
-  function nativeRoute(movie, profile, merged) {
+  function nativeRoute(movie, profile, merged, manual, clearManual) {
     if (!movie || !requireInternalClient()) return;
-    if (merged) {
-      if (!mergeEnabled() || !userParserProfiles().length || !installMergedAdapter()) return;
-    } else if (!parserSelect(profile)) return;
     var title = String(movie.title || movie.name || ''),
       original = String(movie.original_title || movie.original_name || title);
     if (!title && !original) return;
+    if (merged) {
+      if (!mergeEnabled() || !userParserProfiles().length || !installMergedAdapter()) return;
+    } else if (!(manual ? parserSelectManual(profile) : parserSelect(profile))) return;
+    if(clearManual)clearParserManual();
     var info = {};
     Object.keys(movie).forEach(function (k) {
       info[k] = movie[k];
@@ -2262,21 +2444,16 @@
   }
   function parserMenu(movie, card, fromList) {
     if (!Lampa.Select || typeof Lampa.Select.show !== 'function' || !requireInternalClient()) return;
-    var profiles = parserProfiles(),
-      activeSlot = String(readParser('parser_use_link', 'one') || 'one');
-    var activeUrl = userParserUrl(readParser(nativeSlot(activeSlot).url, ''));
-    var items = profiles.map(function (p, i) {
-      return {
-        title: p.name,
-        subtitle: escapeText(p.url) + ' · Только разрешённое содержимое',
-        selected: p.custom ? p.url === activeUrl : p.slot === activeSlot,
-        value: i
-      };
-    });
+    var profiles = visibleParserProfiles(), items = parserRows(profiles), ticket=++parserMenuSequence;
     if (mergeEnabled() && userParserProfiles().length && installMergedAdapter()) items.unshift({
       title: 'Все мои парсеры',
       subtitle: 'Объединённый список разрешённых источников',
       value: 'merged'
+    });
+    if (userParserProfiles().length) items.unshift({
+      title: 'Проверить доступность',
+      subtitle: 'Обновить статус личных адресов без поиска фильма',
+      value: 'check'
     });
     if (userParserProfiles().length) items.unshift({
       title: 'Автовыбор парсера',
@@ -2288,22 +2465,26 @@
       subtitle: 'Уже добавленные файлы',
       value: 'library'
     });
+    var blocked = parserProblem();
     items.push({
-      title: 'Настроить свой парсер',
-      subtitle: 'Настройки Lampa → Парсер. Добавьте собственный Jackett или адрес в настройках CrabServer.',
+      title: blocked ? 'Парсер недоступен' : 'Настроить свой парсер',
+      subtitle: blocked || 'Настройки Lampa → Парсер. Добавьте собственный Jackett или адрес в настройках CrabServer.',
       value: 'help'
     });
     function back() {
+      if(ticket===parserMenuSequence)parserMenuSequence++;
       if (Lampa.Controller && Lampa.Controller.toggle) Lampa.Controller.toggle('content');
     }
     Lampa.Select.show({
       title: 'Смотреть через CrabServer — парсер',
       items: items,
+      onDraw: parserMenuCompactDraw,
       onBack: back,
       onSelect: function (a) {
+        if(ticket!==parserMenuSequence)return;
         if (a.value === 'help') {
           back();
-          libraryNotice('Откройте настройки CrabServer и добавьте адреса разрешённых парсеров');
+          libraryNotice(parserProblem() || 'Откройте настройки CrabServer и добавьте адреса разрешённых парсеров');
           return;
         }
         if (a.value === 'library') {
@@ -2320,14 +2501,23 @@
           });
           return;
         }
+        if (a.value === 'check') {
+          back();
+          var waitTicket=parserMenuSequence;
+          openLibrary(card,function(){
+            if(waitTicket!==parserMenuSequence)return;
+            checkPersonalParsers(userParserProfiles(),function(){if(waitTicket===parserMenuSequence && Lampa.Activity.active()===card)parserMenu(movie,card,fromList);});
+          });
+          return;
+        }
         if (a.value === 'auto') {
           back();
           openLibrary(card, function () {
             autoParser(function (p) {
               if (Lampa.Activity.active() !== card) return;
               if (fromList) {
-                if (requireInternalClient() && parserSelect(p)) refreshParserMode(card, false);
-              } else nativeRoute(movie, p);
+                if (requireInternalClient() && parserSelect(p)){clearParserManual();refreshParserMode(card, false);}
+              } else nativeRoute(movie, p,false,false,true);
             });
           });
           return;
@@ -2335,14 +2525,15 @@
         var p = profiles[Number(a.value)];
         if (!p || !approvedProfile(p)) {
           back();
+          if(parserProblem())libraryNotice(parserProblem());
           return;
         }
         back();
         openLibrary(card, function () {
           if (!approvedProfile(p)) return;
           if (fromList) {
-            if (requireInternalClient() && parserSelect(p)) refreshParserMode(card, false);
-          } else nativeRoute(movie, p);
+            if (requireInternalClient() && parserSelectManual(p)) refreshParserMode(card, false);
+          } else nativeRoute(movie, p, false, true);
         });
       }
     });
@@ -2361,6 +2552,8 @@
     }
     openLibrary(card, function () {
       if (!stillActive()) return;
+      var manual = selectedManualParser();
+      if (manual) { nativeRoute(movie,manual); return; }
       if (mergeEnabled() && userParserProfiles().length) {
         if (installMergedAdapter()) {
           nativeRoute(movie, null, true);
@@ -4575,7 +4768,7 @@
       },
       field: {
         name: 'Мои парсеры',
-        description: 'Четыре личных адреса. Откройте список для ручного редактирования.'
+        description: 'Выбрать, проверить и редактировать четыре личных адреса.'
       },
       onRender: function (item) {
         try {
@@ -4583,10 +4776,16 @@
             descr = el && el.querySelector('.settings-param__descr');
           if (descr) descr.textContent = 'Заполнено: ' + USER_PARSER_KEYS.filter(function (k) {
             return !!userParserUrl(Lampa.Storage.get(k, ''));
-          }).length + ' из 4 · ручное редактирование';
+          }).length + ' из 4 · выбор, проверка и редактирование';
         } catch (e) {}
       },
-      onChange: manageParserFields
+      onChange: settingsParserMenu
+    });
+    Lampa.SettingsApi.addParam({
+      component:COMPONENT,param:{name:'crabserver_parser_auto_r31_button',type:'button'},
+      field:{name:'Автовыбор парсера при подключении',description:'По умолчанию выключен. Штатный поиск Lampa включите один раз самостоятельно.'},
+      onRender:function(item){try{var el=element(item),desc=el&&el.querySelector('.settings-param__descr');if(desc)desc.textContent=(autoParserRequested()?'Включён':'Выключен')+' · '+(parserProblem()||'Только личные адреса, без изменения ручного выбора');}catch(ignore){}},
+      onChange:toggleAutoParser
     });
     Lampa.SettingsApi.addParam({
       component: COMPONENT,
@@ -4620,6 +4819,12 @@
         } catch (e) {}
       },
       onChange: settingsParserMenu
+    });
+    if (Lampa.Storage.listener && Lampa.Storage.listener.follow) Lampa.Storage.listener.follow('change',function(e){
+      if(e && /^(parser_use|parser_torrent_type|internal_torrclient|crabserver_parser_url_[1-4])$/.test(String(e.name||''))){
+        parserAutoRevision++;parserAutoLast='';
+        if(autoParserRequested())scheduleAutoParser();
+      }
     });
     if (Lampa.Listener && typeof Lampa.Listener.follow === 'function') {
       Lampa.Listener.follow('full', addLibraryButton);
