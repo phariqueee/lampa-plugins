@@ -2,7 +2,7 @@
   <img src="assets/crabserver-tv.png" width="112" alt="CrabServer TV">
   <h1>CrabServer TV</h1>
   <p>Медиасервер для Android TV, планшетов и смартфонов. Также установка на Windows.</p>
-  <p><b>APK 1.0.2</b> · <b>Rust-ядро 0.4.3</b> · Android 7+</p>
+  <p><b>APK 1.0.3</b> · <b>Rust-ядро 0.4.4</b> · Android 7+</p>
   <p><a href="https://github.com/phariqueee/lampa-plugins/releases/latest"><b>Скачать APK</b></a> · <a href="#windows"><b>Windows</b></a> · <a href="https://github.com/phariqueee/lampa-plugins/tree/lampa-plugin"><b>Плагин Lampa</b></a></p>
 </div>
 
@@ -10,7 +10,7 @@
 
 | Платформа | Файл |
 | --- | --- |
-| Android TV, планшет или смартфон | [Универсальный APK 1.0.2](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.2/CrabServer-TV-1.0.2-universal.apk) · [Все архитектуры](https://github.com/phariqueee/lampa-plugins/releases/tag/tv-v1.0.2) |
+| Android TV, планшет или смартфон | [Универсальный APK 1.0.3](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.3/CrabServer-TV-1.0.3-universal.apk) · [Все архитектуры](https://github.com/phariqueee/lampa-plugins/releases/tag/tv-v1.0.3) |
 | Windows x64 | [CrabServer Setup](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/windows/CrabServer-Setup.exe) |
 | Lampa | [Android / TV](https://github.com/lampa-app/LAMPA/releases/tag/v1.14.1) · [Windows](https://github.com/Kolovatoff/lampa-desktop/releases/tag/v1.9.0) |
 
@@ -43,7 +43,7 @@
 
 Разработчик оболочки: **[phariqueee](https://github.com/phariqueee)**. Оригинальное Rust-ядро, CrabServerKit и логотип: [Sheinices / CrabServer](https://github.com/Sheinices/CrabServer) (GPL-3.0).
 
-[Исходники Android 1.0.2](android/CrabServer-TV-1.0.2-source.zip) · [Лицензия](android/LICENSE) · [SHA-256](android/SHA256SUMS) · [Главная проекта](https://github.com/phariqueee/lampa-plugins).
+[Исходники Android 1.0.3](android/CrabServer-TV-1.0.3-source.zip) · [Лицензия](android/LICENSE) · [SHA-256](android/SHA256SUMS) · [Главная проекта](https://github.com/phariqueee/lampa-plugins).
 
 > Независимое приложение; не предоставляет контент. Используйте свои файлы и разрешённые источники. Не открывайте порт 8090 в интернет и не отключайте защиту сервера.
 
