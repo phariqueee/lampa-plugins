@@ -62,7 +62,6 @@ https://phariqueee.github.io/lampa-plugins/c.js
 - [Sheinices / CrabServer](https://github.com/Sheinices/CrabServer) — оригинальное ядро, CrabServerKit и логотип (GPL-3.0).
 - [Lampa](https://github.com/yumata/lampa-source), [LAMPA Android](https://github.com/lampa-app/LAMPA) и [Lampa Desktop](https://github.com/Kolovatoff/lampa-desktop) — клиенты и API.
 - [YouROK / TorrServer](https://github.com/YouROK/TorrServer) — совместимый протокол; [Jackett](https://github.com/Jackett/Jackett) — API собственных парсеров.
-- [Claude](https://www.anthropic.com/claude) — первоначальный Windows-установщик.
 
 [Исходники Android](android/README.md) · [Исходник плагина](crabserver-settings.js) · [Лицензия](android/LICENSE)
 
