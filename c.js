@@ -15,7 +15,8 @@
   var found = null, applyRow = null, servers = [];
   var scanCancel = null, scopeRevision = 0;
   var initialized = false, busy = false;
-  var mainRow = null, detailRow = null;
+  var mainRow = null, detailRow = null, searchRow=null, searchTimer=null;
+  var SEARCH_INTERVAL=30000, SEARCH_AT='crabserver_discovery_started_at';
   var current = { state: 'checking', kind: '', url: '', detail: '' };
 
   function normalize(url) {
@@ -293,11 +294,32 @@
     servers.push(result);
   }
 
+  function searchRemaining(now){
+    var last=Number(Lampa.Storage.get(SEARCH_AT,0)),age=(now===undefined?Date.now():now)-last;
+    return last>0&&age>=0?Math.max(0,Math.ceil((SEARCH_INTERVAL-age)/1000)):0;
+  }
+  function markSearchStarted(){Lampa.Storage.set(SEARCH_AT,Date.now());renderSearchControl();}
+  function renderSearchControl(){
+    if(searchTimer){clearTimeout(searchTimer);searchTimer=null;}
+    if(!searchRow||!searchRow.querySelector)return;
+    var name=searchRow.querySelector('.settings-param__name'),remaining=searchRemaining();
+    if(name){
+      name.textContent='Найти сервер сейчас';
+      if(remaining&&searchRow.ownerDocument){
+        var timer=searchRow.ownerDocument.createElement('span');timer.textContent='00:'+('0'+remaining).slice(-2);
+        if(timer.style){timer.style.cssFloat='right';timer.style.marginLeft='1em';}name.appendChild(timer);
+      }
+    }
+    if(searchRow.style)searchRow.style.opacity=(remaining||busy)?'.45':'';
+    if(searchRow.setAttribute)searchRow.setAttribute('aria-disabled',(remaining||busy)?'true':'false');
+    if(remaining)searchTimer=setTimeout(renderSearchControl,1000);
+  }
   function detailStatus(status){
     return {name:(status.kind||'CrabServer')+': '+(status.state==='online'||status.state==='found'?'доступен':status.state==='offline'?'недоступен':status.state==='auth'?'нужна авторизация':'проверка…'),
       description:(status.url?status.url:'')+(status.state==='found'?' · ещё не выбран':'')+(status.state==='offline'&&status.detail?' · '+status.detail:'')};
   }
   function render() {
+    renderSearchControl();
     if (mainRow) {
       var mainName = mainRow.querySelector('.settings-folder__name');
       if (mainName) {
@@ -331,7 +353,8 @@
   }
 
   function check(allowScan, manual) {
-    if (busy) return;
+    if (busy || (allowScan&&searchRemaining())) return;
+    if(allowScan)markSearchStarted();
     busy = true;
     found = null;
     show('checking');
@@ -398,7 +421,8 @@
   // Manual search checks saved addresses and the local companion's discovery snapshot.
   // Never guess a subnet in the browser.
   function manualFind() {
-    if (busy) return;
+    if (busy||searchRemaining()) return;
+    markSearchStarted();
     busy = true;
     found = null; servers = [];
     var list = addresses(), i = 0, primaryOnline = null;
@@ -949,7 +973,8 @@
   // Optional metadata-only adapter to the native Lampa parser. Use only the
   // four user-configured, approved sources. No automatic playback or media probing.
   var MERGED_MODE_KEY='crabserver_merge_sources_test', mergedTicket=0, mergedWrapper=null;
-  function mergeEnabled(){return String(Lampa.Storage.get(MERGED_MODE_KEY,true))==='true';}
+  function smartRequested(){return String(Lampa.Storage.get(MERGED_MODE_KEY,false))==='true';}
+  function mergeEnabled(){return smartRequested()&&freshBandwidth()>0;}
   function normalizedInfoHash(value){
     var hash=String(value||'').trim();
     if(/^[a-f0-9]{40}$/i.test(hash))return hash.toLowerCase();
@@ -1215,10 +1240,10 @@
       return Math.round(value*10)/10;
     }).then(function(v){clearTimeout(timer);return v;},function(err){clearTimeout(timer);throw err;});
   }
-  function runBandwidthTest(manual){
+  function runBandwidthTest(manual,enableAfter){
     if(speedTestRunning||typeof fetch!=='function'||typeof AbortController!=='function')return;
     if(!manual){
-      if(!mergeEnabled())return;
+      if(!smartRequested())return;
       var last=Number(Lampa.Storage.get(SPEED_ATTEMPT_KEY,0));
       if(last>0&&Date.now()-last<SPEED_DAY)return;
       var active=Lampa.Activity&&Lampa.Activity.active&&Lampa.Activity.active();
@@ -1230,8 +1255,9 @@
     renderBandwidth();
     measureBandwidthSample(fetch,function(){return window.performance&&window.performance.now?window.performance.now():Date.now();}).then(function(value){
       Lampa.Storage.set(SPEED_RESULT_KEY,{mbps:value,at:Date.now()});
+      if(enableAfter)Lampa.Storage.set(MERGED_MODE_KEY,true);
       if(manual)libraryNotice('Измерено примерно '+value+' Мбит/с.');
-    },function(){if(manual)libraryNotice('Замер недоступен. Последний результат сохранён.');}).then(function(){speedTestRunning=false;renderBandwidth();},function(){speedTestRunning=false;renderBandwidth();});
+    },function(){if(manual)libraryNotice('Замер недоступен. Умный поиск не включён.');}).then(function(){speedTestRunning=false;renderBandwidth();},function(){speedTestRunning=false;renderBandwidth();});
   }
   function rankInitialCandidate(entries, speed) {
     if (!isFinite(speed) || speed <= 0) return null;
@@ -1293,12 +1319,27 @@
     }
     if (!initialFocus.done) initialFocus.entries.push({row:row,data:data});
   }
+  function speedGuide(value){
+    return 'Минимум: 10 Мбит/с  ·  Ваша скорость: '+(value>0?value+' Мбит/с':'—')+'  ·  Рекомендуемая: 50 Мбит/с';
+  }
   function renderBandwidth(){
     if(!speedRow||!speedRow.querySelector)return;
-    var description=speedRow.querySelector('.settings-param__descr');
-    if(!description)return;
+    var name=speedRow.querySelector('.settings-param__name'),description=speedRow.querySelector('.settings-param__descr');
     var saved=Lampa.Storage.get(SPEED_RESULT_KEY,{}),v=Number(saved&&saved.mbps);
-    description.textContent=speedTestRunning?'Измерение скорости…':isFinite(v)&&v>0?'Последний замер: '+v+' Мбит/с'+(freshBandwidth()?'':' · требуется обновление'):'Замера ещё нет · автоматически раз в сутки при умном поиске';
+    if(name)name.textContent='Умный поиск раздач · '+(speedTestRunning?'замер…':mergeEnabled()?'Да':smartRequested()?'ожидает замера':'Нет');
+    if(description)description.textContent='Рекомендует подходящий вариант по измеренной скорости интернета. '+speedGuide(isFinite(v)&&v>0?v:0)+(v>0&&!freshBandwidth()?' · замер устарел':'');
+    if(speedRow.style)speedRow.style.opacity=speedTestRunning?'.6':'';
+  }
+  function toggleSmartSearch(){
+    if(speedTestRunning)return;
+    if(smartRequested()){Lampa.Storage.set(MERGED_MODE_KEY,false);renderBandwidth();return;}
+    runBandwidthTest(true,true);
+  }
+  function renameLibraryAction(event){
+    if(!event||event.type!=='onlong'||!Array.isArray(event.menu))return;
+    var active=Lampa.Activity&&Lampa.Activity.active&&Lampa.Activity.active();
+    if(!active||active.component!=='torrents'||!active.crabserver_local_parser)return;
+    event.menu.forEach(function(action){if(action&&action.tomy===true)action.title='Добавить в мою библиотеку CrabServer';});
   }
   function highlightReleaseQuality(event) {
     if (!event || event.type !== 'render') return;
@@ -1385,13 +1426,8 @@
       component: COMPONENT,
       param: { name: 'crabserver_discovery_run', type: 'button' },
       field: { name: 'Найти сервер сейчас', description: 'Проверить сохранённые адреса и домашнюю сеть через CrabServer TV' },
+      onRender:function(item){searchRow=element(item);renderSearchControl();},
       onChange: manualFind
-    });
-    Lampa.SettingsApi.addParam({
-      component: COMPONENT,
-      param: { name: 'crabserver_discovery_cancel', type: 'button' },
-      field: { name: 'Остановить поиск' },
-      onChange: function () { if (scanCancel) scanCancel(); }
     });
     Lampa.SettingsApi.addParam({
       component: COMPONENT,
@@ -1404,15 +1440,14 @@
     Lampa.SettingsApi.addParam({
       component: COMPONENT,
       param: { name: LIBRARY_BUTTON, type: 'trigger', default: true },
-      field: { name: 'Кнопка просмотра в карточке', description: 'Автоматически выбирает быстрый доступный личный парсер и открывает список; ручной выбор остаётся в списке.' }
+      field: { name: 'Кнопка просмотра в карточке', description: 'Показывает кнопку «Смотреть через CrabServer» в карточке фильма или сериала.' }
     });
         Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_local_mediainfo',type:'trigger',default:true},field:{name:'MediaInfo в списке файлов',description:'Показывает имеющиеся сведения о видео и дорожках, либо признаки по имени. Без фоновой загрузки.'}});
-    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:MERGED_MODE_KEY,type:'trigger',default:true},field:{name:'Умный поиск раздач',description:'Да — объединяет личные парсеры и выделяет подходящий вариант. Нет — обычный поиск одного парсера.'}});
-    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_bandwidth_check_now',type:'button'},field:{name:'Измерить скорость сейчас',description:'Замера ещё нет. Объём проверки: 6 МБ.'},onRender:function(item){speedRow=element(item);renderBandwidth();},onChange:function(){runBandwidthTest(true);}});
+    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:MERGED_MODE_KEY,type:'button'},field:{name:'Умный поиск раздач',description:'Рекомендует подходящий вариант по измеренной скорости интернета.'},onRender:function(item){speedRow=element(item);renderBandwidth();},onChange:toggleSmartSearch});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_manage_parsers',type:'button'},field:{name:'Мои парсеры',description:'Четыре личных адреса. Откройте список для ручного редактирования.'},onRender:function(item){try{var el=element(item),descr=el&&el.querySelector('.settings-param__descr');if(descr)descr.textContent='Заполнено: '+USER_PARSER_KEYS.filter(function(k){return !!userParserUrl(Lampa.Storage.get(k,''));}).length+' из 4 · ручное редактирование';}catch(e){}},onChange:manageParserFields});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_parser_remote_input',type:'button'},field:{name:'Ввести с ПК или телефона',description:'Одна QR-форма для всех четырёх адресов. Пустые поля не меняются. Требуется CrabServer TV 0.1.13.'},onChange:remoteParserMenu});
     Lampa.SettingsApi.addParam({component:'parser',param:{name:'crabserver_native_parser_select',type:'button'},field:{name:'CrabServer — выбрать парсер',description:'Выбрать вручную или автоматически из личных адресов в настройках CrabServer.'},onRender:function(item){try{var el=element(item),slot=String(readParser('parser_use_link','one')||'one'),url=userParserUrl(readParser(nativeSlot(slot).url,'')),desc=el&&el.querySelector('.settings-param__descr');if(desc&&url)desc.textContent='Текущая ссылка: '+url+' · сменить';}catch(e){}},onChange:settingsParserMenu});
-    if (Lampa.Listener && typeof Lampa.Listener.follow === 'function') { Lampa.Listener.follow('full', addLibraryButton); Lampa.Listener.follow('activity', addParserSwitcher); Lampa.Listener.follow('activity',function(e){if(e&&(e.type==='start'||e.type==='init')&&(e.component==='main'||e.component==='category'))setTimeout(function(){runBandwidthTest(false);},5000);}); Lampa.Listener.follow('activity', updateLibraryEmpty); Lampa.Listener.follow('torrent',function(e){try{highlightReleaseQuality(e);}catch(ignore){}}); Lampa.Listener.follow('torrent_file',function(e){try{localMediaInfo(e);}catch(ignore){}}); }
+    if (Lampa.Listener && typeof Lampa.Listener.follow === 'function') { Lampa.Listener.follow('full', addLibraryButton); Lampa.Listener.follow('activity', addParserSwitcher); Lampa.Listener.follow('activity',function(e){if(e&&(e.type==='start'||e.type==='init')&&(e.component==='main'||e.component==='category'))setTimeout(function(){runBandwidthTest(false);},5000);}); Lampa.Listener.follow('activity', updateLibraryEmpty); Lampa.Listener.follow('torrent',function(e){try{renameLibraryAction(e);highlightReleaseQuality(e);}catch(ignore){}}); Lampa.Listener.follow('torrent_file',function(e){try{localMediaInfo(e);}catch(ignore){}}); }
     if (Lampa.Settings && Lampa.Settings.listener) {
       Lampa.Settings.listener.follow('open', function (e) {
         var root = element(e.body);
@@ -1433,12 +1468,13 @@
         mainRow = null;
         detailRow = null;
         applyRow = null;
+        searchRow=null;speedRow=null;if(searchTimer){clearTimeout(searchTimer);searchTimer=null;}
       });
     }
     // Check saved endpoints at startup, then opt-in discovery if needed; no background polling.
     check(true);
     reportLampaOrigin(function(ok){if(!ok&&nativeAvailable()&&currentWebOrigin())setTimeout(function(){reportLampaOrigin();},2500);});
-    if(mergeEnabled())setTimeout(function(){runBandwidthTest(false);},5000);
+    if(smartRequested())setTimeout(function(){runBandwidthTest(false);},5000);
   }
 
   var started = false, listenerAdded = false, attempts = 0, retryTimer;
