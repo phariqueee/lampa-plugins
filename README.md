@@ -1,17 +1,17 @@
 <div align="center">
   <img src="assets/crabserver-tv.png" alt="CrabServer TV" width="112">
   <h1>CrabServer TV</h1>
-  <p>Ваш медиасервер на телевизоре и компьютере. Один плагин для Lampa.</p>
-  <p><a href="https://github.com/phariqueee/lampa-plugins/releases/latest"><b>Android TV</b></a> · <a href="#windows"><b>Windows</b></a> · <a href="#плагин-lampa"><b>Плагин Lampa</b></a></p>
+  <p>Ваш медиасервер на телевизоре, планшете, смартфоне и компьютере. Один плагин для Lampa.</p>
+  <p><a href="https://github.com/phariqueee/lampa-plugins/releases/latest"><b>Android</b></a> · <a href="#windows"><b>Windows</b></a> · <a href="#плагин-lampa"><b>Плагин Lampa</b></a></p>
 </div>
 
-CrabServer TV — приложение для Android TV / Google TV на базе Rust-ядра [CrabServer](https://github.com/Sheinices/CrabServer). Запускайте сервер на телевизоре или ПК, подключайте его к Lampa.
+CrabServer TV — приложение для Android TV, планшетов и смартфонов на базе Rust-ядра [CrabServer](https://github.com/Sheinices/CrabServer). Запускайте сервер на Android-устройстве или ПК, подключайте его к Lampa.
 
 ## Скачать
 
 | Платформа | Загрузка |
 | --- | --- |
-| **Android TV / Google TV (Android 7+)** | [Universal APK 1.0](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.0/CrabServer-TV-1.0.0-universal.apk) · [Все версии](https://github.com/phariqueee/lampa-plugins/releases) |
+| **Android TV / планшеты / смартфоны (Android 7+)** | [Universal APK 1.0.1](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.1/CrabServer-TV-1.0.1-universal.apk) · [Все версии](https://github.com/phariqueee/lampa-plugins/releases) |
 | **Windows x64** | [CrabServer Setup](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/windows/CrabServer-Setup.exe) |
 | **Lampa** | [Android / TV](https://github.com/lampa-app/LAMPA/releases/tag/v1.14.1) · [Windows](https://github.com/Kolovatoff/lampa-desktop/releases/tag/v1.9.0) |
 
@@ -27,11 +27,15 @@ https://phariqueee.github.io/lampa-plugins/c.js
 
 ## Android TV
 
+Эта же инструкция подходит для Android-планшетов и смартфонов.
+
 1. Установите CrabServer TV и Lampa.
 2. В CrabServer TV откройте **Плагин → Скопировать и открыть Lampa**. Установите плагин в Lampa по инструкции выше и перезапустите её.
 3. Вернитесь в CrabServer TV. На главной откройте **Lampa**, разрешите найденный плагином адрес. Если адрес не найден, укажите его вручную (например, `http://lampa.mx`).
 4. Нажмите **Запустить CrabServer** для локального сервера или **Выбрать сервер** для доступного сервера домашней сети.
 5. В Lampa откройте **Настройки → TorrServer** и убедитесь, что **Встроенный клиент** включён. В настройках плагина CrabServer проверьте доступность и выбранный адрес. При необходимости нажмите **Найти сервер сейчас → Выбрать сервер**.
+
+Если порт 8090 занят другим медиасервером, остановите его или выберите свободный порт, например 8092, в настройках CrabServer TV.
 
 **Автопереключение сервера (Android):** по умолчанию выключено. При включении тип плеера для торрентов изменится на встроенный плеер Lampa; при выключении вернётся прежний. После 20 секунд подтверждённой недоступности текущего сервера просмотр продолжится с сохранённой позиции, если тот же файл полностью доступен на резервном сервере. С внешними плеерами автоматическое переключение не работает.
 
@@ -61,6 +65,6 @@ https://phariqueee.github.io/lampa-plugins/c.js
 - [Lampa](https://github.com/yumata/lampa-source), [LAMPA Android](https://github.com/lampa-app/LAMPA) и [Lampa Desktop](https://github.com/Kolovatoff/lampa-desktop) — клиенты и API.
 - [YouROK / TorrServer](https://github.com/YouROK/TorrServer) — совместимый протокол; [Jackett](https://github.com/Jackett/Jackett) — API собственных парсеров.
 
-[Исходники Android 1.0](android/CrabServer-TV-1.0.0-source.zip) · [Исходник плагина](crabserver-settings.js) · [Лицензия](android/LICENSE)
+[Исходники Android 1.0.1](android/CrabServer-TV-1.0.1-source.zip) · [Исходник плагина](crabserver-settings.js) · [Лицензия](android/LICENSE)
 
 Независимый проект, не официальный релиз CrabServer или Lampa.
