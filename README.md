@@ -7,8 +7,8 @@
 
 | 🦀 **CrabServer TV** | 🎬 **Lampa Plugin** |
 | --- | --- |
-| Приложение-медиасервер для Android TV, планшетов и смартфонов. Установщик для Windows. | Отдельное расширение Lampa: поиск серверов, выбор, карточки и автопереключение. |
-| **Версия приложения: 1.0.2** · ядро 0.4.3 | **Версия плагина: R29** |
+| Приложение-медиасервер для Android TV, планшетов и смартфонов. Установщик для Windows. | Отдельное расширение Lampa: поиск серверов, карточки, автопереключение и диагностика. |
+| **Версия приложения: 1.0.2** · ядро 0.4.3 | **Версия плагина: R30** |
 | [Скачать APK](https://github.com/phariqueee/lampa-plugins/releases/latest) · [Windows](windows/README.md) | [Установка и возможности плагина](https://github.com/phariqueee/lampa-plugins/tree/lampa-plugin) |
 | [Ветка crabserver-tv](https://github.com/phariqueee/lampa-plugins/tree/crabserver-tv) | [Ветка lampa-plugin](https://github.com/phariqueee/lampa-plugins/tree/lampa-plugin) |
 
