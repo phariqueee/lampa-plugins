@@ -5,7 +5,7 @@
   <p><a href="https://github.com/phariqueee/lampa-plugins/releases/latest"><b>Android TV</b></a> · <a href="#windows"><b>Windows</b></a> · <a href="#плагин-lampa"><b>Плагин Lampa</b></a></p>
 </div>
 
-CrabServer TV — приложение для Android TV / Google TV на базе Rust-ядра [CrabServer](https://github.com/Sheinices/CrabServer). Запускайте сервер на телевизоре или ПК, выбирайте его в Lampa и открывайте свою медиабиблиотеку.
+CrabServer TV — приложение для Android TV / Google TV на базе Rust-ядра [CrabServer](https://github.com/Sheinices/CrabServer). Запускайте сервер на телевизоре или ПК, подключайте его к Lampa.
 
 ## Скачать
 
@@ -40,7 +40,7 @@ https://phariqueee.github.io/lampa-plugins/c.js
 
 **ПК как сервер, ТВ как плеер:** подключите устройства к одной домашней сети, включите [сетевой доступ на ПК](windows/README.md) и выберите IP-адрес компьютера в плагине Lampa на телевизоре. Запускать локальный сервер на ТВ не нужно.
 
-Отдельное приложение TorrServe не требуется. Откройте **Моя библиотека CrabServer** для своих медиаматериалов.
+Отдельное приложение TorrServe не требуется.
 
 > [!NOTE]
 > CrabServer не предоставляет контент. Используйте свои файлы и разрешённые источники. Если прямой доступ с `my.bylampa.online` блокируется, используйте поддерживаемый клиент. Не отключайте защиту сервера и не открывайте порт 8090 в интернет.
