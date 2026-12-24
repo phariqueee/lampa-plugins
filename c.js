@@ -239,7 +239,7 @@
 
   // A fixed repository manifest can warn about a newer plugin; it never
   // downloads or installs a replacement script, and never modifies Lampa URLs.
-  var PLUGIN_RELEASE_CODE=24, PLUGIN_MANIFEST_URL='https://raw.githubusercontent.com/phariqueee/lampa-plugins/plugin-channel-preview/plugin-update.json';
+  var PLUGIN_RELEASE_CODE=25, PLUGIN_MANIFEST_URL='https://raw.githubusercontent.com/phariqueee/lampa-plugins/plugin-channel-preview/plugin-update.json';
   function validPluginManifest(data){
     if(!data||Object.keys(data).length!==2||!Number.isSafeInteger(data.versionCode)||data.versionCode<1||data.versionCode>999999||data.ref!=='r'+data.versionCode)return 0;
     return data.versionCode;
@@ -507,7 +507,10 @@
           if (!item.configured) {
             found = { kind: identity.kind, url: item.url, detail: identity.detail };
             show('found', identity.kind, item.url, identity.detail);
-          } else show('online', identity.kind, item.url, identity.detail);
+          } else {
+            show('online', identity.kind, item.url, identity.detail);
+            if(item.url===activeLibraryServer())activateInternalClient(identity.kind,item.url);
+          }
         } else {
           if (status === 401 && !auth) auth = item.url;
           next();
@@ -582,8 +585,9 @@
   var playbackCheck = 0;
   function activateInternalClient(kind, url) {
     var ticket = ++playbackCheck;
-    if (kind !== 'CrabServer') return;
+    if (kind !== 'CrabServer'||internalClientEnabled()||url!==activeLibraryServer()) return;
     try {
+      if((Lampa.Player&&typeof Lampa.Player.opened==='function'&&Lampa.Player.opened())||(window.document&&window.document.hidden))return;
       if (!Lampa.Platform || !Lampa.Platform.is('android') ||
           typeof fetch !== 'function' || String(Lampa.Storage.get('torrserver_auth',false)) === 'true') return;
     } catch (e) { return; }
@@ -591,7 +595,7 @@
     function finish(ok) {
       if (completed) return; completed = true; clearTimeout(timer);
       var active=addresses()[0];
-      if(ticket!==playbackCheck||revision!==scopeRevision||!active||!active.configured||active.url!==url) return;
+      if(ticket!==playbackCheck||revision!==scopeRevision||!active||!active.configured||active.url!==url||url!==activeLibraryServer()||internalClientEnabled()||(Lampa.Player&&typeof Lampa.Player.opened==='function'&&Lampa.Player.opened())||(window.document&&window.document.hidden)) return;
       if(ok) {
         Lampa.Storage.set('internal_torrclient',true);
         if(Lampa.Noty&&Lampa.Noty.show) Lampa.Noty.show('Встроенный клиент Lampa включён');
