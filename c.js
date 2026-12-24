@@ -1075,7 +1075,7 @@
   // Optional metadata-only adapter to the native Lampa parser. Use only the
   // four user-configured, approved sources. No automatic playback or media probing.
   var MERGED_MODE_KEY='crabserver_merge_sources_test', mergedTicket=0, mergedWrapper=null;
-  function mergeEnabled(){return String(Lampa.Storage.get(MERGED_MODE_KEY,false))==='true';}
+  function mergeEnabled(){return String(Lampa.Storage.get(MERGED_MODE_KEY,true))==='true';}
   function normalizedInfoHash(value){
     var hash=String(value||'').trim();
     if(/^[a-f0-9]{40}$/i.test(hash))return hash.toLowerCase();
@@ -1176,7 +1176,7 @@
     var profiles=parserProfiles(), activeSlot=String(readParser('parser_use_link','one')||'one');
     var activeUrl=userParserUrl(readParser(nativeSlot(activeSlot).url,''));
     var items=profiles.map(function(p,i){return {title:p.name,subtitle:escapeText(p.url)+' · Только разрешённое содержимое',selected:p.custom?p.url===activeUrl:p.slot===activeSlot,value:i};});
-    if(mergeEnabled()&&userParserProfiles().length&&installMergedAdapter())items.unshift({title:'Все мои парсеры (тест)',subtitle:'Объединённый список разрешённых источников',value:'merged'});
+    if(mergeEnabled()&&userParserProfiles().length&&installMergedAdapter())items.unshift({title:'Все мои парсеры',subtitle:'Объединённый список разрешённых источников',value:'merged'});
     if(userParserProfiles().length)items.unshift({title:'Автовыбор парсера',subtitle:'Проверить сохранённые адреса без API-ключей и выбрать быстрый доступный Jackett',value:'auto'});
     if(!fromList)items.push({title:'Моя библиотека CrabServer',subtitle:'Уже добавленные файлы',value:'library'});
     items.push({title:'Настроить свой парсер',subtitle:'Настройки Lampa → Парсер. Добавьте собственный Jackett или адрес в настройках CrabServer.',value:'help'});
@@ -1251,7 +1251,7 @@
       var slot=String(readParser('parser_use_link','one'));
       var activeUrl=userParserUrl(readParser(nativeSlot(slot).url,''));
       var custom=userParserProfiles().filter(function(p){return p.url===activeUrl;})[0];
-      var label=active.crabserver_merged?'Все мои парсеры (тест)':custom?custom.name:(slot==='two'?'Jackett 2':'Jackett 1');
+      var label=active.crabserver_merged?'Все мои парсеры':custom?custom.name:(slot==='two'?'Jackett 2':'Jackett 1');
       var btn=window.$('<div class="simple-button simple-button--filter selector crab-local-parser-switch">Парсер: '+label+'</div>');
       btn.on('hover:enter',function(){parserMenu(active.movie,active,true);});filter.append(btn);
     }
@@ -1547,7 +1547,7 @@
       field: { name: 'Кнопка просмотра в карточке', description: 'Автоматически выбирает быстрый доступный личный парсер и открывает список; ручной выбор остаётся в списке.' }
     });
         Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_local_mediainfo',type:'trigger',default:true},field:{name:'MediaInfo в списке файлов',description:'Показывает имеющиеся сведения о видео и дорожках, либо признаки по имени. Без фоновой загрузки.'}});
-    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:MERGED_MODE_KEY,type:'trigger',default:false},field:{name:'Объединить мои парсеры (тест)',description:'Параллельное получение метаданных из разрешённых личных источников, общий список без дублей. Можно выключить и пользоваться обычным выбором.'}});
+    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:MERGED_MODE_KEY,type:'trigger',default:true},field:{name:'Объединить мои парсеры',description:'Параллельное получение метаданных из разрешённых личных источников, общий список без дублей. Можно выключить и пользоваться обычным выбором.'}});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:AUTO_FOCUS_KEY,type:'trigger',default:true},field:{name:'Умный начальный фокус',description:'Не выделяет варианты с менее чем 100 заявленными раздающими, неизвестными данными или завышенным битрейтом. Числа каталога не гарантируют доступность. Не запускает просмотр.'}});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:SPEED_TEST_KEY,type:'trigger',default:false},field:{name:'Автозамер скорости',description:'При скорости 0 измеряет загрузку с Cloudflare (6 МБ), не чаще раза в сутки. Не загружает видео.'}});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_bandwidth_check_now',type:'button'},field:{name:'Измерить скорость сейчас',description:'Одна загрузка 6 МБ с Cloudflare. Результат хранится только на устройстве.'},onRender:function(item){try{var el=element(item),desc=el&&el.querySelector('.settings-param__descr'),v=freshBandwidth();if(desc&&v)desc.textContent='Последняя оценка: '+v+' Мбит/с · Cloudflare, 6 МБ';}catch(ignore){}},onChange:function(){runBandwidthTest(true);}});
