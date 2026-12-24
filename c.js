@@ -624,6 +624,29 @@
     } catch (e) { return ''; }
   }
 
+  // Report only the current WebView origin to this device's loopback companion.
+  // This is a hint, not authorization; CrabServer TV must ask before allowing it.
+  function originReportPath(origin){
+    if(typeof origin!=='string'||origin.length>253||!/^https?:\/\/[^\s/?#@]+$/i.test(origin)||!/^[\x21-\x7e]+$/.test(origin))return '';
+    var encoded='';for(var i=0;i<origin.length;i++)encoded+=('0'+origin.charCodeAt(i).toString(16)).slice(-2);
+    return '/origin/report/'+encoded;
+  }
+  function reportLampaOrigin(done){
+    var path=originReportPath(currentWebOrigin());
+    if(!path||!nativeAvailable()){if(done)done(false);return;}
+    var endpoint='http://127.0.0.1:8091'+path,req,timer,ended=false;
+    function finish(ok){if(ended)return;ended=true;clearTimeout(timer);if(req&&req.clear)req.clear();if(done)done(ok);}
+    timer=setTimeout(function(){finish(false);},2000);
+    try{
+      req=new Lampa.Reguest();req.timeout(1500);
+      req.native(endpoint,function(res){
+        try{
+          if(typeof res==='string')res=JSON.parse(res);
+          finish(!!res&&res.currentUrl===endpoint&&typeof res.body==='string'&&res.body.length<128&&JSON.parse(res.body).ok===true);
+        }catch(e){finish(false);}
+      },function(){finish(false);},null,{method:'GET',type:'GET',dataType:'json',returnHeaders:true,timeout:1500,headers:{}});
+    }catch(e){finish(false);}
+  }
   function connectCandidate(candidate, replaceSlot) {
     if (busy || !candidate) return;
     var revision = scopeRevision;
@@ -1443,6 +1466,7 @@
     }
     // Check saved endpoints at startup, then opt-in discovery if needed; no background polling.
     check(true);
+    reportLampaOrigin(function(ok){if(!ok&&nativeAvailable()&&currentWebOrigin())setTimeout(function(){reportLampaOrigin();},2500);});
     if(String(Lampa.Storage.get(SPEED_TEST_KEY,false))==='true')setTimeout(function(){runBandwidthTest(false);},5000);
   }
 
