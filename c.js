@@ -239,7 +239,7 @@
 
   // A fixed repository manifest can warn about a newer plugin; it never
   // downloads or installs a replacement script, and never modifies Lampa URLs.
-  var PLUGIN_RELEASE_CODE=25, PLUGIN_MANIFEST_URL='https://raw.githubusercontent.com/phariqueee/lampa-plugins/plugin-channel-preview/plugin-update.json';
+  var PLUGIN_RELEASE_CODE=26, PLUGIN_MANIFEST_URL='https://raw.githubusercontent.com/phariqueee/lampa-plugins/plugin-channel-preview/plugin-update.json';
   function validPluginManifest(data){
     if(!data||Object.keys(data).length!==2||!Number.isSafeInteger(data.versionCode)||data.versionCode<1||data.versionCode>999999||data.ref!=='r'+data.versionCode)return 0;
     return data.versionCode;
@@ -451,8 +451,9 @@
     render();
   }
 
-  function check(allowScan, manual) {
-    if (busy || (allowScan&&searchRemaining())) return;
+  function check(allowScan, manual, startup) {
+    if(busy)return;
+    if(allowScan&&searchRemaining()){if(!startup)return;allowScan=false;}
     if(allowScan)markSearchStarted();
     busy = true;
     found = null;
@@ -509,7 +510,7 @@
             show('found', identity.kind, item.url, identity.detail);
           } else {
             show('online', identity.kind, item.url, identity.detail);
-            if(item.url===activeLibraryServer())activateInternalClient(identity.kind,item.url);
+            if(startup&&item.url===activeLibraryServer())activateInternalClient(identity.kind,item.url);
           }
         } else {
           if (status === 401 && !auth) auth = item.url;
@@ -1575,7 +1576,7 @@
       });
     }
     // Check saved endpoints at startup, then opt-in discovery if needed; no background polling.
-    check(true);
+    check(true,false,true);
     setTimeout(syncAppSelection,1200);
     setTimeout(checkPluginVersion,1500);
     if(window.document&&window.document.addEventListener)window.document.addEventListener('visibilitychange',function(){if(!window.document.hidden)setTimeout(syncAppSelection,500);});
