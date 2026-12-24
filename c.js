@@ -1143,11 +1143,12 @@
   // Inspiration: IPTVgeek/lampa-plugins/mediainfo (no upstream code copied).
   // Mark the existing resolution chip, not HDR, audio, subtitles or the whole row.
   // The numeric badges are independent signals, not measured download speeds.
-  // Log scaling keeps small counts distinguishable without saturating instantly.
+  // Reference bands: <=50 red, 200 amber, >=1000 green; invert for peers.
   function releaseCountColor(value, descending) {
     var count = String(value || '').trim().replace(/[\s\u00a0\u202f]/g, '');
     if (!/^\d+$/.test(count)) return '';
-    var fraction = Math.min(1, Math.log(1 + Number(count)) / Math.log(1001));
+    var n = Number(count);
+    var fraction = n <= 50 ? 0 : n < 200 ? 0.5 * (n - 50) / 150 : 0.5 + 0.5 * Math.min(1, (n - 200) / 800);
     if (descending) fraction = 1 - fraction;
     var red = [255, 119, 124], amber = [255, 206, 120], green = [101, 232, 161];
     var a = fraction < 0.5 ? red : amber, b = fraction < 0.5 ? amber : green;
@@ -1160,6 +1161,7 @@
     if (!badge || !badge.style) return;
     var color = releaseCountColor(badge.textContent, descending);
     if (!color) return;
+    if (badge.parentElement && badge.parentElement.style) badge.parentElement.style.setProperty('color', color, 'important');
     badge.style.setProperty('background-color', color, 'important');
     badge.style.setProperty('color', '#201c19', 'important');
   }
