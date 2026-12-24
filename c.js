@@ -451,8 +451,9 @@
     render();
   }
 
-  function check(allowScan, manual) {
-    if (busy || (allowScan&&searchRemaining())) return;
+  function check(allowScan, manual, startup) {
+    if(busy)return;
+    if(allowScan&&searchRemaining()){if(!startup)return;allowScan=false;}
     if(allowScan)markSearchStarted();
     busy = true;
     found = null;
@@ -509,7 +510,7 @@
             show('found', identity.kind, item.url, identity.detail);
           } else {
             show('online', identity.kind, item.url, identity.detail);
-            if(item.url===activeLibraryServer())activateInternalClient(identity.kind,item.url);
+            if(startup&&item.url===activeLibraryServer())activateInternalClient(identity.kind,item.url);
           }
         } else {
           if (status === 401 && !auth) auth = item.url;
@@ -1575,7 +1576,7 @@
       });
     }
     // Check saved endpoints at startup, then opt-in discovery if needed; no background polling.
-    check(true);
+    check(true,false,true);
     setTimeout(syncAppSelection,1200);
     setTimeout(checkPluginVersion,1500);
     if(window.document&&window.document.addEventListener)window.document.addEventListener('visibilitychange',function(){if(!window.document.hidden)setTimeout(syncAppSelection,500);});
