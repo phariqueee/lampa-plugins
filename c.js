@@ -385,7 +385,7 @@
 
   // A fixed repository manifest can warn about a newer plugin; it never
   // downloads or installs a replacement script, and never modifies Lampa URLs.
-  var PLUGIN_RELEASE_CODE = 27,
+  var PLUGIN_RELEASE_CODE = 28,
     PLUGIN_MANIFEST_URL = 'https://raw.githubusercontent.com/phariqueee/lampa-plugins/plugin-channel-preview/plugin-update.json';
   function validPluginManifest(data) {
     if (!data || Object.keys(data).length !== 2 || !Number.isSafeInteger(data.versionCode) || data.versionCode < 1 || data.versionCode > 999999 || data.ref !== 'r' + data.versionCode) return 0;
@@ -3397,6 +3397,145 @@
       cancel: () => cancel(true)
     };
   }
+  // Only a user's explicit failover preference gesture owns a temporary
+  // player_torrent change. No global, IPTV, URL, or running-player modification.
+  function createFailoverPlayerChoice(Lampa, notice) {
+    const S = Lampa.Storage,
+      AUTO = 'crabserver_failover_auto',
+      PLAYER = 'player_torrent',
+      BACKUP = 'crabserver_failover_player_previous';
+    let writing = false;
+    const enabled = () => String(S.get(AUTO, false)) === 'true';
+    const player = () => String((typeof S.field === 'function' ? S.field(PLAYER) : S.get(PLAYER, 'inner')) || '');
+    const opened = () => {
+      try {
+        return !!Lampa.Player.opened();
+      } catch (e) {
+        return true;
+      }
+    };
+    const validPrevious = v => typeof v === 'string' && v !== 'inner' && /^[a-z0-9_-]{1,48}$/i.test(v);
+    function rawBackup() {
+      const v = S.get(BACKUP, '');
+      return v && v !== 'null' ? v : null;
+    }
+    function backup() {
+      const b = rawBackup();
+      return b && b.protocol === 1 && validPrevious(b.previous) && typeof b.pending === 'boolean' ? b : null;
+    }
+    function write(k, v) {
+      const before = writing;
+      writing = true;
+      try {
+        S.set(k, v);
+      } finally {
+        writing = before;
+      }
+    }
+    function clearBackup() {
+      if (rawBackup() !== null) write(BACKUP, '');
+    }
+    function disable() {
+      if (enabled()) write(AUTO, false);
+    }
+    function restore() {
+      const b = backup();
+      if (!b) return;
+      if (player() !== 'inner') {
+        clearBackup();
+        return;
+      }
+      if (opened()) {
+        if (!b.pending) write(BACKUP, {
+          protocol: 1,
+          previous: b.previous,
+          pending: true
+        });
+        return;
+      }
+      // Consume ownership before restoring, so a failed/double action cannot
+      // overwrite a later manual choice.
+      clearBackup();
+      write(PLAYER, b.previous);
+    }
+    function change(value) {
+      const on = String(value) === 'true';
+      // SettingsApi invokes onChange only after the actual toggle Storage.set.
+      if (on !== enabled()) return;
+      if (on) {
+        if (opened()) {
+          disable();
+          notice('Чтобы включить автопереключение сервера, завершите просмотр.');
+          return;
+        }
+        const prev = player(),
+          b = backup();
+        if (prev === 'inner') {
+          // Already built-in: do not claim ownership of a user's own choice.
+          // A duplicate enable retains the existing plugin-owned backup.
+          if (b && b.pending) write(BACKUP, {
+            protocol: 1,
+            previous: b.previous,
+            pending: false
+          });
+          return;
+        }
+        if (!validPrevious(prev)) {
+          clearBackup();
+          disable();
+          return;
+        }
+        try {
+          write(BACKUP, {
+            protocol: 1,
+            previous: prev,
+            pending: false
+          });
+          write(PLAYER, 'inner');
+          if (player() !== 'inner') {
+            clearBackup();
+            disable();
+          }
+        } catch (e) {
+          clearBackup();
+          disable();
+        }
+      } else {
+        restore();
+      }
+    }
+    function manual(e) {
+      if (writing || !e || e.name !== PLAYER) return;
+      const value = player();
+      if (value !== 'inner') {
+        clearBackup();
+        if (enabled()) {
+          disable();
+          notice('Автопереключение сервера отключено: выбран другой плеер для торрентов.');
+        }
+      }
+    }
+    function settle() {
+      var _backup;
+      // Pending restore was explicitly authorized by the prior Off gesture.
+      if (!enabled() && (_backup = backup()) !== null && _backup !== void 0 && _backup.pending && !opened()) restore();
+    }
+    // Existing R27 settings do not grant permission to rewrite the player on
+    // startup. Keep an existing built-in setup; fail closed if it is external.
+    const b = backup();
+    if (rawBackup() !== null && !b) clearBackup();
+    if (enabled() && player() !== 'inner') {
+      clearBackup();
+      disable();
+    } else if (!enabled() && b && !b.pending) clearBackup();else if (!enabled() && b && b.pending && !opened()) restore();
+    if (S.listener && S.listener.follow) S.listener.follow('change', manual);
+    if (Lampa.Player.listener && Lampa.Player.listener.follow) Lampa.Player.listener.follow('close', settle);
+    return {
+      change,
+      settle,
+      usesInner: () => player() === 'inner'
+    };
+  }
   const HEALTH_URL = 'http://127.0.0.1:8091/health';
   function readHealth(signal) {
     return new Promise(resolve => {
@@ -3530,6 +3669,7 @@
     // API absent on old WebViews: fail closed rather than use unbounded or
     // unabortable native requests. Syntax is transpiled separately.
     if (!nativeAvailable() || !Lampa.Player || !Lampa.Player.listener || !Lampa.PlayerVideo || !Lampa.PlayerVideo.listener || typeof AbortController !== 'function' || typeof TextDecoder !== 'function' || typeof fetch !== 'function' || typeof WeakSet !== 'function' || typeof WeakMap !== 'function') return;
+    var playerChoice = createFailoverPlayerChoice(Lampa, libraryNotice);
     Lampa.SettingsApi.addParam({
       component: COMPONENT,
       param: {
@@ -3539,8 +3679,9 @@
       },
       field: {
         name: 'Автопереключение сервера',
-        description: 'Только для встроенного плеера Lampa. После 20 секунд недоступности — продолжить тот же файл, если он уже целиком доступен на втором сохранённом сервере.'
-      }
+        description: 'При включении тип плеера для торрентов автоматически изменится на встроенный плеер Lampa. После 20 секунд недоступности продолжится тот же файл, если он уже целиком доступен на втором сохранённом сервере.'
+      },
+      onChange: playerChoice.change
     });
     installProductionFailover({
       Lampa,
@@ -3550,7 +3691,7 @@
       clearTimeout: id => window.clearTimeout(id),
       enabled: () => String(Lampa.Storage.get(FAILOVER_AUTO, false)) === 'true',
       android: nativeAvailable,
-      canRun: () => String(Lampa.Storage.get('internal_torrclient', false)) === 'true',
+      canRun: () => String(Lampa.Storage.get('internal_torrclient', false)) === 'true' && playerChoice.usesInner(),
       authEnabled: () => String(Lampa.Storage.get('torrserver_auth', false)) === 'true',
       slot: () => String(Lampa.Storage.get('torrserver_use_link', 'one')) === 'two' ? 'two' : 'one',
       getUrl: slot => normalize(Lampa.Storage.get(slot === 'two' ? 'torrserver_url_two' : 'torrserver_url', '')),
