@@ -872,11 +872,11 @@
   }
   var remotePairBusy=false;
   function remoteParserMenu(){
-    if(!nativeAvailable()||!Lampa.Modal||typeof Lampa.Modal.open!=='function'||!Lampa.Select||typeof window.$!=='function'){libraryNotice('Для ввода с ПК требуется CrabServer TV 0.1.9 и Android-клиент Lampa.');return;}
+    if(!nativeAvailable()||!Lampa.Modal||typeof Lampa.Modal.open!=='function'||!Lampa.Select||typeof window.$!=='function'){libraryNotice('Для ввода с ПК требуется CrabServer TV 0.1.12 и Android-клиент Lampa.');return;}
     if(remotePairBusy)return;
     startRemoteParser(4,function(){
       var items=USER_PARSER_KEYS.map(function(k,i){return {title:'Мой парсер '+(i+1),subtitle:escapeText(userParserUrl(Lampa.Storage.get(k,''))||'Пусто'),value:i};});
-      Lampa.Select.show({title:'Ввод по одному (нужен CrabServer TV 0.1.9 для всех четырёх)',items:items,onBack:function(){Lampa.Controller.toggle('settings_component');},onSelect:function(a){Lampa.Controller.toggle('settings_component');if(Number.isInteger(a.value)&&a.value>=0&&a.value<4)startRemoteParser(a.value);}});
+      Lampa.Select.show({title:'Ввод по одному (нужен CrabServer TV 0.1.12 для всех четырёх)',items:items,onBack:function(){Lampa.Controller.toggle('settings_component');},onSelect:function(a){Lampa.Controller.toggle('settings_component');if(Number.isInteger(a.value)&&a.value>=0&&a.value<4)startRemoteParser(a.value);}});
     });
   }
   function batchChanges(res) {
@@ -1198,7 +1198,7 @@
       Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:key,type:'input',values:'',default:'',placeholder:'https://example.org'},field:{name:'Мой парсер '+(i+1),description:'Адрес совместимого Jackett без API-ключа; только разрешённые источники. HTTPS или частная сеть.'}});
     });
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_open_library',type:'button'},field:{name:'Моя библиотека CrabServer',description:'Открыть уже добавленные файлы локального сервера.'},onChange:function(){openLibrary(null);}});
-    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_parser_remote_input',type:'button'},field:{name:'Ввести с ПК или телефона',description:'Одна QR-форма для всех четырёх адресов. Пустые поля не меняются. Требуется CrabServer TV 0.1.9.'},onChange:remoteParserMenu});
+    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_parser_remote_input',type:'button'},field:{name:'Ввести с ПК или телефона',description:'Одна QR-форма для всех четырёх адресов. Пустые поля не меняются. Требуется CrabServer TV 0.1.12.'},onChange:remoteParserMenu});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_parser_auto_choose',type:'button'},field:{name:'Автовыбор парсера',description:'Проверяет сохранённые адреса и записывает самый быстрый совместимый в свободную ссылку Jackett. Не меняет ключи.'},onChange:function(){autoParser(function(p){if(parserSelect(p))libraryNotice('Выбран '+escapeText(p.url));});}});
     Lampa.SettingsApi.addParam({component:'parser',param:{name:'crabserver_native_parser_select',type:'button'},field:{name:'CrabServer — выбрать парсер',description:'Выбрать вручную или автоматически из личных адресов в настройках CrabServer.'},onRender:function(item){try{var el=element(item),slot=String(readParser('parser_use_link','one')||'one'),url=userParserUrl(readParser(nativeSlot(slot).url,'')),desc=el&&el.querySelector('.settings-param__descr');if(desc&&url)desc.textContent='Текущая ссылка: '+url+' · сменить';}catch(e){}},onChange:settingsParserMenu});
     if (Lampa.Listener && typeof Lampa.Listener.follow === 'function') { Lampa.Listener.follow('full', addLibraryButton); Lampa.Listener.follow('activity', addParserSwitcher); Lampa.Listener.follow('torrent_file',function(e){try{localMediaInfo(e);}catch(ignore){}}); }
