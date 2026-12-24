@@ -920,6 +920,17 @@
       onReady(good[0].profile);
     });
   }
+  function settingsParserMenu(){
+    if(!Lampa.Select||typeof Lampa.Select.show!=='function')return;
+    var profiles=parserProfiles(),slot=String(readParser('parser_use_link','one')||'one'),activeUrl=userParserUrl(readParser(nativeSlot(slot).url,''));
+    if(!parserEnabled()){libraryNotice('Сначала включите парсер Jackett в настройках Lampa.');return;}
+    if(!profiles.length){libraryNotice('Введите свои адреса в настройках CrabServer / TorrServer.');return;}
+    var items=profiles.map(function(p,i){return {title:p.name,subtitle:escapeText(p.url),selected:p.custom?p.url===activeUrl:p.slot===slot,value:i};});
+    if(userParserProfiles().length)items.unshift({title:'Автовыбор',subtitle:'Самый быстрый совместимый ответ среди ваших адресов',value:'auto'});
+    function back(){if(Lampa.Controller&&Lampa.Controller.toggle)Lampa.Controller.toggle('settings_component');}
+    function apply(p){if(!parserSelect(p))return;libraryNotice('Выбран '+escapeText(p.url));try{if(Lampa.Settings&&typeof Lampa.Settings.update==='function'&&Lampa.Controller&&typeof Lampa.Controller.enabled==='function'&&Lampa.Controller.enabled().name==='settings_component')Lampa.Settings.update();}catch(e){}}
+    Lampa.Select.show({title:'CrabServer — выбор парсера',items:items,onBack:back,onSelect:function(a){back();if(a.value==='auto'){autoParser(apply);return;}var p=profiles[Number(a.value)];if(p&&approvedProfile(p))apply(p);}});
+  }
   function nativeRoute(movie, profile) {
     if(!movie||!parserSelect(profile))return;
     var title=String(movie.title||movie.name||''), original=String(movie.original_title||movie.original_name||title);
@@ -1094,6 +1105,7 @@
       Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:key,type:'input',values:'',default:'',placeholder:'https://example.org'},field:{name:'Мой парсер '+(i+1),description:'Адрес совместимого Jackett без API-ключа; только разрешённые источники. HTTPS или частная сеть.'}});
     });
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_parser_auto_choose',type:'button'},field:{name:'Автовыбор парсера',description:'Проверяет сохранённые адреса и записывает самый быстрый совместимый в свободную ссылку Jackett. Не меняет ключи.'},onChange:function(){autoParser(function(p){if(parserSelect(p))libraryNotice('Выбран '+escapeText(p.url));});}});
+    Lampa.SettingsApi.addParam({component:'parser',param:{name:'crabserver_native_parser_select',type:'button'},field:{name:'CrabServer — выбрать парсер',description:'Выбрать вручную или автоматически из личных адресов в настройках CrabServer.'},onRender:function(item){try{var el=element(item),slot=String(readParser('parser_use_link','one')||'one'),url=userParserUrl(readParser(nativeSlot(slot).url,'')),desc=el&&el.querySelector('.settings-param__descr');if(desc&&url)desc.textContent='Текущая ссылка: '+url+' · сменить';}catch(e){}},onChange:settingsParserMenu});
     if (Lampa.Listener && typeof Lampa.Listener.follow === 'function') { Lampa.Listener.follow('full', addLibraryButton); Lampa.Listener.follow('activity', addParserSwitcher); Lampa.Listener.follow('torrent_file',function(e){try{localMediaInfo(e);}catch(ignore){}}); }
     if (Lampa.Settings && Lampa.Settings.listener) {
       Lampa.Settings.listener.follow('open', function (e) {
