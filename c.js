@@ -1295,14 +1295,22 @@
       initialFocus=state;
       doc.addEventListener('keydown',interaction,true);
       doc.addEventListener('pointerdown',interaction,true);
-      state.timer=setTimeout(function(){
-        state.finish();
-        if (state.interacted || Lampa.Activity.active()!==active || !Lampa.Controller || typeof Lampa.Controller.collectionFocus!=='function' || typeof Lampa.Controller.enabled!=='function' || Lampa.Controller.enabled().name!=='content') return;
+      // Rendering can precede activation of the content controller, especially
+      // on slower TVs. Retry only within a bounded initial window.
+      var deadline=Date.now()+2000;
+      function attempt(){
+        if(state.done)return;
+        if(state.interacted || Lampa.Activity.active()!==active){state.finish();return;}
+        var ctrl=Lampa.Controller, enabled=ctrl&&typeof ctrl.enabled==='function'&&ctrl.enabled();
         var root=element(active.activity&&active.activity.render&&active.activity.render());
-        if (!root || !root.contains) return;
-        var best=rankInitialCandidate(state.entries.filter(function(entry){return root.contains(entry.row) && entry.row.offsetParent!==null;}),connectionBudget());
-        if(best) Lampa.Controller.collectionFocus(best.row,root);
-      },450);
+        if(enabled&&enabled.name==='content'&&root&&root.contains&&typeof ctrl.collectionFocus==='function'){
+          var best=rankInitialCandidate(state.entries.filter(function(entry){return root.contains(entry.row) && entry.row.offsetParent!==null;}),connectionBudget());
+          if(best){state.finish();ctrl.collectionFocus(best.row,root);return;}
+        }
+        if(Date.now()>=deadline){state.finish();return;}
+        state.timer=setTimeout(attempt,150);
+      }
+      state.timer=setTimeout(attempt,450);
     }
     if (!initialFocus.done) initialFocus.entries.push({row:row,data:data});
   }
