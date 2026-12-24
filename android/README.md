@@ -1,4 +1,4 @@
-# CrabServer TV 0.1.5
+# CrabServer TV 0.1.6
 
 Неофициальное отдельное приложение для Android TV / Google TV (Android 7+).
 Rust-ядро CrabServer 0.4.0, принадлежит [Sheinices](https://github.com/Sheinices/CrabServer).
@@ -7,17 +7,17 @@ Rust-ядро CrabServer 0.4.0, принадлежит [Sheinices](https://githu
 > [!IMPORTANT]
 > **На `http://my.bylampa.online` прямое воспроизведение не работает** из-за встроенного WAF ядра CrabServer 0.4.0. Обнаружение серверов может работать. Не отключайте защиту. Прямой просмотр подтверждён на реальном Android TV в официальной Lampa 1.14.1 (`http://lampa.mx`).
 
-## Скачать 0.1.5
+## Скачать 0.1.6
 
 | Сборка | Ссылка |
 | --- | --- |
-| Universal (51,1 МБ) | [APK](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v0.1.5/CrabServer-TV-0.1.5-universal.apk) |
-| ARM64 | [APK](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.5-arm64-v8a.apk) |
-| ARMv7 | [APK](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.5-armeabi-v7a.apk) |
-| x86 | [APK](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.5-x86.apk) |
-| x86_64 | [APK](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.5-x86_64.apk) |
+| Universal (51,1 МБ) | [APK](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v0.1.6/CrabServer-TV-0.1.6-universal.apk) |
+| ARM64 | [APK](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.6-arm64-v8a.apk) |
+| ARMv7 | [APK](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.6-armeabi-v7a.apk) |
+| x86 | [APK](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.6-x86.apk) |
+| x86_64 | [APK](https://raw.githubusercontent.com/phariqueee/lampa-plugins/main/android/CrabServer-TV-0.1.6-x86_64.apk) |
 
-[Исходники](CrabServer-TV-0.1.5-source.zip) · [SHA-256](SHA256SUMS) · [Полный гайд](../README.md) · [Релиз](https://github.com/phariqueee/lampa-plugins/releases/tag/tv-v0.1.5).
+[Исходники](CrabServer-TV-0.1.6-source.zip) · [SHA-256](SHA256SUMS) · [Полный гайд](../README.md) · [Релиз](https://github.com/phariqueee/lampa-plugins/releases/tag/tv-v0.1.6).
 
 APK собраны с четырьмя ABI и проверены по подписи и ZIP-выравниванию. Все шесть опубликованных файлов проверены: пять Git-объектов совпали по хешу Git blob, Universal — по SHA-256 GitHub Releases; все ссылки возвращают HTTP 200 с ожидаемыми размерами. SHA-256 доступны в SHA256SUMS. Сертификат подписи APK SHA-256: `cb5fe35923e2f5b78253c1eb1a6c55978199ee90f19d7b084869dfac7e04193c`.
 
@@ -33,6 +33,10 @@ APK собраны с четырьмя ABI и проверены по подпи
 
 Нативный поиск проверяет частный IPv4-сегмент Wi-Fi/Ethernet (максимум 254 хоста на порт 8090), а также loopback. Он выполняется при открытии приложения, при смене сети, по кнопке и примерно каждые 90 секунд пока служба работает. Сканирование не следует HTTP-перенаправлениям и не передаёт учётные данные. Результаты доступны только на локальном интерфейсе ТВ: GET http://127.0.0.1:8091/discovery (JSON protocol 1). Запрос читает список, но не запускает сканирование. Опциональный сетевой доступ ядра рекламируется по mDNS.
 
+## Мои парсеры (0.1.6)
+
+Создайте до четырёх личных закладок: нажмите пустую строку, введите название и адрес, сохраните. Нажмите заполненную строку для копирования или изменения. Пустой адрес удаляет только эту закладку. Поддерживаются HTTPS и HTTP в локальной сети; адреса с учётными данными, параметрами и фрагментами не принимаются. Закладки не содержат готовых адресов и не выполняют сетевых запросов. Настройка Lampa остаётся отдельной.
+
 ## Сборка
 - JDK 17; Android SDK Platform 36; Build Tools 36.0.0; zip/unzip.
 - Официальный [CrabServerKit.aar 0.4.0](https://github.com/Sheinices/CrabServer/releases/download/v0.4.0/CrabServerKit.aar), SHA-256 `425f52bb53a1f3ed80911ea1b67dc39837fc40d3a348a9b5cba12cd8df37f259`. Сохраните в `app/libs/`.
@@ -40,4 +44,4 @@ APK собраны с четырьмя ABI и проверены по подпи
 - Укажите путь к android.jar и build-tools, JAVA_HOME, локальный KEYSTORE и KEY_PASS_FILE; ключ с alias `crabtv`. Запустите `./build.sh`. Ключ разработчика не входит в исходники. Выходные APK находятся в build/output/: четыре одноархитектурных и, по умолчанию, universal. Установите `BUILD_UNIVERSAL=0`, если он не нужен; `OUTPUT_DIR` позволяет выбрать отдельную папку. Для опубликованной оптимизированной сборки использовался LLVM 19.1.7 (`LLVM_STRIP=/path/to/llvm-strip`), совместим также llvm-strip из NDK. Скрипт удаляет только статические/отладочные символы (`--strip-unneeded`) и перед сборкой проверяет идентичность всех сегментов PT_LOAD, всех SHF_ALLOC секций, динамических экспортов и JNI с исходным ядром (`tests/verify_strip.py`; нужны Python 3 и GNU readelf). Без `LLVM_STRIP` ядро упаковывается без изменений. APK использует обычный ZIP/Deflate. Файл update.json содержит только versionCode и versionName; URL скачивания составляется из фиксированного пути проекта, без внешних ссылок из манифеста.
 - Полный исходный код upstream в приложенном `CrabServer-source.tar.gz`; сверить SHA-256: `076b104f968a53758b638010b89104fceabdcd1cce79406163c631ebfd783978`. В нём инструкция для пересборки Rust-ядра. Оболочка и исходное ядро GPL-3.0; лицензии зависимостей включены в assets/licences.
 
-Сборка поддерживает arm64-v8a, armeabi-v7a, x86, x86_64. Размеры APK приблизительно: ARM64 — 13,2 МБ, ARMv7 — 11,9 МБ, x86 — 14,3 МБ, x86_64 — 14,0 МБ. Удаление статических символов уменьшает файл и занятое место, но не память активного Rust-ядра. Одноархитектурный APK меньше universal; в ожидании фонового поиска рабочие потоки завершаются, а интерфейс обновляет только изменившиеся надписи. Rust-ядро и интервал поиска 90 секунд сохранены. Версии 0.1.0 и 0.1.1 проверены на Android TV. Версия 0.1.5 сохраняет режим WebView с точным доверенным источником, копирование постоянной ссылки и запуск официальной Lampa. Пройдены 90 автоматических проверок. На физическом Android TV APK установлен поверх 0.1.4, подтверждены запуск, поиск, сохранение адреса Lampa и воспроизведение беззвучного MP4 (509 078 байт, 32 части) в официальной Lampa 1.14.1. Полный цикл обновления на следующую версию требует отдельной проверки. Для пересборки оптимизированного APK с неизменным AAR можно указать VERIFIED_NATIVE_DIR с уже проверенными библиотеками из предыдущего релиза; build.sh сверит их с оригинальным AAR перед упаковкой.
+Сборка поддерживает arm64-v8a, armeabi-v7a, x86, x86_64. Размеры APK приблизительно: ARM64 — 13,2 МБ, ARMv7 — 11,9 МБ, x86 — 14,3 МБ, x86_64 — 14,0 МБ. Удаление статических символов уменьшает файл и занятое место, но не память активного Rust-ядра. Одноархитектурный APK меньше universal; в ожидании фонового поиска рабочие потоки завершаются, а интерфейс обновляет только изменившиеся надписи. Rust-ядро и интервал поиска 90 секунд сохранены. Версии 0.1.0 и 0.1.1 проверены на Android TV. Версия 0.1.5 сохраняет режим WebView с точным доверенным источником, копирование постоянной ссылки и запуск официальной Lampa. Пройдены 90 автоматических проверок. На физическом Android TV APK установлен поверх 0.1.4, подтверждены запуск, поиск, сохранение адреса Lampa и воспроизведение беззвучного MP4 (509 078 байт, 32 части) в официальной Lampa 1.14.1. Также 0.1.5 воспроизвела на реальном ТВ фрагмент [«Путешествие на Луну» (1902)](https://commons.wikimedia.org/wiki/File:Le_Voyage_dans_la_Lune_(Georges_M%C3%A9li%C3%A8s,_1902).ogv): 635 326 байт, 39 частей. 0.1.6 добавляет четыре локальные закладки; всего пройдено 136 проверок. Полный цикл обновления 0.1.5 → 0.1.6 проверяется. Для пересборки оптимизированного APK с неизменным AAR можно указать VERIFIED_NATIVE_DIR с уже проверенными библиотеками из предыдущего релиза; build.sh сверит их с оригинальным AAR перед упаковкой.
