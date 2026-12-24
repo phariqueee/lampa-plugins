@@ -1141,6 +1141,22 @@
 
   // Independent MediaInfo hints; uses only already-present file metadata and names.
   // Inspiration: IPTVgeek/lampa-plugins/mediainfo (no upstream code copied).
+  // Mark the existing resolution chip, not HDR, audio, subtitles or the whole row.
+  function highlightReleaseQuality(event) {
+    if (!event || event.type !== 'render') return;
+    var active = Lampa.Activity && Lampa.Activity.active && Lampa.Activity.active();
+    if (!active || active.component !== 'torrents' || !active.crabserver_local_parser) return;
+    var row = element(event.item);
+    if (!row || !row.querySelectorAll) return;
+    var chips = row.querySelectorAll('.torrent-item__ffprobe .m-resolution');
+    for (var i = 0; i < chips.length; i++) {
+      var chip = chips[i], label = String(chip.textContent || '').trim();
+      if (!/^(?:8K|4K|2K|UHD|FHD|HD|SD|LD|4320p|2160p|1440p|1080p|720p|480p|360p)$/i.test(label) || !chip.style) continue;
+      chip.style.setProperty('background-color', '#75e8a4', 'important');
+      chip.style.setProperty('color', '#092619', 'important');
+      chip.style.setProperty('border-color', '#75e8a4', 'important');
+    }
+  }
   function localMediaInfo(event) {
     if (String(Lampa.Storage.get('crabserver_local_mediainfo',true))==='false'||!event||event.type!=='render'||!event.element||!event.item) return;
     var el=event.element, path=el.path||el.path_human||'';
@@ -1244,7 +1260,7 @@
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_parser_remote_input',type:'button'},field:{name:'Ввести с ПК или телефона',description:'Одна QR-форма для всех четырёх адресов. Пустые поля не меняются. Требуется CrabServer TV 0.1.13.'},onChange:remoteParserMenu});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_parser_auto_choose',type:'button'},field:{name:'Автовыбор парсера',description:'Проверяет сохранённые адреса и записывает самый быстрый совместимый в свободную ссылку Jackett. Не меняет ключи.'},onChange:function(){autoParser(function(p){if(parserSelect(p))libraryNotice('Выбран '+escapeText(p.url));});}});
     Lampa.SettingsApi.addParam({component:'parser',param:{name:'crabserver_native_parser_select',type:'button'},field:{name:'CrabServer — выбрать парсер',description:'Выбрать вручную или автоматически из личных адресов в настройках CrabServer.'},onRender:function(item){try{var el=element(item),slot=String(readParser('parser_use_link','one')||'one'),url=userParserUrl(readParser(nativeSlot(slot).url,'')),desc=el&&el.querySelector('.settings-param__descr');if(desc&&url)desc.textContent='Текущая ссылка: '+url+' · сменить';}catch(e){}},onChange:settingsParserMenu});
-    if (Lampa.Listener && typeof Lampa.Listener.follow === 'function') { Lampa.Listener.follow('full', addLibraryButton); Lampa.Listener.follow('activity', addParserSwitcher); Lampa.Listener.follow('activity', updateLibraryEmpty); Lampa.Listener.follow('torrent_file',function(e){try{localMediaInfo(e);}catch(ignore){}}); }
+    if (Lampa.Listener && typeof Lampa.Listener.follow === 'function') { Lampa.Listener.follow('full', addLibraryButton); Lampa.Listener.follow('activity', addParserSwitcher); Lampa.Listener.follow('activity', updateLibraryEmpty); Lampa.Listener.follow('torrent',function(e){try{highlightReleaseQuality(e);}catch(ignore){}}); Lampa.Listener.follow('torrent_file',function(e){try{localMediaInfo(e);}catch(ignore){}}); }
     if (Lampa.Settings && Lampa.Settings.listener) {
       Lampa.Settings.listener.follow('open', function (e) {
         var root = element(e.body);
