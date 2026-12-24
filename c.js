@@ -859,40 +859,63 @@
     }catch(e){return '';}
   }
   function pairRequest(path, done) {
-    if(!nativeAvailable()||!/^\/pair\/(start\/[0-3]|(?:poll|cancel)\/[0-9a-f]{32})$/.test(path)){done(null);return;}
+    if(!nativeAvailable()||!/^\/pair\/(start\/[0-4]|(?:poll|cancel)\/[0-9a-f]{32})$/.test(path)){done(null);return;}
     var endpoint='http://127.0.0.1:8091'+path, ended=false, req, timer;
     function finish(body){if(ended)return;ended=true;clearTimeout(timer);if(req&&req.clear)req.clear();done(body);}
     timer=setTimeout(function(){finish(null);},2500);
-    try{req=new Lampa.Reguest();req.timeout(1800);req.native(endpoint,function(res){try{if(typeof res==='string')res=JSON.parse(res);if(!res||res.currentUrl!==endpoint||typeof res.body!=='string'||res.body.length>2048)return finish(null);finish(JSON.parse(res.body));}catch(e){finish(null);}},function(){finish(null);},null,{method:'GET',type:'GET',dataType:'json',returnHeaders:true,timeout:1800,headers:{}});}catch(e){finish(null);}
+    try{req=new Lampa.Reguest();req.timeout(1800);req.native(endpoint,function(res){try{if(typeof res==='string')res=JSON.parse(res);if(!res||res.currentUrl!==endpoint||typeof res.body!=='string'||res.body.length>4096)return finish(null);finish(JSON.parse(res.body));}catch(e){finish(null);}},function(){finish(null);},null,{method:'GET',type:'GET',dataType:'json',returnHeaders:true,timeout:1800,headers:{}});}catch(e){finish(null);}
   }
   function pairingSession(data, slot) {
-    if(!data||data.protocol!==1||data.slot!==slot||!/^\d{8}$/.test(data.code)||! /^[0-9a-f]{32}$/.test(data.ticket)||typeof data.url!=='string'||!data.url.endsWith('/'))return null;
+    if(!data||data.protocol!==1||data.slot!==slot||typeof data.code!=='string'||!/^\d{8}$/.test(data.code)||typeof data.ticket!=='string'||!/^[0-9a-f]{32}$/.test(data.ticket)||typeof data.url!=='string'||!data.url.endsWith('/'))return null;
     var base=companionAddress(data.url.slice(0,-1));if(!base||base.indexOf('127.')===7)return null;
     return {url:base+'/',code:data.code,ticket:data.ticket,slot:slot};
   }
   var remotePairBusy=false;
   function remoteParserMenu(){
-    if(!nativeAvailable()||!Lampa.Modal||typeof Lampa.Modal.open!=='function'||!Lampa.Select||typeof window.$!=='function'){libraryNotice('Для ввода с ПК требуется CrabServer TV 0.1.7 и Android-клиент Lampa.');return;}
+    if(!nativeAvailable()||!Lampa.Modal||typeof Lampa.Modal.open!=='function'||!Lampa.Select||typeof window.$!=='function'){libraryNotice('Для ввода с ПК требуется CrabServer TV 0.1.13 и Android-клиент Lampa.');return;}
     if(remotePairBusy)return;
-    var items=USER_PARSER_KEYS.map(function(k,i){return {title:'Мой парсер '+(i+1),subtitle:escapeText(userParserUrl(Lampa.Storage.get(k,''))||'Пусто'),value:i};});
-    function back(){if(Lampa.Controller&&Lampa.Controller.toggle)Lampa.Controller.toggle('settings_component');}
-    Lampa.Select.show({title:'Ввести с ПК или телефона',items:items,onBack:back,onSelect:function(a){back();if(Number.isInteger(a.value)&&a.value>=0&&a.value<4)startRemoteParser(a.value);}});
+    startRemoteParser(4,function(){
+      var items=USER_PARSER_KEYS.map(function(k,i){return {title:'Мой парсер '+(i+1),subtitle:escapeText(userParserUrl(Lampa.Storage.get(k,''))||'Пусто'),value:i};});
+      Lampa.Select.show({title:'Ввод по одному (нужен CrabServer TV 0.1.13 для всех четырёх)',items:items,onBack:function(){Lampa.Controller.toggle('settings_component');},onSelect:function(a){Lampa.Controller.toggle('settings_component');if(Number.isInteger(a.value)&&a.value>=0&&a.value<4)startRemoteParser(a.value);}});
+    });
   }
-  function startRemoteParser(slot){
+  function batchChanges(res) {
+    if(!res||res.slot!==4||!Array.isArray(res.values)||res.values.length!==4)return null;
+    var result=[];
+    for(var i=0;i<4;i++){
+      var raw=res.values[i];if(typeof raw!=='string'||raw.length>256)return null;
+      if(!raw)continue;var url=userParserUrl(raw);if(!url)return null;
+      result.push({key:USER_PARSER_KEYS[i],slot:i,url:url});
+    }
+    return result.length?result:null;
+  }
+  function saveBatch(changes,previous){
+    if(!changes||!previous||!changes.length)return false;
+    if(changes.some(function(c){return Lampa.Storage.get(c.key,'')!==previous[c.slot];}))return false;
+    changes.forEach(function(c){Lampa.Storage.set(c.key,c.url);});return true;
+  }
+  function confirmBatch(changes,previous){
+    var content=window.$('<div style="line-height:1.55"></div>');
+    changes.forEach(function(c){var row=window.$('<div style="padding:0.5em 0;word-break:break-all"><div style="font-weight:bold"></div><div style="opacity:.8"></div></div>');row.children().eq(0).text('Мой парсер '+(c.slot+1));row.children().eq(1).text(c.url);content.append(row);});
+    var done=false;function close(){if(done)return false;done=true;Lampa.Modal.close();Lampa.Controller.toggle('settings_component');return true;}
+    Lampa.Modal.open({title:'Сохранить '+changes.length+' адрес(а)?',html:content,size:'medium',align:'center',onBack:close,buttons:[{name:'Сохранить',onSelect:function(){if(!close())return;if(!saveBatch(changes,previous)){libraryNotice('Настройки изменились. Повторите ввод.');return;}libraryNotice('Адреса сохранены: '+changes.length);try{if(Lampa.Settings&&Lampa.Settings.update)Lampa.Settings.update();}catch(e){}}},{name:'Отмена',onSelect:close}]});
+  }
+  function startRemoteParser(slot,onUnsupported){
     if(remotePairBusy)return;remotePairBusy=true;
-    var key=USER_PARSER_KEYS[slot], old=Lampa.Storage.get(key,''), stopped=false,timer,session,modalOpen=false,failures=0;
+    var key=USER_PARSER_KEYS[slot], previous=USER_PARSER_KEYS.map(function(k){return Lampa.Storage.get(k,'');}),old=slot===4?'':previous[slot], stopped=false,timer,session,modalOpen=false,failures=0;
     function finish(){if(stopped)return;stopped=true;remotePairBusy=false;clearTimeout(timer);if(session)pairRequest('/pair/cancel/'+session.ticket,function(){});if(modalOpen){modalOpen=false;Lampa.Modal.close();}if(Lampa.Controller&&Lampa.Controller.toggle)Lampa.Controller.toggle('settings_component');}
     function fail(text){finish();libraryNotice(text);}
     pairRequest('/pair/start/'+slot,function(raw){
-      session=pairingSession(raw,slot);if(!session){fail('Запустите CrabServer TV 0.1.7. Нужна домашняя Wi-Fi или Ethernet сеть.');return;}
+      session=pairingSession(raw,slot);if(!session){if(typeof onUnsupported==='function'){finish();onUnsupported();}else fail('Запустите CrabServer TV. Нужна домашняя Wi-Fi или Ethernet сеть.');return;}
       var box=window.$('<div style="text-align:center;line-height:1.6"><div class="cs-pair-qr" style="width:220px;max-width:100%;margin:0 auto;background:white;color:black"></div><div class="cs-pair-address" style="font-size:1.15em;word-break:break-all"></div><div class="cs-pair-code" style="font-size:1.4em;font-weight:bold"></div><div class="cs-pair-state">Откройте адрес на ПК, введите код и отправьте ссылку. Или сканируйте QR телефоном.</div><div>2 минуты · Только домашняя сеть · Не вводите пароли или ключи.</div></div>');
       var page=session.url+'?code='+session.code;box.find('.cs-pair-address').text(session.url);box.find('.cs-pair-code').text('Код: '+session.code);
       try{if(Lampa.Utils&&typeof Lampa.Utils.qrcode==='function'){Lampa.Utils.qrcode(page,box.find('.cs-pair-qr'));box.find('.cs-pair-qr svg').css({width:'100%',height:'auto'});}}catch(e){}
-      modalOpen=true;Lampa.Modal.open({title:'Мой парсер '+(slot+1)+' · Ввод с ПК',html:box,size:'medium',align:'center',buttons:[{name:'Отмена',onSelect:finish}],onBack:finish});
+      modalOpen=true;Lampa.Modal.open({title:slot===4?'Мои парсеры · Ввод с ПК':'Мой парсер '+(slot+1)+' · Ввод с ПК',html:box,size:'medium',align:'center',buttons:[{name:'Отмена',onSelect:finish}],onBack:finish});
       var deadline=Date.now()+120000;
       function poll(){if(stopped)return;if(Date.now()>deadline){fail('Время истекло. Начните заново.');return;}
         pairRequest('/pair/poll/'+session.ticket,function(res){if(stopped)return;
           if(!res){if(++failures>=3){fail('Нет связи с CrabServer TV.');return;}}else{failures=0;if(res.state==='expired'){fail('Время истекло. Начните заново.');return;}if(res.state==='received'){
+            if(slot===4){var changes=batchChanges(res);finish();if(!changes){libraryNotice('Неверные адреса. Настройки не изменены.');return;}confirmBatch(changes,previous);return;}
             var value=res.slot===slot&&typeof res.value==='string'&&res.value.length<=256?userParserUrl(res.value):'';finish();if(!value){libraryNotice('Неверный адрес. Настройки не изменены.');return;}
             Lampa.Select.show({title:'Сохранить новый адрес?',items:[{title:'Сохранить в Мой парсер '+(slot+1),subtitle:escapeText(value),value:true},{title:'Отмена',value:false}],onBack:function(){Lampa.Controller.toggle('settings_component');},onSelect:function(a){Lampa.Controller.toggle('settings_component');if(a.value!==true)return;if(Lampa.Storage.get(key,'')!==old){libraryNotice('Настройка изменилась. Повторите ввод.');return;}Lampa.Storage.set(key,value);libraryNotice('Адрес сохранён');try{if(Lampa.Settings&&Lampa.Settings.update)Lampa.Settings.update();}catch(e){}}});return;}}timer=setTimeout(poll,1300);
         });}
@@ -1175,7 +1198,7 @@
       Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:key,type:'input',values:'',default:'',placeholder:'https://example.org'},field:{name:'Мой парсер '+(i+1),description:'Адрес совместимого Jackett без API-ключа; только разрешённые источники. HTTPS или частная сеть.'}});
     });
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_open_library',type:'button'},field:{name:'Моя библиотека CrabServer',description:'Открыть уже добавленные файлы локального сервера.'},onChange:function(){openLibrary(null);}});
-    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_parser_remote_input',type:'button'},field:{name:'Ввести с ПК или телефона',description:'Откройте локальную форму по QR или адресу. Сохранение подтверждается на ТВ; требуется CrabServer TV 0.1.7.'},onChange:remoteParserMenu});
+    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_parser_remote_input',type:'button'},field:{name:'Ввести с ПК или телефона',description:'Одна QR-форма для всех четырёх адресов. Пустые поля не меняются. Требуется CrabServer TV 0.1.13.'},onChange:remoteParserMenu});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_parser_auto_choose',type:'button'},field:{name:'Автовыбор парсера',description:'Проверяет сохранённые адреса и записывает самый быстрый совместимый в свободную ссылку Jackett. Не меняет ключи.'},onChange:function(){autoParser(function(p){if(parserSelect(p))libraryNotice('Выбран '+escapeText(p.url));});}});
     Lampa.SettingsApi.addParam({component:'parser',param:{name:'crabserver_native_parser_select',type:'button'},field:{name:'CrabServer — выбрать парсер',description:'Выбрать вручную или автоматически из личных адресов в настройках CrabServer.'},onRender:function(item){try{var el=element(item),slot=String(readParser('parser_use_link','one')||'one'),url=userParserUrl(readParser(nativeSlot(slot).url,'')),desc=el&&el.querySelector('.settings-param__descr');if(desc&&url)desc.textContent='Текущая ссылка: '+url+' · сменить';}catch(e){}},onChange:settingsParserMenu});
     if (Lampa.Listener && typeof Lampa.Listener.follow === 'function') { Lampa.Listener.follow('full', addLibraryButton); Lampa.Listener.follow('activity', addParserSwitcher); Lampa.Listener.follow('torrent_file',function(e){try{localMediaInfo(e);}catch(ignore){}}); }
