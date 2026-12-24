@@ -1142,12 +1142,35 @@
   // Independent MediaInfo hints; uses only already-present file metadata and names.
   // Inspiration: IPTVgeek/lampa-plugins/mediainfo (no upstream code copied).
   // Mark the existing resolution chip, not HDR, audio, subtitles or the whole row.
+  // The numeric badges are independent signals, not measured download speeds.
+  // Log scaling keeps small counts distinguishable without saturating instantly.
+  function releaseCountColor(value, descending) {
+    var count = String(value || '').trim().replace(/[\s\u00a0\u202f]/g, '');
+    if (!/^\d+$/.test(count)) return '';
+    var fraction = Math.min(1, Math.log(1 + Number(count)) / Math.log(1001));
+    if (descending) fraction = 1 - fraction;
+    var red = [255, 119, 124], amber = [255, 206, 120], green = [101, 232, 161];
+    var a = fraction < 0.5 ? red : amber, b = fraction < 0.5 ? amber : green;
+    var t = fraction < 0.5 ? fraction * 2 : (fraction - 0.5) * 2;
+    return 'rgb(' + a.map(function(c, i) { return Math.round(c + (b[i] - c) * t); }).join(', ') + ')';
+  }
+  function paintReleaseCount(row, selector, descending) {
+    if (!row.querySelector) return;
+    var badge = row.querySelector(selector);
+    if (!badge || !badge.style) return;
+    var color = releaseCountColor(badge.textContent, descending);
+    if (!color) return;
+    badge.style.setProperty('background-color', color, 'important');
+    badge.style.setProperty('color', '#201c19', 'important');
+  }
   function highlightReleaseQuality(event) {
     if (!event || event.type !== 'render') return;
     var active = Lampa.Activity && Lampa.Activity.active && Lampa.Activity.active();
     if (!active || active.component !== 'torrents' || !active.crabserver_local_parser) return;
     var row = element(event.item);
     if (!row || !row.querySelectorAll) return;
+    paintReleaseCount(row, '.torrent-item__seeds span', false);
+    paintReleaseCount(row, '.torrent-item__grabs span', true);
     var chips = row.querySelectorAll('.torrent-item__ffprobe .m-resolution');
     for (var i = 0; i < chips.length; i++) {
       var chip = chips[i], label = String(chip.textContent || '').trim();
