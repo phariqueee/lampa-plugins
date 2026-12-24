@@ -1303,7 +1303,7 @@
   }
   // Initial focus uses displayed metadata only. Never fetches or starts media
   // and never overrides a user who has already interacted with the list.
-  var BANDWIDTH_KEY = 'crabserver_bandwidth_mbps', AUTO_FOCUS_KEY = 'crabserver_smart_focus';
+  var BANDWIDTH_KEY = 'crabserver_bandwidth_mbps';
   var SPEED_TEST_KEY='crabserver_bandwidth_auto_test', SPEED_RESULT_KEY='crabserver_bandwidth_measurement', SPEED_ATTEMPT_KEY='crabserver_bandwidth_attempt';
   var SPEED_BYTES=6000000, SPEED_DAY=86400000, speedTestRunning=false;
   function freshBandwidth() {
@@ -1388,7 +1388,7 @@
   }
   var initialFocus = null;
   function queueInitialFocus(active,row,data) {
-    if (String(Lampa.Storage.get(AUTO_FOCUS_KEY,true)) === 'false' || !row || !data || !row.ownerDocument) return;
+    if (!active||!active.crabserver_merged||!mergeEnabled() || !row || !data || !row.ownerDocument) return;
     if (!initialFocus || initialFocus.active !== active) {
       if (initialFocus && initialFocus.finish) initialFocus.finish();
       var state = {active:active, entries:[], done:false, interacted:false, timer:null};
@@ -1406,7 +1406,7 @@
       var deadline=Date.now()+2000;
       function attempt(){
         if(state.done)return;
-        if(state.interacted || Lampa.Activity.active()!==active){state.finish();return;}
+        if(state.interacted || Lampa.Activity.active()!==active || !active.crabserver_merged || !mergeEnabled()){state.finish();return;}
         var ctrl=Lampa.Controller, enabled=ctrl&&typeof ctrl.enabled==='function'&&ctrl.enabled();
         var root=element(active.activity&&active.activity.render&&active.activity.render());
         if(enabled&&enabled.name==='content'&&root&&root.contains&&typeof ctrl.collectionFocus==='function'){
@@ -1547,8 +1547,7 @@
       field: { name: 'Кнопка просмотра в карточке', description: 'Автоматически выбирает быстрый доступный личный парсер и открывает список; ручной выбор остаётся в списке.' }
     });
         Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_local_mediainfo',type:'trigger',default:true},field:{name:'MediaInfo в списке файлов',description:'Показывает имеющиеся сведения о видео и дорожках, либо признаки по имени. Без фоновой загрузки.'}});
-    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:MERGED_MODE_KEY,type:'trigger',default:true},field:{name:'Объединить мои парсеры',description:'Параллельное получение метаданных из разрешённых личных источников, общий список без дублей. Можно выключить и пользоваться обычным выбором.'}});
-    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:AUTO_FOCUS_KEY,type:'trigger',default:true},field:{name:'Умный начальный фокус',description:'Не выделяет варианты с менее чем 100 заявленными раздающими, неизвестными данными или завышенным битрейтом. Числа каталога не гарантируют доступность. Не запускает просмотр.'}});
+    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:MERGED_MODE_KEY,type:'trigger',default:true},field:{name:'Умный поиск раздач',description:'Да — объединяет личные парсеры и выделяет подходящий вариант. Нет — обычный поиск одного парсера.'}});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:SPEED_TEST_KEY,type:'trigger',default:false},field:{name:'Автозамер скорости',description:'При скорости 0 измеряет загрузку с Cloudflare (6 МБ), не чаще раза в сутки. Не загружает видео.'}});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_bandwidth_check_now',type:'button'},field:{name:'Измерить скорость сейчас',description:'Одна загрузка 6 МБ с Cloudflare. Результат хранится только на устройстве.'},onRender:function(item){try{var el=element(item),desc=el&&el.querySelector('.settings-param__descr'),v=freshBandwidth();if(desc&&v)desc.textContent='Последняя оценка: '+v+' Мбит/с · Cloudflare, 6 МБ';}catch(ignore){}},onChange:function(){runBandwidthTest(true);}});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:BANDWIDTH_KEY,type:'button'},field:{name:'Скорость сети, Мбит/с',description:'0 — приблизительная оценка устройства, если доступна. Можно ввести известную скорость вручную.'},onChange:editBandwidth});
