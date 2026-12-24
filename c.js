@@ -142,6 +142,111 @@
     }
   }
 
+  // R29: ordinary Smart-TV browser discovery, no Android bridge required.
+  // Use only known platform APIs and a bounded private subnet, never guess a range.
+  function isBrowserTV() {
+    try {
+      if (nativeAvailable() || Lampa.Platform && Lampa.Platform.is('android')) return false;
+      if (Lampa.Platform && ['tizen','webos','orsay','netcast'].some(function (p) {return Lampa.Platform.is(p);})) return true;
+      var ua = String(window.navigator && window.navigator.userAgent || '').toLowerCase();
+      return /(?:tizen|web0s|webos|netcast|maple|smart-tv|smarttv)/.test(ua) && !/android/.test(ua);
+    } catch (e) {return false;}
+  }
+  function privateTvAddress(raw) {
+    var m = /^(?:http:\/\/)?(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?::(\d{1,5}))?\/?$/i.exec(String(raw || '').trim());
+    if (!m) return '';
+    var a=+m[1],b=+m[2],c=+m[3],d=+m[4],port=m[5] ? +m[5] : 8090;
+    if (m.slice(1,5).some(function (part) {return String(+part) !== part;}) || d<1 || d>254 || !privatePrefix(a+'.'+b+'.'+c) || !port || port>65535 || port===8091) return '';
+    return 'http://'+a+'.'+b+'.'+c+'.'+d+':'+port;
+  }
+  function ipv4Number(raw) {
+    var p=String(raw || '').split('.');
+    if (p.length!==4 || p.some(function(v){return !/^\d{1,3}$/.test(v) || +v>255 || String(+v)!==v;})) return null;
+    return (((+p[0]<<24)|(+p[1]<<16)|(+p[2]<<8)|+p[3])>>>0);
+  }
+  function ipv4String(n) {return [n>>>24,(n>>>16)&255,(n>>>8)&255,n&255].join('.');}
+  function tvNetwork(ip,mask) {
+    var address=ipv4Number(ip),m=ipv4Number(mask);
+    if(address===null || m===null || !privateTvAddress(ip))return null;
+    var bits=(~m)>>>0;
+    if(bits>255 || bits<3 || ((bits&(bits+1))!==0))return null; // Only /24–/30.
+    var first=(address&m)>>>0,last=(first+bits)>>>0;
+    if(address===first || address===last)return null;
+    return {ip:String(ip),mask:String(mask),first:first,last:last};
+  }
+  function readTvNetwork(done) {
+    var stopped=false,request=null,timer=null;
+    function finish(home){if(stopped)return;stopped=true;clearTimeout(timer);done(home);}
+    timer=setTimeout(function(){try{if(request && request.cancel)request.cancel();}catch(e){}finish(null);},1800);
+    if(!isBrowserTV()){finish(null);return function(){};}
+    try {
+      if(window.webapis && window.webapis.network && typeof window.webapis.network.getIp==='function' && typeof window.webapis.network.getSubnetMask==='function') {
+        var n=window.webapis.network;finish(tvNetwork(n.getIp(),n.getSubnetMask()));
+      } else if(window.webOS && window.webOS.service && typeof window.webOS.service.request==='function') {
+        request=window.webOS.service.request('luna://com.palm.connectionmanager',{method:'getStatus',parameters:{subscribe:false},onSuccess:function(r){
+          if(!r || r.returnValue===false){finish(null);return;}
+          var homes=[r.wired,r.wifi].filter(function(x){return x && x.state==='connected';}).map(function(x){return tvNetwork(x.ipAddress,x.netmask);}).filter(Boolean);
+          // Ambiguous interfaces: do not infer which network the browser is using.
+          finish(homes.length===1 ? homes[0] : null);
+        },onFailure:function(){finish(null);}});
+      } else finish(null);
+    } catch(e){finish(null);}
+    return function(){if(!stopped){stopped=true;clearTimeout(timer);try{if(request && request.cancel)request.cancel();}catch(e){}}};
+  }
+  function tvProbe(url,done) {
+    if(privateTvAddress(url)!==url || typeof fetch!=='function'){done(null);return function(){};}
+    var ended=false,controller=typeof AbortController==='function'?new AbortController():null,timer=null,reader=null,endpoint=url+'/echo';
+    function end(result){if(ended)return;ended=true;clearTimeout(timer);done(result);}
+    function stop(){if(ended)return;try{if(reader)reader.cancel().catch(function(){});if(controller)controller.abort();}catch(e){}end(null);}
+    timer=setTimeout(stop,SCAN_TIMEOUT);
+    var options={method:'GET',credentials:'omit',redirect:'error',cache:'no-store',targetAddressSpace:'local'};
+    if(controller)options.signal=controller.signal;
+    try{fetch(endpoint,options).then(function(response){
+      if(ended || response.status!==200 || response.redirected)return null;
+      var len=response.headers && response.headers.get('Content-Length');
+      if(len!==null && len!==undefined && (!/^\d+$/.test(len)||Number(len)>512))return null;
+      if(response.body && typeof response.body.getReader==='function'){
+        reader=response.body.getReader();var bytes=[];
+        function read(){return reader.read().then(function(x){if(ended)return null;if(x.done)return bytes.map(function(n){return String.fromCharCode(n);}).join('');if(bytes.length+x.value.length>512){stop();return null;}for(var i=0;i<x.value.length;i++)bytes.push(x.value[i]);return read();});}return read();
+      }
+      // Without a streaming reader require an explicitly small response length.
+      if(len===null || len===undefined)return null;return response.text();
+    }).then(function(text){var identity=typeof text==='string' && text.length<=512 && identify(text.trim());end(identity?{url:url,kind:identity.kind,detail:identity.detail}:null);},function(){end(null);});}catch(e){end(null);}
+    return stop;
+  }
+  function scanBrowserTV(known,onResult,done) {
+    var cancelled=false,cancelNetwork=null,active=[],next=0,timer=null,begin=null,urls=[],count=0;
+    function finish(reason){if(cancelled)return;cancelled=true;clearTimeout(begin);clearTimeout(timer);if(cancelNetwork)cancelNetwork();active.forEach(function(a){if(a.cancel)a.cancel();});done(reason,count);}
+    function pump(){if(cancelled)return;while(active.length<12 && next<urls.length){
+      (function(url){var task={cancel:null};active.push(task);task.cancel=tvProbe(url,function(r){
+        if(cancelled)return;var i=active.indexOf(task);if(i>=0)active.splice(i,1);
+        if(r){r.source='tv-browser';count++;onResult(r);}setTimeout(pump,0);
+      });})(urls[next++]);
+    }if(next===urls.length && !active.length)finish('complete');}
+    begin=setTimeout(function(){if(typeof fetch!=='function'||typeof AbortController!=='function'){finish('unavailable');return;}cancelNetwork=readTvNetwork(function(home){
+      if(cancelled)return;if(!home){finish('unavailable');return;}
+      for(var i=home.first+1;i<home.last;i++){var ip=ipv4String(i);if(ip===home.ip)continue;var url=privateTvAddress(ip);if(url && known.indexOf(url)<0)urls.push(url);}
+      timer=setTimeout(function(){finish('timeout');},42000);pump();
+    });},0);
+    return function(){finish('cancelled');};
+  }
+  function tvFallbackNote(reason) {return reason==='unavailable'?'Автопоиск недоступен на этом телевизоре':'Автопоиск не нашёл сервер';}
+  function fallbackTvInput(reason,revision) {
+    if(!isBrowserTV() || revision!==scopeRevision || servers.length || busy || !Lampa.Input || typeof Lampa.Input.edit!=='function')return;
+    var open=true,previous=addresses().filter(function(x){return x.configured;}).map(function(x){return x.url+'|'+x.slot;}).join(',');
+    libraryNotice(tvFallbackNote(reason)+'. Введите IP сервера один раз.');
+    try{Lampa.Input.edit({title:tvFallbackNote(reason)+' — IP сервера',value:'',placeholder:'192.168.0.10:8090',nosave:true,nomic:true,confirmOnly:true,onCancel:function(){open=false;returnToSettings();}},function(raw){
+      if(!open || revision!==scopeRevision)return;open=false;
+      if(previous!==addresses().filter(function(x){return x.configured;}).map(function(x){return x.url+'|'+x.slot;}).join(',')){returnToSettings();libraryNotice('Адрес уже изменился. Повторите поиск.');return;}
+      var url=privateTvAddress(raw);returnToSettings();
+      if(!url){if(String(raw||'').trim())libraryNotice('Введите локальный IPv4 и необязательный порт.');return;}
+      busy=true;show('checking','','','Проверка указанного сервера');
+      tvProbe(url,function(result){busy=false;if(revision!==scopeRevision)return;if(!result){show('offline','',url,'Сервер не отвечает или доступ из браузера запрещён');return;}
+        result.source='tv-browser';recordServer(result);found=result;show('found',result.kind,result.url,result.detail);connectCandidate(result);
+      });
+    });}catch(e){open=false;}
+  }
+
   // Native companion snapshots may include services announced on non-default
   // ports. Only canonical RFC1918 IPv4 and exact loopback are accepted, with
   // explicit ports and without credentials, hostnames, paths or query strings.
@@ -385,7 +490,7 @@
 
   // A fixed repository manifest can warn about a newer plugin; it never
   // downloads or installs a replacement script, and never modifies Lampa URLs.
-  var PLUGIN_RELEASE_CODE = 28,
+  var PLUGIN_RELEASE_CODE = 29,
     PLUGIN_MANIFEST_URL = 'https://raw.githubusercontent.com/phariqueee/lampa-plugins/plugin-channel-preview/plugin-update.json';
   function validPluginManifest(data) {
     if (!data || Object.keys(data).length !== 2 || !Number.isSafeInteger(data.versionCode) || data.versionCode < 1 || data.versionCode > 999999 || data.ref !== 'r' + data.versionCode) return 0;
@@ -681,6 +786,7 @@
   }
   function check(allowScan, manual, startup) {
     if (busy) return;
+    if (isBrowserTV() && !autoEnabled() && !manual) allowScan=false;
     if (allowScan && searchRemaining()) {
       if (!startup) return;
       allowScan = false;
@@ -707,7 +813,17 @@
     }
     function fallback() {
       if (!autoEnabled() && !manual || !allowScan || !nativeAvailable()) {
-        browserFallback();
+        if (allowScan && (autoEnabled() || manual) && isBrowserTV()) {
+          var tvRevision=scopeRevision,tvResults=[];
+          show('scanning','','','Поиск в домашней сети');
+          scanCancel=scanBrowserTV(list.map(function(x){return x.url;}),function(r){tvResults.push(r);recordServer(r);},function(reason){
+            scanCancel=null;
+            if(tvRevision!==scopeRevision || reason==='cancelled'){fail('Поиск отменён');return;}
+            if(tvResults.length){remember(tvResults[0]);return;}
+            if(reason==='unavailable'){Lampa.Storage.set(SEARCH_AT,0);renderSearchControl();}
+            fail(tvFallbackNote(reason)+'. Нажмите «Найти сервер сейчас», чтобы указать IP.');
+          });
+        } else browserFallback();
         return;
       }
       var revision = scopeRevision;
@@ -842,7 +958,17 @@
       });
     }
     function browserScan(companionNote) {
-      if (alive()) done(companionNote || 'Откройте CrabServer TV для поиска в домашней сети');
+      if (!alive())return;
+      if(!isBrowserTV()){done(companionNote || 'Откройте CrabServer TV для поиска в домашней сети');return;}
+      show('scanning','','','Поиск в домашней сети');
+      scanCancel=scanBrowserTV(list.map(function(x){return x.url;}),function(r){if(alive()){recordServer(r);render();}},function(reason){
+        if(!alive())return;
+        if(reason==='cancelled'){cancel();return;}
+        var empty=servers.length===0;
+        if(reason==='unavailable'){Lampa.Storage.set(SEARCH_AT,0);renderSearchControl();}
+        done(empty?tvFallbackNote(reason):'Найдено: '+servers.length);
+        if(empty)fallbackTvInput(reason,revision);
+      });
     }
     next();
   }
@@ -1046,6 +1172,8 @@
           return item.url === candidate.url && item.kind === candidate.kind;
         }));
       });
+    } else if (candidate.source==='tv-browser' && isBrowserTV()) {
+      tvProbe(candidate.url,function(result){apply(result && result.kind===candidate.kind?result:null);});
     } else if (candidate.url === 'http://127.0.0.1:8090') {
       getEcho({
         url: candidate.url,
@@ -1412,7 +1540,8 @@
       url: base + '/',
       code: data.code,
       ticket: data.ticket,
-      slot: slot
+      slot: slot,
+      ttlSeconds: data.ttlSeconds === 300 ? 300 : 120
     };
   }
   var remotePairBusy = false;
@@ -1495,7 +1624,7 @@
   }
   function remoteParserMenu() {
     if (!nativeAvailable() || !Lampa.Modal || typeof Lampa.Modal.open !== 'function' || !Lampa.Select || typeof window.$ !== 'function') {
-      libraryNotice('Для ввода с ПК требуется CrabServer TV 0.1.13 и Android-клиент Lampa.');
+      libraryNotice('Для ввода с ПК требуется CrabServer TV и Android-клиент Lampa. Обновите приложение до версии 1.0.2.');
       return;
     }
     if (remotePairBusy) return;
@@ -1626,8 +1755,9 @@
         } else fail('Запустите CrabServer TV. Нужна домашняя Wi-Fi или Ethernet сеть.');
         return;
       }
-      var box = window.$('<div style="text-align:center;line-height:1.6"><div class="cs-pair-qr" style="width:220px;max-width:100%;margin:0 auto;background:white;color:black"></div><div class="cs-pair-address" style="font-size:1.15em;word-break:break-all"></div><div class="cs-pair-code" style="font-size:1.4em;font-weight:bold"></div><div class="cs-pair-state">Откройте адрес на ПК или сканируйте QR телефоном. Введите нужные ссылки.</div><div>2 минуты · Только домашняя сеть · Не вводите пароли или ключи.</div></div>');
+      var box = window.$('<div style="text-align:center;line-height:1.6"><div class="cs-pair-qr" style="width:220px;max-width:100%;margin:0 auto;background:white;color:black"></div><div class="cs-pair-address" style="font-size:1.15em;word-break:break-all"></div><div class="cs-pair-code" style="font-size:1.4em;font-weight:bold"></div><div class="cs-pair-state">Откройте адрес на ПК или сканируйте QR телефоном. Введите нужные ссылки.</div><div><span class="cs-pair-ttl"></span> · Только домашняя сеть · Не вводите пароли или ключи.</div></div>');
       var page = session.url + '?code=' + session.code;
+      box.find('.cs-pair-ttl').text(session.ttlSeconds === 300 ? '5 минут' : '2 минуты');
       box.find('.cs-pair-address').text(session.url);
       box.find('.cs-pair-code').text('Код: ' + session.code);
       try {
@@ -1651,7 +1781,7 @@
         }],
         onBack: finish
       });
-      var deadline = Date.now() + 120000;
+      var deadline = Date.now() + session.ttlSeconds * 1000;
       function poll() {
         if (stopped) return;
         if (Date.now() > deadline) {
@@ -2658,6 +2788,406 @@
     wrap.textContent = observed.length ? 'MediaInfo: ' + observed.join(' | ') : 'По имени файла: ' + inferred.join(' · ');
     (row.querySelector('.torrent-serial__content') || row).appendChild(wrap);
   }
+  // Poster resolution from user-approved release metadata. No media downloads,
+  // no third-party defaults, no Parser.get monkey patch and no native setting writes.
+  var QUALITY_KEY = 'crabserver_card_quality', qualityRunning = false, qualityObserver, qualityMutation, qualityTimer, qualitySweepTimer, qualityJob,
+    qualityCards = [], qualityQueue = [], qualityCache = Object.create(null), qualityOrder = [], qualityRequests = [], qualityDetail = null, qualityScope = '', qualityLast = 0;
+  var QUALITY_LIMIT = 12, QUALITY_INTERVAL = 1200, QUALITY_TTL = 30 * 60 * 1000, QUALITY_NEGATIVE = 3 * 60 * 1000, QUALITY_BYTES = 524288;
+  function qualityEnabled() { return String(Lampa.Storage.get(QUALITY_KEY, false)) === 'true'; }
+  function qualityWords(v) {
+    var s = String(v || '').slice(0, 512).toLowerCase().replace(/ё/g, 'е');
+    return s.replace(/[^0-9a-z\u00c0-\u024f\u0400-\u052f\u0370-\u03ff\u3040-\u30ff\u3400-\u9fff]+/g, ' ').trim().replace(/\s+/g, ' ');
+  }
+  function qualityMovie(m) {
+    if (!m || m.adult || m.blocked || m.lgbt || m.media_type === 'person' || m.media_type === 'tv' || m.original_name || m.first_air_date || Number(m.number_of_seasons) > 0 || typeof m.gender !== 'undefined') return null;
+    var id = String(m.id || ''), year = String(m.release_date || m.release_year || '').slice(0, 4), title = String(m.title || m.original_title || '').trim().slice(0, 160), names = [];
+    if (!/^[a-z0-9_-]{1,60}$/i.test(id) || !/^(?:19|20)\d{2}$/.test(year) || !title) return null;
+    [m.title, m.original_title].forEach(function (v) { var n = qualityWords(v); if (n && names.indexOf(n) < 0) names.push(n); });
+    if (!names.length) return null;
+    names.sort(function (a,b) { return b.length-a.length; });
+    var imdb = /^tt\d{5,12}$/.test(String(m.imdb_id || '')) ? String(m.imdb_id) : '';
+    return { key: String(m.source || 'tmdb').replace(/[^a-z0-9_-]/gi,'').slice(0,24) + ':' + id + ':' + year, title:title, original:String(m.original_title || title).slice(0,160), names:names, year:year, imdb:imdb };
+  }
+  function qualityReleaseTail(movie, title) {
+    if (!movie || typeof title !== 'string' || title.length > 512) return null;
+    // .ts at the end can be a transport-stream extension, not TeleSync.
+    var clean = title.replace(/\.(?:mkv|mp4|avi|m4v|mov|webm|mpeg|mpg|m2ts|ts|wmv)$/i, '');
+    var n = qualityWords(clean);
+    for (var i = 0; i < movie.names.length; i++) {
+      var name = movie.names[i];
+      if (n.indexOf(name + ' ') !== 0) continue;
+      var rest = n.slice(name.length + 1);
+      // A dual-language release may include the other complete movie title before its year.
+      for (var j = 0; j < movie.names.length; j++) {
+        var alt = movie.names[j];
+        if (rest.indexOf(alt + ' ') === 0) { rest = rest.slice(alt.length + 1); break; }
+      }
+      if (rest === movie.year) return '';
+      if (rest.indexOf(movie.year + ' ') === 0) return rest.slice(5);
+    }
+    return null;
+  }
+  function qualityResolution(meta) {
+    var streams = Array.isArray(meta) ? meta : meta && meta.streams;
+    if (!Array.isArray(streams)) return '';
+    var video = streams.filter(function (st) { return st && st.codec_type === 'video' && (!st.disposition || Number(st.disposition.attached_pic) !== 1); });
+    if (video.length !== 1) return '';
+    var w = Number(video[0].width), h = Number(video[0].height);
+    if (!(w > 0 && h > 0 && w <= 16384 && h <= 16384)) return '';
+    if (w >= 7600 && h >= 3000 || h >= 4200 && w >= 5500) return '8K';
+    if (w >= 3800 && h >= 1500 || h >= 2100 && w >= 3000) return '4K';
+    if (w >= 2500 && h >= 1000 || h >= 1400 && w >= 1900) return 'QHD';
+    if (w >= 1900 && h >= 760 || h >= 1060 && w >= 1400) return 'FHD';
+    if (w >= 1260 && h >= 500 || h >= 700 && w >= 900) return 'HD';
+    if (w >= 480 && h >= 240) return 'SD';
+    return '';
+  }
+  function qualityClassify(movie, title, trustedMeta) {
+    var tail = qualityReleaseTail(movie, title);
+    if (tail === null) return null;
+    var t = ' ' + tail + ' ', type = '', camera = false;
+    function has(re) { return re.test(t); }
+    if (has(/ (?:hdcam|hd cam|camrip|cam rip|cam) /)) { type = 'CAMRip'; camera = true; }
+    else if (has(/ (?:hdts|hd ts|telesync|tele sync|ts) /)) { type = 'TS'; camera = true; }
+    else if (has(/ (?:telecine|tele cine|hdtc|hd tc|tc|dvdscr|dvd scr|screener) /)) { type = 'TC/SCR'; camera = true; }
+    else if (has(/ (?:blu ray|bluray|bdremux|bd remux|bdrip|bd rip|remux) /)) type = 'BluRay';
+    else if (has(/ (?:web dl|webdl|web d l) /)) type = 'WEB-DL';
+    else if (has(/ (?:webrip|web rip) /)) type = 'WEBRip';
+    else if (has(/ (?:hdtv|hd tv) /)) type = 'HDTV';
+    else if (has(/ (?:dvdrip|dvd rip|dvd) /)) type = 'DVD';
+    var observed = qualityResolution(trustedMeta), resolution = observed;
+    // No resolution from catalog poster, bitrate, HDR or file size.
+    if (!resolution) {
+      if (has(/ (?:4320p|8k) /)) resolution='8K';
+      else if (has(/ (?:2160p|4k|uhd) /)) resolution='4K';
+      else if (has(/ (?:1440p|qhd) /)) resolution='QHD';
+      else if (has(/ (?:1080p|1080i|fhd|full hd) /)) resolution='FHD';
+      else if (has(/ (?:720p|720i|hd) /)) resolution='HD';
+      else if (has(/ (?:576p|576i|480p|480i|sd) /)) resolution='SD';
+    }
+    var rank = {'8K':60,'4K':50,'QHD':40,'FHD':30,'HD':20,'SD':10}, label = camera ? type : resolution || type;
+    if (!label) return null;
+    // A cinema recording never outranks a non-camera release regardless of pixel count.
+    return {label:label, type:type, resolution:resolution, verified:!!observed && !camera, camera:camera, score:camera ? (type==='CAMRip'?1:type==='TS'?2:3) : (rank[resolution] || 8) * 10 + (observed?2:0) + (type?1:0)};
+  }
+  function qualityBest(movie, list) {
+    if (!Array.isArray(list)) return null;
+    var best = null;
+    list.slice(0, 256).forEach(function (r) {
+      if (!r || typeof r.Title !== 'string') return;
+      // If the source explicitly reports zero seeders, do not claim a version is available.
+      if (r.Seeders !== undefined && r.Seeders !== null && r.Seeders !== '' && isFinite(Number(r.Seeders)) && Number(r.Seeders) <= 0) return;
+      var next = qualityClassify(movie, r.Title, null);
+      if (next && (!best || next.score > best.score)) best=next;
+    });
+    return best;
+  }
+  function qualityProfile() {
+    try {
+      var personal = userParserProfiles(), slot = String(readParser('parser_use_link', 'one') || 'one'), active = userParserUrl(readParser(nativeSlot(slot).url, ''));
+      // Use exactly one explicitly configured source; never copy API keys into the request.
+      var preferred = personal.filter(function (p) {return p.url === active;})[0];
+      if (preferred) return preferred;
+      if (personal.length) return personal[0];
+      if (active && !String(readParser(nativeSlot(slot).key, '') || '').trim()) return parserProfiles().filter(function (p) { return !p.custom && p.url === active && p.slot === slot; })[0] || null;
+    } catch (ignore) {}
+    return null;
+  }
+  function qualityTrackScope() {
+    var profile = qualityProfile(), scope = profile ? profile.url : '';
+    if (scope !== qualityScope) {
+      qualityScope=scope; qualityCache=Object.create(null);qualityOrder=[];qualityQueue=[];
+      if (qualityJob) qualityJob.controller.abort();
+      qualityCards.forEach(function (c) {qualityRender(c.node,c.movie,false);});
+      if (qualityDetail) qualityRender(qualityDetail.node,qualityDetail.movie,true);
+    }
+    return profile;
+  }
+  function qualityLookup(movie) {
+    var old = qualityCache[movie.key];
+    return old && old.until > Date.now() ? old : null;
+  }
+  function qualityStore(movie, best, ttl, merge) {
+    var old=qualityLookup(movie);
+    if (merge && old && old.best && (!best || old.best.score>=best.score)) return;
+    if (!Object.prototype.hasOwnProperty.call(qualityCache,movie.key)) qualityOrder.push(movie.key);
+    qualityCache[movie.key]={best:best,until:Date.now()+ttl};
+    while (qualityOrder.length>250) delete qualityCache[qualityOrder.shift()];
+    qualityCards.forEach(function(c){if(c.movie.key===movie.key)qualityRender(c.node,c.movie,false);});
+    if (qualityDetail && qualityDetail.movie.key===movie.key) qualityRender(qualityDetail.node,movie,true);
+  }
+  function qualityBadgeText(s) {
+    var t=String(s||'').trim().replace(/^[≈~✓ ]+|[≈~✓ ]+$/g,'');
+    if(t.length>40)return false;
+    var parts=t.replace(/[·|+]/g,' ').replace(/FULL HD/gi,'FHD').replace(/WEB[ -]?DL/gi,'WEB-DL').replace(/BLU[ -]?RAY/gi,'BLURAY').split(/\s+/);
+    var primary=/^(?:8K|4K|2K|QHD|UHD|FHD|HD|SD|4320P|2160P|1440P|1080[PI]|720[PI]|576[PI]|480[PI]|CAMRIP|HDCAM|CAM|HDTS|TS|TELESYNC|HDTC|TC|TC\/SCR|WEB-DL|WEBRIP|BLURAY|BDRIP|REMUX|HDTV|DVD(?:RIP)?)$/i;
+    return parts.some(function(x){return primary.test(x);})&&parts.every(function(x){return primary.test(x)||/^(?:HDR10|HDR|DV|HEVC|H264|H265|AV1|10BIT)$/i.test(x);});
+  }
+  function qualitySuppress(root, hide) {
+    if (!root || !root.querySelectorAll) return;
+    var existing = root.querySelectorAll('[data-cs-quality-hidden]');
+    if (!hide) { for(var x=0;x<existing.length;x++) existing[x].removeAttribute('data-cs-quality-hidden'); return; }
+    var nodes=root.querySelectorAll('.card__quality,.card__quality-badge,.card-quality,.quality-badge,.quality,[data-quality-badge], [class*="quality"], .badge, div, span');
+    for(var i=0;i<nodes.length;i++) {
+      var n=nodes[i];
+      if (n.classList && n.classList.contains('cs-quality-badge')) continue;
+      if (n.closest && n.closest('.cs-quality-badge')) continue;
+      // Do not conceal controls, whole cards or unrelated plugin features.
+      if (n.matches && n.matches('button,a,input,select,.selector,.card__view,.full-start-new__poster,.full-start__poster')) continue;
+      if (n.querySelector && n.querySelector('button,a,input,select,.selector')) continue;
+      var known=n.matches&&n.matches('.card__quality,.card__quality-badge,.card-quality,.quality-badge,.quality,[data-quality-badge],[class*="quality"],.badge');
+      var floating=false;try{floating=window.getComputedStyle&&window.getComputedStyle(n).position==='absolute';}catch(ignore){}
+      if(n.classList&&n.classList.contains('card__quality') || (known||floating)&&qualityBadgeText(n.textContent))n.setAttribute('data-cs-quality-hidden','1');
+    }
+  }
+  function qualityPoster(root, detail) {return root && root.querySelector && root.querySelector(detail ? '.full-start-new__poster,.full-start__poster' : '.card__view');}
+  function qualityRender(root,movie,detail) {
+    var poster=qualityPoster(root,detail);if(!poster)return;
+    var badge=poster.querySelector('.cs-quality-badge');
+    if (!qualityRunning) {if(badge)badge.remove();qualitySuppress(poster,false);return;}
+    qualitySuppress(poster,true);
+    var cached=qualityLookup(movie), result=cached&&cached.best;
+    if(!result){if(badge)badge.remove();return;}
+    if(!badge){badge=window.document.createElement('div');badge.className='cs-quality-badge';poster.appendChild(badge);}
+    var text=result.label+(result.verified?' ✓':'');if(badge.textContent!==text)badge.textContent=text;
+    badge.setAttribute('data-cs-quality-tone',result.camera?'camera':result.label==='4K'||result.label==='8K'?'high':'normal');
+    var hint='Найдена версия: '+result.label+(result.type && result.type!==result.label?' · '+result.type:'')+' · '+(result.verified?'разрешение подтверждено MediaInfo':'по маркировке раздачи');
+    badge.setAttribute('title',hint);badge.setAttribute('aria-label',hint);
+  }
+  function qualityAllowed() {
+    if(!qualityRunning||!qualityEnabled()||!parserEnabled()||!window.document||window.document.hidden)return false;
+    try {if(Lampa.Player&&Lampa.Player.opened&&Lampa.Player.opened())return false; if(Lampa.Modal&&Lampa.Modal.opened&&Lampa.Modal.opened())return false; var c=Lampa.Controller&&Lampa.Controller.enabled&&Lampa.Controller.enabled(); if(c && /^(?:settings|select|input|keyboard|modal)/.test(c.name||''))return false;}catch(ignore){}
+    return true;
+  }
+  function qualityConnected(node){return !!(node&&(typeof node.isConnected==='boolean'?node.isConnected:window.document&&window.document.body&&window.document.body.contains(node)));}
+  function qualityVisible(c) {
+    if (!c || !qualityConnected(c.node)) return false;
+    if (c.detail) return true;
+    if (qualityObserver) return !!c.visible;
+    var r=c.node.getBoundingClientRect&&c.node.getBoundingClientRect();return !!(r&&r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.top<window.innerHeight&&r.left<window.innerWidth);
+  }
+  function qualityRelevant(movie) {return qualityCards.some(function(c){return c.movie.key===movie.key&&qualityVisible(c);}) || !!(qualityDetail&&qualityDetail.movie.key===movie.key&&qualityVisible(qualityDetail));}
+  function qualityEnqueue(c) {
+    if(!qualityRunning||!qualityVisible(c)||qualityLookup(c.movie)||!qualityScope||qualityJob&&qualityJob.movie.key===c.movie.key||qualityQueue.some(function(m){return m.key===c.movie.key;}))return;
+    if(qualityQueue.length>=12){if(!c.detail)return;qualityQueue.pop();}if(c.detail)qualityQueue.unshift(c.movie);else qualityQueue.push(c.movie);qualitySchedule();
+  }
+  function qualitySchedule() {
+    if(qualityTimer||qualityJob||cardInfoJob||!qualityRunning||!qualityQueue.length)return;
+    qualityRequests=qualityRequests.filter(function(t){return Date.now()-t<60000;});
+    var wait=Math.max(0,qualityLast+QUALITY_INTERVAL-Date.now());if(qualityRequests.length>=QUALITY_LIMIT)wait=Math.max(wait,qualityRequests[0]+60000-Date.now()+10);
+    qualityTimer=setTimeout(function(){qualityTimer=null;qualityPump();},Math.max(100,wait));
+  }
+  function qualityReadResponse(r) {
+    if(!r||r.status!==200||r.redirected) return Promise.reject(new Error('invalid response'));
+    var len=Number(r.headers&&r.headers.get&&r.headers.get('content-length'));if(len>QUALITY_BYTES)return Promise.reject(new Error('large response'));
+    if(!r.body||typeof r.body.getReader!=='function'||typeof TextDecoder!=='function') {
+      // A browser lacking bounded streaming may still handle explicitly small bodies.
+      if(!(len>0&&len<=QUALITY_BYTES))return Promise.reject(new Error('unbounded response'));
+      return r.text().then(function(s){if(s.length>QUALITY_BYTES)throw new Error('large response');return JSON.parse(s);});
+    }
+    var reader=r.body.getReader(), decoder=new TextDecoder('utf-8'),total=0,s='';
+    function next(){return reader.read().then(function(part){if(part.done)return JSON.parse(s+decoder.decode());total+=part.value.byteLength;if(total>QUALITY_BYTES){reader.cancel();throw new Error('large response');}s+=decoder.decode(part.value,{stream:true});return next();});}
+    return next();
+  }
+  function qualityPump() {
+    if(!qualityAllowed()||qualityJob||cardInfoJob)return;
+    var profile=qualityTrackScope();if(!profile||typeof fetch!=='function'||typeof AbortController!=='function')return;
+    while(qualityQueue.length && (!qualityRelevant(qualityQueue[0])||qualityLookup(qualityQueue[0])))qualityQueue.shift();
+    if(!qualityQueue.length)return;
+    qualityRequests=qualityRequests.filter(function(t){return Date.now()-t<60000;});if(qualityRequests.length>=QUALITY_LIMIT||Date.now()-qualityLast<QUALITY_INTERVAL){qualitySchedule();return;}
+    var m=qualityQueue.shift(), controller=new AbortController(), job={movie:m,controller:controller,scope:qualityScope};qualityJob=job;qualityLast=Date.now();qualityRequests.push(qualityLast);
+    var timeout=setTimeout(function(){controller.abort();finish(null,false,true);},4000), finished=false;
+    function finish(v,ok,timedOut){if(finished)return;finished=true;clearTimeout(timeout);if(qualityJob===job)qualityJob=null;if(qualityRunning&&qualityEnabled()&&job.scope===qualityScope&&(!controller.signal.aborted||timedOut)&&qualityRelevant(m))qualityStore(m,v,ok&&v?QUALITY_TTL:ok?QUALITY_NEGATIVE:60000,true);cardInfoSchedule();qualitySchedule();qualityDeferSweep();}
+    // The movie catalog supplies identity/title only; the resolution comes solely from the release list.
+    var endpoint=profile.url+'/api/v2.0/indexers/all/results?apikey=&Query='+encodeURIComponent(m.title+' '+m.year)+'&title='+encodeURIComponent(m.title)+'&title_original='+encodeURIComponent(m.original)+'&year='+m.year+'&is_serial=1&Category%5B%5D=2000';
+    try{fetch(endpoint,{method:'GET',credentials:'omit',redirect:'error',cache:'no-store',signal:controller.signal}).then(qualityReadResponse).then(function(data){if(!data||!Array.isArray(data.Results))return finish(null,false);finish(qualityBest(m,data.Results),true);},function(){finish(null,false);});}catch(ignore){finish(null,false);}
+  }
+  function qualityInspect(node) {
+    if(!node||!node.classList)return;
+    var c=node.__csQualityCard, unsupported=node.classList.contains('card--collection')||node.classList.contains('card--category')||node.classList.contains('card--tv');
+    var m=unsupported?null:qualityMovie(node.card_data);
+    if(!m||!qualityPoster(node,false)){
+      if(c){if(qualityObserver)qualityObserver.unobserve(node);qualityCards=qualityCards.filter(function(x){return x!==c;});delete node.__csQualityCard;var poster=qualityPoster(node,false);if(poster){var badge=poster.querySelector('.cs-quality-badge');if(badge)badge.remove();qualitySuppress(poster,false);}}
+      return;
+    }
+    if(c&&c.movie.key!==m.key){if(qualityObserver)qualityObserver.unobserve(node);qualityCards=qualityCards.filter(function(x){return x!==c;});c=null;}
+    if(!c){c={node:node,movie:m,visible:false};node.__csQualityCard=c;qualityCards.push(c);if(qualityObserver)qualityObserver.observe(node);}
+    qualityRender(node,m,false);if(qualityVisible(c))qualityEnqueue(c);
+  }
+  function qualitySweep() {
+    if(!qualityRunning)return;qualityTrackScope();
+    qualityCards=qualityCards.filter(function(c){if(qualityConnected(c.node))return true;if(qualityObserver)qualityObserver.unobserve(c.node);delete c.node.__csQualityCard;return false;});
+    var doc=window.document,nodes=doc.querySelectorAll('.card');for(var i=0;i<nodes.length;i++)qualityInspect(nodes[i]);
+    if(qualityJob&&!qualityRelevant(qualityJob.movie))qualityJob.controller.abort();
+    if(qualityDetail&&qualityVisible(qualityDetail)){qualityRender(qualityDetail.node,qualityDetail.movie,true);qualityEnqueue(qualityDetail);}
+    qualitySchedule();
+  }
+  function qualityDeferSweep(){if(!qualityRunning||qualitySweepTimer)return;qualitySweepTimer=setTimeout(function(){qualitySweepTimer=null;qualitySweep();},180);}
+  function qualityFull(e){if(!qualityRunning||!e||e.type!=='complite'||!e.data||!e.data.movie)return;var m=qualityMovie(e.data.movie),root=element(e.body);qualityDetail=m&&root?{movie:m,node:root,detail:true}:null;qualityDeferSweep();}
+  function qualityObserveRelease(e){
+    if(!qualityRunning||!e||e.type!=='render'||!e.element)return;
+    try{var a=Lampa.Activity.active(),m=a&&a.component==='torrents'&&!a.from_search&&qualityMovie(a.movie); if(!m)return;
+    if(e.element.Seeders!==undefined&&e.element.Seeders!==null&&e.element.Seeders!==''&&isFinite(Number(e.element.Seeders))&&Number(e.element.Seeders)<=0)return;
+    var best=qualityClassify(m,e.element.Title,null);if(best)qualityStore(m,best,QUALITY_TTL,true);}catch(ignore){}
+  }
+  function qualityObserveFile(e){
+    if(!qualityRunning||!e||e.type!=='render'||!e.element||!Array.isArray(e.items)||e.items.length!==1)return;
+    try{var a=Lampa.Activity.active(),m=a&&a.component==='torrents'&&qualityMovie(a.movie);if(!m)return;var path=String(e.element.path||e.element.path_human||'').split(/[\\/]/).pop();var x=qualityClassify(m,path,e.element.ffprobe);if(x&&x.verified)qualityStore(m,x,QUALITY_TTL,true);}catch(ignore){}
+  }
+  function qualityStop(){
+    qualityRunning=false;clearTimeout(qualityTimer);qualityTimer=null;clearTimeout(qualitySweepTimer);qualitySweepTimer=null;qualityQueue=[];
+    if(qualityJob){qualityJob.controller.abort();qualityJob=null;cardInfoSchedule();}
+    if(qualityObserver){qualityObserver.disconnect();qualityObserver=null;}if(qualityMutation){qualityMutation.disconnect();qualityMutation=null;}
+    qualityCards.forEach(function(c){qualityRender(c.node,c.movie,false);delete c.node.__csQualityCard;});qualityCards=[];
+    if(qualityDetail){qualityRender(qualityDetail.node,qualityDetail.movie,true);qualityDetail=null;}
+    if(window.document&&window.document.querySelectorAll){var all=window.document.querySelectorAll('[data-cs-quality-hidden],.cs-quality-badge');for(var i=0;i<all.length;i++){if(all[i].classList.contains('cs-quality-badge'))all[i].remove();else all[i].removeAttribute('data-cs-quality-hidden');}}
+  }
+  function qualityStart(){
+    if(!qualityEnabled()){qualityStop();return;}if(qualityRunning){qualityDeferSweep();return;}
+    var doc=window.document;if(!doc||!doc.body||!doc.querySelectorAll)return;
+    qualityRunning=true;
+    if(!doc.getElementById('cs-quality-style')){var style=doc.createElement('style');style.id='cs-quality-style';style.textContent='[data-cs-quality-hidden="1"]{display:none!important}.cs-quality-badge{box-sizing:border-box;position:absolute;top:.42em;right:.42em;z-index:4;pointer-events:none;border-radius:.5em;padding:.31em .49em;font-size:.92em;line-height:1.15;font-weight:800;letter-spacing:.035em;text-shadow:0 1px 2px #0008;color:#b8e4ff;background:rgba(13,20,33,.90);border:1px solid #a6d9ff99;box-shadow:0 2px 6px #0009;white-space:nowrap}.cs-quality-badge[data-cs-quality-tone="high"]{border-color:#83edb4b5;color:#98f7bf}.cs-quality-badge[data-cs-quality-tone="camera"]{border-color:#ff7f8ab5;color:#ff9ea6}';(doc.head||doc.body).appendChild(style);}
+    if(typeof window.IntersectionObserver==='function')qualityObserver=new window.IntersectionObserver(function(entries){entries.forEach(function(e){var c=e.target.__csQualityCard;if(!c)return;c.visible=e.isIntersecting&&e.intersectionRatio>=.2;if(c.visible){qualityRender(c.node,c.movie,false);qualityEnqueue(c);}});},{threshold:[.2]});
+    if(typeof window.MutationObserver==='function'){qualityMutation=new window.MutationObserver(function(records){var relevant=false;records.forEach(function(r){var target=r.target;if(target&&target.closest&&target.closest('.cs-quality-badge'))return;var posterTarget=target&&target.closest&&target.closest('.card__view,.full-start-new__poster,.full-start__poster');for(var i=0;i<r.addedNodes.length;i++){var n=r.addedNodes[i];if(n.nodeType!==1){if(posterTarget)relevant=true;continue;}if(n.classList&&n.classList.contains('cs-quality-badge'))continue;if(n.matches&&n.matches('.card,[class*="quality"]')||n.querySelector&&n.querySelector('.card,[class*="quality"]')||target&&target.closest&&target.closest('.card__view,.full-start-new__poster,.full-start__poster'))relevant=true;}if(r.removedNodes.length)for(var j=0;j<r.removedNodes.length;j++){var x=r.removedNodes[j];if(x.nodeType===1&&(x.matches&&x.matches('.card')||x.querySelector&&x.querySelector('.card')))relevant=true;}});if(relevant)qualityDeferSweep();});qualityMutation.observe(doc.body,{childList:true,subtree:true});}
+    qualityDeferSweep();
+  }
+  function qualityChanged(){if(qualityEnabled()){qualityStart();qualityDeferSweep();}else qualityStop();}
+  function qualitySettings(){
+    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:QUALITY_KEY,type:'trigger',default:false},field:{name:'Отображать качество на карточках',description:'По маркировке доступных раздач из выбранного личного парсера. CAMRip/TS красным; штатные и распознанные дубли скрываются. Проверяются только видимые карточки.'},onChange:qualityChanged});
+    if(Lampa.Storage.listener&&Lampa.Storage.listener.follow)Lampa.Storage.listener.follow('change',function(e){if(!e)return;var name=String(e.name||'');if(name===QUALITY_KEY)qualityChanged();else if(/^crabserver_parser_url_[1-4]$|^parser_use_link$|^parser_use$|^parser_torrent_type$|^jackett_url(?:_two)?$|^jackett_key(?:_two)?$/.test(name)&&qualityRunning){qualityTrackScope();qualityDeferSweep();}});
+    if(Lampa.Listener&&Lampa.Listener.follow){Lampa.Listener.follow('full',qualityFull);Lampa.Listener.follow('torrent',qualityObserveRelease);Lampa.Listener.follow('torrent_file',qualityObserveFile);Lampa.Listener.follow('activity',function(){qualityDeferSweep();});}
+    if(Lampa.Settings&&Lampa.Settings.listener)Lampa.Settings.listener.follow('close',qualityDeferSweep);
+    if(window.document&&window.document.addEventListener)window.document.addEventListener('visibilitychange',function(){if(!qualityRunning)return;if(window.document.hidden){if(qualityJob)qualityJob.controller.abort();qualityQueue=[];clearTimeout(qualityTimer);qualityTimer=null;}else qualityDeferSweep();});
+    qualityStart();
+  }
+
+  // Card type and TV schedule information from the app's own catalog, independent of resolution.
+  var CARD_INFO_KEY='crabserver_card_type_info', cardInfoRunning=false, cardInfoCards=[],cardInfoDetail=null,cardInfoObserver,cardInfoMutation,cardInfoSweepTimer,cardInfoTimer,cardInfoJob,cardInfoQueue=[],cardInfoCache=Object.create(null),cardInfoOrder=[];
+  function cardInfoEnabled(){return String(Lampa.Storage.get(CARD_INFO_KEY,true))==='true';}
+  function cardInfoNum(v,max,zero){if(v===null||v===undefined||v==='')return null;var n=Number(v);return isFinite(n)&&Math.floor(n)===n&&n>=(zero?0:1)&&n<=max?n:null;}
+  function cardInfoKind(d){
+    if(!d||d.adult||d.blocked||d.lgbt||d.media_type==='person'||typeof d.gender!=='undefined'||d.media_type==='collection'||!d.id)return '';
+    if(d.media_type==='tv'||d.original_name||d.first_air_date||Number(d.number_of_seasons)>0)return 'tv';
+    if(d.media_type==='movie'||d.original_title||d.release_date||d.release_year&&d.title)return 'movie';return '';
+  }
+  function cardInfoIdentity(d){var kind=cardInfoKind(d);if(!kind)return null;var id=String(d.id),source=String(d.source||'tmdb').toLowerCase();if(!/^[a-z0-9_-]{1,60}$/i.test(id)||!/^[a-z0-9_-]{1,24}$/.test(source))return null;return {kind:kind,id:id,source:source,key:source+':'+kind+':'+id,raw:d};}
+  function cardInfoDate(v){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return '';var t=new Date(v+'T00:00:00Z');return isFinite(t.getTime())&&t.toISOString().slice(0,10)===v?v:'';}
+  function cardInfoToday(){var d=new Date();function pad(n){return ('0'+n).slice(-2);}return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
+  function cardInfoStatus(v){var s=String(v||'').trim().toLowerCase().replace(/ё/g,'е');if(/^(ended|завершен|завершена|completed)$/.test(s))return 'Завершён';if(/^(canceled|cancelled|закрыт|отменен)$/.test(s))return 'Закрыт';if(/^(returning series|returning|продолжается)$/.test(s))return 'Продолжается';if(/^(in production|в производстве)$/.test(s))return 'В производстве';if(/^(planned|анонсирован|pilot)$/.test(s))return 'Ожидается';return '';}
+  function cardInfoSummary(raw){
+    raw=raw||{};var seasons=cardInfoNum(raw.number_of_seasons,500,true),total=cardInfoNum(raw.number_of_episodes,100000,true),map=Object.create(null),seasonRows=raw.seasons, status=cardInfoStatus(raw.status);
+    if(Array.isArray(seasonRows))seasonRows.slice(0,501).forEach(function(s){if(!s)return;var n=cardInfoNum(s.season_number,500,false),count=cardInfoNum(s.episode_count,10000,true);if(n!==null&&count!==null)map[n]=count;});
+    else if(seasonRows&&typeof seasonRows==='object')Object.keys(seasonRows).slice(0,501).forEach(function(k){var n=cardInfoNum(k,500,false),count=cardInfoNum(seasonRows[k],10000,true);if(n!==null&&count!==null)map[n]=count;});
+    var last=raw.last_episode_to_air||{},next=raw.next_episode_to_air||{},lastSeason=cardInfoNum(last.season_number,500,false),lastEpisode=cardInfoNum(last.episode_number,10000,false),lastDate=cardInfoDate(last.air_date),nextSeason=cardInfoNum(next.season_number,500,false),today=cardInfoToday();
+    if(lastDate&&lastDate>today){lastSeason=null;lastEpisode=null;lastDate='';}
+    var current=lastSeason!==null?lastSeason:nextSeason!==null?nextSeason:null;
+    // Without an official current/last season, the highest listed season may be a future announcement.
+    var currentTotal=current!==null&&Object.prototype.hasOwnProperty.call(map,current)?map[current]:null;
+    return {seasons:seasons,total:total,status:status,current:current,currentTotal:currentTotal,lastEpisode:lastEpisode,lastSeason:lastSeason,lastDate:lastDate,nextDate:cardInfoDate(next.air_date),map:map,progress:null};
+  }
+  function cardInfoAired(summary,episodes,today){
+    if(!summary||summary.current===null||!Array.isArray(episodes)||!episodes.length)return null;
+    today=cardInfoDate(today)||cardInfoToday();var seen=Object.create(null),count=0,known=0,unknown=0;
+    episodes.slice(0,10000).forEach(function(e){if(!e||cardInfoNum(e.season_number,500,false)!==summary.current)return;var number=cardInfoNum(e.episode_number,10000,false);if(number===null||seen[number])return;seen[number]=true;known++;var day=cardInfoDate(e.air_date);
+      if(day&&day<today){count++;return;}if(day&&day>today)return;
+      if(summary.lastSeason===summary.current&&summary.lastEpisode!==null&&number===summary.lastEpisode&&summary.lastDate&&summary.lastDate<=today){count++;return;}
+      // A schedule entry for today or without a date does not prove publication.
+      unknown++;
+    });
+    if(!known)return null;
+    var total=summary.currentTotal!==null?summary.currentTotal:known;
+    if(known>total||count>total)return null;
+    var exact=summary.currentTotal!==null&&known===total&&unknown===0;
+    return {aired:count,total:summary.currentTotal!==null?total:null,exact:exact};
+  }
+  function cardInfoMerge(raw,detail){var out={};['number_of_seasons','number_of_episodes','seasons','status','last_episode_to_air','next_episode_to_air'].forEach(function(k){if(raw&&raw[k]!==undefined&&raw[k]!==null)out[k]=raw[k];if(detail&&detail[k]!==undefined&&detail[k]!==null)out[k]=detail[k];});return out;}
+  function cardInfoCacheRead(m){var c=cardInfoCache[m.key];return c&&c.until>Date.now()?c:null;}
+  function cardInfoCacheWrite(m,info,phase,failed){if(!Object.prototype.hasOwnProperty.call(cardInfoCache,m.key))cardInfoOrder.push(m.key);cardInfoCache[m.key]={info:info,phase:phase,until:Date.now()+(failed?180000:info.status==='Завершён'||info.status==='Закрыт'?21600000:1800000)};while(cardInfoOrder.length>200)delete cardInfoCache[cardInfoOrder.shift()];cardInfoCards.forEach(function(c){if(c.movie.key===m.key)cardInfoRender(c.node,c.movie,false);});if(cardInfoDetail&&cardInfoDetail.movie.key===m.key)cardInfoRender(cardInfoDetail.node,cardInfoDetail.movie,true);}
+  function cardInfoLines(s){var lines=[],parts=[];if(s.seasons!==null)parts.push(s.seasons+' сез.');if(s.total!==null)parts.push(s.total+' сер.');if(parts.length)lines.push(parts.join(' · '));
+    if(s.current!==null){var line='Сезон '+s.current,p=s.progress;
+      if(p&&p.total!==null&&(p.exact||p.aired>0))line+=' · '+(p.exact?'':'≥')+p.aired+'/'+p.total+' вышло';
+      else if(s.lastSeason===s.current&&s.lastEpisode!==null)line+=' · посл. '+s.lastEpisode+(s.currentTotal!==null&&s.lastEpisode<=s.currentTotal?'/'+s.currentTotal:'')+' сер.';
+      else if(s.currentTotal!==null)line+=' · '+s.currentTotal+' сер.';
+      lines.push(line);
+    }return lines;
+  }
+  function cardInfoDropFooter(poster){
+    if(!poster)return;
+    if(poster.__csSeriesPanel){poster.__csSeriesPanel.remove();delete poster.__csSeriesPanel;}
+    if(poster.__csSeriesStatus){poster.__csSeriesStatus.remove();delete poster.__csSeriesStatus;}
+    var old=poster.querySelector('.cs-series-panel');if(old)old.remove();
+  }
+  function cardInfoRestore(poster){if(!poster)return;cardInfoDropFooter(poster);var nodes=poster.querySelectorAll('.cs-card-type');for(var i=0;i<nodes.length;i++)nodes[i].remove();var hidden=poster.querySelectorAll('[data-cs-type-hidden]');for(var j=0;j<hidden.length;j++)hidden[j].removeAttribute('data-cs-type-hidden');}
+  function cardInfoHideNative(poster){var nodes=poster.querySelectorAll('.card__type,.card-type,.card__media-type');for(var i=0;i<nodes.length;i++)if(/^(?:TV|MOV|MOVIE|ФИЛЬМ|СЕРИАЛ)$/i.test(String(nodes[i].textContent||'').trim()))nodes[i].setAttribute('data-cs-type-hidden','1');}
+  function cardInfoRender(root,m,detail){
+    var poster=qualityPoster(root,detail);if(!poster)return;if(!cardInfoRunning||!m){cardInfoRestore(poster);return;}
+    cardInfoHideNative(poster);var doc=window.document,type=poster.querySelector('.cs-card-type');if(!type){type=doc.createElement('div');type.className='cs-card-type';poster.appendChild(type);}var typeText=m.kind==='tv'?'Сериал':'Фильм';if(type.textContent!==typeText)type.textContent=typeText;type.setAttribute('data-cs-kind',m.kind);
+    if(m.kind!=='tv'){cardInfoDropFooter(poster);return;}
+    var entry=cardInfoCacheRead(m),summary=entry?entry.info:cardInfoSummary(m.raw),lines=cardInfoLines(summary),status=summary.status;
+    if(!lines.length&&!status){cardInfoDropFooter(poster);return;}
+    // List: footer after the existing title and year; details: in the text column, never over the artwork.
+    var host=detail&&root.querySelector('.full-start-new__right,.full-start__right,.files__info')||(!detail?root:poster.parentNode),age=!detail&&root.querySelector('.card__age');
+    if(!host||host===poster||poster.contains(host))return;
+    var panel=poster.__csSeriesPanel,tag=poster.__csSeriesStatus;
+    if(panel&&panel.parentNode!==host){panel.remove();panel=null;delete poster.__csSeriesPanel;}
+    if(tag&&(!age||tag.parentNode!==age||!status)){tag.remove();tag=null;delete poster.__csSeriesStatus;}
+    if(age&&status){if(!tag){tag=doc.createElement('span');tag.className='cs-series-state-inline';age.appendChild(tag);poster.__csSeriesStatus=tag;}if(tag.textContent!==status)tag.textContent=status;tag.setAttribute('data-cs-series-state',status==='Завершён'?'done':status==='Закрыт'?'closed':'ongoing');}
+    if(!lines.length&&(!status||age)){if(panel){panel.remove();delete poster.__csSeriesPanel;}return;}
+    if(!panel){panel=doc.createElement('div');panel.className='cs-series-panel';if(detail)panel.classList.add('cs-series-panel--detail');var details=detail&&host.querySelector('.full-start-new__details');if(details&&details.parentNode===host)host.insertBefore(panel,details.nextSibling);else host.appendChild(panel);poster.__csSeriesPanel=panel;}
+    var signature=lines.join('|')+'|'+status+'|'+Boolean(age);
+    if(panel.getAttribute('data-cs-signature')!==signature){panel.setAttribute('data-cs-signature',signature);panel.textContent='';if(status&&!age){var state=doc.createElement('div');state.className='cs-series-state';state.textContent=status;state.setAttribute('data-cs-series-state',status==='Завершён'?'done':status==='Закрыт'?'closed':'ongoing');panel.appendChild(state);}lines.forEach(function(line){var el=doc.createElement('div');el.className='cs-series-line';el.textContent=line;panel.appendChild(el);});panel.setAttribute('title',lines.join(' · ')+(status?' · '+status:'')+' · данные каталога');panel.setAttribute('aria-label',panel.getAttribute('title'));}
+  }
+  function cardInfoVisible(c){if(!c||!qualityConnected(c.node))return false;if(c.detail)return true;if(cardInfoObserver)return !!c.visible;var r=c.node.getBoundingClientRect&&c.node.getBoundingClientRect();return !!(r&&r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.top<window.innerHeight&&r.left<window.innerWidth);}
+  function cardInfoRelevant(m){return cardInfoCards.some(function(c){return c.movie.key===m.key&&cardInfoVisible(c);})||!!(cardInfoDetail&&cardInfoDetail.movie.key===m.key&&cardInfoVisible(cardInfoDetail));}
+  function cardInfoMayFetch(m){return m&&m.kind==='tv'&&/^(tmdb|cub)$/.test(m.source)&&/^\d{1,10}$/.test(m.id)&&Lampa.TMDB&&typeof Lampa.TMDB.api==='function'&&typeof Lampa.TMDB.key==='function'&&typeof fetch==='function'&&typeof AbortController==='function';}
+  function cardInfoAllowed(){if(!cardInfoRunning||!cardInfoEnabled()||!window.document||window.document.hidden)return false;try{if(Lampa.Player&&Lampa.Player.opened&&Lampa.Player.opened())return false;if(Lampa.Modal&&Lampa.Modal.opened&&Lampa.Modal.opened())return false;var c=Lampa.Controller&&Lampa.Controller.enabled&&Lampa.Controller.enabled();if(c&&/^(?:settings|select|input|keyboard|modal)/.test(c.name||''))return false;}catch(ignore){}return true;}
+  function cardInfoTryTimetable(m,info){if(info.current===null||!Lampa.TimeTable||typeof Lampa.TimeTable.get!=='function')return null;try{var episodes=Lampa.TimeTable.get(m.raw);if(Array.isArray(episodes)){var p=cardInfoAired(info,episodes);if(p&&p.exact)return p;}}catch(ignore){}return null;}
+  function cardInfoPhase(m){
+    var cached=cardInfoCacheRead(m);if(cached)return cached.phase==='season'?'season':cached.phase==='detail'?'detail':null;
+    var info=cardInfoSummary(m.raw),complete=info.seasons!==null&&info.total!==null&&!!info.status&&info.current!==null&&info.currentTotal!==null;
+    var cachedProgress=cardInfoTryTimetable(m,info);if(cachedProgress){info.progress=cachedProgress;cardInfoCacheWrite(m,info,complete?'done':'detail',false);return complete?null:'detail';}
+    if(complete){cardInfoCacheWrite(m,info,'season',false);return 'season';}
+    return 'detail';
+  }
+  function cardInfoEnqueue(c){if(!cardInfoRunning||!cardInfoVisible(c)||!cardInfoMayFetch(c.movie)||cardInfoJob&&cardInfoJob.movie.key===c.movie.key||cardInfoQueue.some(function(m){return m.key===c.movie.key;}))return;var phase=cardInfoPhase(c.movie);if(!phase)return;if(cardInfoQueue.length>=12){if(!c.detail)return;cardInfoQueue.pop();}if(c.detail)cardInfoQueue.unshift(c.movie);else cardInfoQueue.push(c.movie);cardInfoSchedule();}
+  function cardInfoSchedule(){if(cardInfoTimer||cardInfoJob||!cardInfoRunning||!cardInfoQueue.length)return;qualityRequests=qualityRequests.filter(function(t){return Date.now()-t<60000;});var wait=Math.max(0,qualityLast+QUALITY_INTERVAL-Date.now());if(qualityRequests.length>=QUALITY_LIMIT)wait=Math.max(wait,qualityRequests[0]+60000-Date.now()+10);cardInfoTimer=setTimeout(function(){cardInfoTimer=null;cardInfoPump();},Math.max(100,wait));}
+  function cardInfoPump(){
+    if(!cardInfoAllowed()||cardInfoJob||qualityJob)return;
+    while(cardInfoQueue.length&&(!cardInfoRelevant(cardInfoQueue[0])||!cardInfoMayFetch(cardInfoQueue[0])||!cardInfoPhase(cardInfoQueue[0])))cardInfoQueue.shift();if(!cardInfoQueue.length)return;
+    qualityRequests=qualityRequests.filter(function(t){return Date.now()-t<60000;});if(qualityRequests.length>=QUALITY_LIMIT||Date.now()-qualityLast<QUALITY_INTERVAL){cardInfoSchedule();return;}
+    var m=cardInfoQueue.shift(),phase=cardInfoPhase(m),entry=cardInfoCacheRead(m),info=entry?entry.info:cardInfoSummary(m.raw),controller=new AbortController(),job={movie:m,controller:controller};if(!phase)return;
+    // No new catalog credentials or endpoints: use the same metadata route configured in Lampa.
+    var path='tv/'+m.id+(phase==='season'&&info.current!==null?'/season/'+info.current:'');var endpoint;
+    try{endpoint=String(Lampa.TMDB.api(path+'?api_key='+encodeURIComponent(Lampa.TMDB.key())));var url=new URL(endpoint);if(!/^https?:$/.test(url.protocol)||url.username||url.password||url.hash)throw new Error('bad catalog route');if(url.hostname==='api.themoviedb.org'&&url.protocol==='http:'){url.protocol='https:';endpoint=url.href;}}catch(ignore){cardInfoCacheWrite(m,info,'done',true);cardInfoSchedule();return;}
+    cardInfoJob=job;qualityLast=Date.now();qualityRequests.push(qualityLast);var done=false,timer=setTimeout(function(){controller.abort();finish(null,true);},4000);
+    function finish(data,timedOut){if(done)return;done=true;clearTimeout(timer);if(cardInfoJob===job)cardInfoJob=null;
+      if(cardInfoRunning&&cardInfoEnabled()&&(!controller.signal.aborted||timedOut)&&cardInfoRelevant(m)){
+        if(phase==='detail'&&data&&String(data.id)===m.id&&!data.adult&&!data.blocked){info=cardInfoSummary(cardInfoMerge(m.raw,data));var p=cardInfoTryTimetable(m,info);if(p)info.progress=p;cardInfoCacheWrite(m,info,info.current!==null&&!p?'season':'done',false);}
+        else if(phase==='season'&&data&&cardInfoNum(data.season_number,500,false)===info.current&&Array.isArray(data.episodes)){if(info.currentTotal===null){var unique=Object.create(null);data.episodes.slice(0,10000).forEach(function(e){if(e&&cardInfoNum(e.season_number,500,false)===info.current){var n=cardInfoNum(e.episode_number,10000,false);if(n!==null)unique[n]=true;}});var count=Object.keys(unique).length;if(count>0)info.currentTotal=count;}var progress=cardInfoAired(info,data.episodes);if(progress)info.progress=progress;cardInfoCacheWrite(m,info,'done',!progress);}
+        else cardInfoCacheWrite(m,info,'done',true);
+      }
+      qualitySchedule();cardInfoSchedule();cardInfoDefer();
+    }
+    try{fetch(endpoint,{method:'GET',credentials:'omit',redirect:'error',cache:'default',signal:controller.signal}).then(qualityReadResponse).then(function(data){finish(data,false);},function(){finish(null,false);});}catch(ignore){finish(null,false);}
+  }
+  function cardInfoInspect(node){if(!node||!node.classList)return;var c=node.__csCardInfo,skip=node.classList.contains('card--collection')||node.classList.contains('card--category')||node.classList.contains('card-episode'),m=skip?null:cardInfoIdentity(node.card_data);if(!m||!qualityPoster(node,false)){if(c){if(cardInfoObserver)cardInfoObserver.unobserve(node);cardInfoCards=cardInfoCards.filter(function(x){return x!==c;});delete node.__csCardInfo;cardInfoRestore(qualityPoster(node,false));}return;}
+    if(c&&c.movie.key!==m.key){if(cardInfoObserver)cardInfoObserver.unobserve(node);cardInfoCards=cardInfoCards.filter(function(x){return x!==c;});c=null;cardInfoRestore(qualityPoster(node,false));}
+    if(!c){c={node:node,movie:m,visible:false};node.__csCardInfo=c;cardInfoCards.push(c);if(cardInfoObserver)cardInfoObserver.observe(node);}else c.movie=m;
+    cardInfoRender(node,m,false);if(cardInfoVisible(c))cardInfoEnqueue(c);
+  }
+  function cardInfoSweep(){if(!cardInfoRunning)return;cardInfoCards=cardInfoCards.filter(function(c){if(qualityConnected(c.node))return true;if(cardInfoObserver)cardInfoObserver.unobserve(c.node);delete c.node.__csCardInfo;return false;});var nodes=window.document.querySelectorAll('.card');for(var i=0;i<nodes.length;i++)cardInfoInspect(nodes[i]);if(cardInfoDetail&&cardInfoVisible(cardInfoDetail)){cardInfoRender(cardInfoDetail.node,cardInfoDetail.movie,true);cardInfoEnqueue(cardInfoDetail);}if(cardInfoJob&&!cardInfoRelevant(cardInfoJob.movie))cardInfoJob.controller.abort();cardInfoSchedule();}
+  function cardInfoDefer(){if(!cardInfoRunning||cardInfoSweepTimer)return;cardInfoSweepTimer=setTimeout(function(){cardInfoSweepTimer=null;cardInfoSweep();},180);}
+  function cardInfoFull(e){if(!cardInfoRunning||!e||e.type!=='complite'||!e.data||!e.data.movie)return;var m=cardInfoIdentity(e.data.movie),root=element(e.body);cardInfoDetail=m&&root?{movie:m,node:root,detail:true}:null;if(cardInfoDetail&&m.kind==='tv'){var info=cardInfoSummary(m.raw),old=cardInfoCacheRead(m);if(info.seasons!==null&&info.total!==null&&info.status){var progress=cardInfoTryTimetable(m,info);if(progress)info.progress=progress;else if(old&&old.info.current===info.current&&old.info.progress)info.progress=old.info.progress;cardInfoCacheWrite(m,info,info.current!==null&&!info.progress?'season':'done',false);}}cardInfoDefer();}
+  function cardInfoStop(){cardInfoRunning=false;clearTimeout(cardInfoTimer);cardInfoTimer=null;clearTimeout(cardInfoSweepTimer);cardInfoSweepTimer=null;cardInfoQueue=[];if(cardInfoJob){cardInfoJob.controller.abort();cardInfoJob=null;}if(cardInfoObserver){cardInfoObserver.disconnect();cardInfoObserver=null;}if(cardInfoMutation){cardInfoMutation.disconnect();cardInfoMutation=null;}cardInfoCards.forEach(function(c){cardInfoRestore(qualityPoster(c.node,false));delete c.node.__csCardInfo;});cardInfoCards=[];if(cardInfoDetail){cardInfoRestore(qualityPoster(cardInfoDetail.node,true));cardInfoDetail=null;}qualitySchedule();}
+  function cardInfoStart(){if(!cardInfoEnabled()){cardInfoStop();return;}if(cardInfoRunning){cardInfoDefer();return;}var doc=window.document;if(!doc||!doc.body||!doc.querySelectorAll)return;cardInfoRunning=true;
+    if(!doc.getElementById('cs-card-info-style')){var style=doc.createElement('style');style.id='cs-card-info-style';style.textContent='[data-cs-type-hidden="1"]{display:none!important}.cs-card-type,.cs-quality-badge{box-sizing:border-box;position:absolute;top:.42em;z-index:3;pointer-events:none;white-space:nowrap;line-height:1.15;font-size:.86em;font-weight:700;letter-spacing:.015em;text-shadow:0 1px 2px #0008;border:1px solid rgba(255,255,255,.30);border-radius:.5em;padding:.35em .52em;background:rgba(13,20,33,.88);color:#eaf2ff;box-shadow:0 2px 6px #0008}.cs-card-type{left:.42em}.cs-card-type[data-cs-kind="tv"]{border-color:#9bbaff88;color:#dce7ff}.cs-series-panel{pointer-events:none;position:static;box-sizing:border-box;display:block;margin-top:.38em;padding:0;border:0;background:none;color:#b9c9e7;line-height:1.24;font-size:.82em;max-width:100%;white-space:normal}.cs-series-line{white-space:normal;overflow-wrap:anywhere;font-weight:600}.cs-series-line+.cs-series-line{margin-top:.18em;color:#e0eaff;font-weight:500}.cs-series-state,.cs-series-state-inline{font-weight:700;color:#c6d9fc;line-height:1.18}.cs-series-state{margin-bottom:.20em}.cs-series-state-inline{margin-left:.5em;white-space:nowrap;font-size:.9em}.cs-series-state-inline:before{content:"·";margin-right:.45em;color:#a8b8ce}.cs-series-state[data-cs-series-state="done"],.cs-series-state-inline[data-cs-series-state="done"]{color:#8cf0b7}.cs-series-state[data-cs-series-state="closed"],.cs-series-state-inline[data-cs-series-state="closed"]{color:#ffb18e}.card--small .cs-series-panel{font-size:.72em}.card--small .cs-card-type,.card--small .cs-quality-badge{font-size:.65em}.cs-series-panel--detail{font-size:.98em;margin:.55em 0;line-height:1.4}@media(max-width:600px){.cs-card-type,.cs-quality-badge{font-size:10px;font-size:max(10px,.77em);padding:.30em .38em}.cs-series-panel{font-size:9px;font-size:max(9px,.74em)}.cs-series-state-inline{font-size:9px}.cs-series-panel--detail{font-size:12px}}';(doc.head||doc.body).appendChild(style);}
+    if(typeof window.IntersectionObserver==='function')cardInfoObserver=new window.IntersectionObserver(function(entries){entries.forEach(function(e){var c=e.target.__csCardInfo;if(!c)return;c.visible=e.isIntersecting&&e.intersectionRatio>=.2;if(c.visible){cardInfoRender(c.node,c.movie,false);cardInfoEnqueue(c);}});},{threshold:[.2]});
+    if(typeof window.MutationObserver==='function'){cardInfoMutation=new window.MutationObserver(function(records){var relevant=false;records.forEach(function(r){var t=r.target;if(t&&t.closest&&t.closest('.cs-card-type,.cs-series-panel,.cs-series-state-inline,.cs-quality-badge'))return;for(var i=0;i<r.addedNodes.length;i++){var n=r.addedNodes[i];if(n.nodeType!==1)continue;if(n.classList&&(n.classList.contains('cs-card-type')||n.classList.contains('cs-series-panel')||n.classList.contains('cs-series-state-inline')||n.classList.contains('cs-quality-badge')))continue;if(n.matches&&n.matches('.card,.card__type,.card-type')||n.querySelector&&n.querySelector('.card,.card__type,.card-type'))relevant=true;}for(var j=0;j<r.removedNodes.length;j++){var x=r.removedNodes[j];if(x.nodeType===1&&(x.matches&&x.matches('.card')||x.querySelector&&x.querySelector('.card')))relevant=true;}});if(relevant)cardInfoDefer();});cardInfoMutation.observe(doc.body,{childList:true,subtree:true});}
+    cardInfoDefer();
+  }
+  function cardInfoChanged(){if(cardInfoEnabled())cardInfoStart();else cardInfoStop();}
+  function cardInfoSettings(){Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:CARD_INFO_KEY,type:'trigger',default:true},field:{name:'Тип карточки и сведения о сериале',description:'Фильм / Сериал, число сезонов и серий, выход серий и статус по данным каталога Lampa (TMDB).'},onChange:cardInfoChanged});if(Lampa.Storage.listener&&Lampa.Storage.listener.follow)Lampa.Storage.listener.follow('change',function(e){if(e&&e.name===CARD_INFO_KEY)cardInfoChanged();});if(Lampa.Listener&&Lampa.Listener.follow){Lampa.Listener.follow('full',cardInfoFull);Lampa.Listener.follow('activity',cardInfoDefer);}if(Lampa.Settings&&Lampa.Settings.listener)Lampa.Settings.listener.follow('close',cardInfoDefer);if(window.document&&window.document.addEventListener)window.document.addEventListener('visibilitychange',function(){if(!cardInfoRunning)return;if(window.document.hidden){if(cardInfoJob)cardInfoJob.controller.abort();cardInfoQueue=[];clearTimeout(cardInfoTimer);cardInfoTimer=null;}else cardInfoDefer();});cardInfoStart();}
+
   function createFailoverGate() {
     const WAIT = 20000,
       MAX_GAP = 7000,
@@ -3773,7 +4303,7 @@
       },
       field: {
         name: 'Найти сервер сейчас',
-        description: 'Проверить сохранённые адреса и домашнюю сеть через CrabServer TV'
+        description: isBrowserTV() ? 'Поиск доступных серверов домашней сети' : 'Проверить сохранённые адреса и домашнюю сеть через CrabServer TV'
       },
       onRender: function (item) {
         searchRow = element(item);
@@ -3880,7 +4410,7 @@
       },
       field: {
         name: 'Ввести с ПК или телефона',
-        description: 'Одна QR-форма для всех четырёх адресов. Пустые поля не меняются. Требуется CrabServer TV 0.1.13.'
+        description: 'Одна QR-форма для всех четырёх адресов. Пустые поля не меняются. В CrabServer TV 1.0.2 — 5 минут.'
       },
       onChange: remoteParserMenu
     });
@@ -3957,6 +4487,8 @@
         }
       });
     }
+    try { qualitySettings(); } catch (ignore) {}
+    try { cardInfoSettings(); } catch (ignore) {}
     installR27Failover();
     // Check saved endpoints at startup, then opt-in discovery if needed; no background polling.
     check(true, false, true);
