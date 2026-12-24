@@ -782,6 +782,15 @@
     return Lampa.Component && typeof Lampa.Component.get === 'function' && Lampa.Component.get('mytorrents') &&
       ((Lampa.Router && typeof Lampa.Router.call === 'function') || (Lampa.Activity && typeof Lampa.Activity.push === 'function'));
   }
+  function internalClientEnabled() {
+    try {return !(Lampa.Platform&&Lampa.Platform.is('android')) || String(readParser('internal_torrclient',false))==='true';}
+    catch(e){return false;}
+  }
+  function requireInternalClient() {
+    if(internalClientEnabled())return true;
+    libraryNotice('Android: Настройки → TorrServer → Встроенный клиент → Да. Затем снова выберите CrabServer.');
+    return false;
+  }
   var libraryTicket = 0;
   function openLibrary(card, onVerified) {
     var ticket = ++libraryTicket, url = activeLibraryServer(), revision = scopeRevision;
@@ -790,9 +799,7 @@
     if (String(Lampa.Storage.get('torrserver_auth', false)) === 'true') {
       libraryNotice('Для сервера с паролем откройте штатную библиотеку Lampa'); return;
     }
-    if (Lampa.Platform && Lampa.Platform.is('android') && String(Lampa.Storage.get('internal_torrclient', false)) !== 'true') {
-      libraryNotice('Сначала выберите CrabServer после успешной проверки встроенного клиента'); return;
-    }
+    if (!requireInternalClient()) return;
     function stillActive() {
       if (ticket !== libraryTicket || revision !== scopeRevision || url !== activeLibraryServer() || !libraryEnabled()) return false;
       if (card && Lampa.Activity && typeof Lampa.Activity.active === 'function' && Lampa.Activity.active() !== card) return false;
@@ -816,6 +823,7 @@
         completed = true; clearTimeout(timer);
         if (!stillActive()) return;
         if (!ok) {failed(); return;}
+        if (!requireInternalClient()) return;
         if (typeof onVerified === 'function') {onVerified();return;}
         if (Lampa.Router && typeof Lampa.Router.call === 'function') Lampa.Router.call('mytorrents', {title:'Моя библиотека CrabServer'});
         else Lampa.Activity.push({url:'',title:'Моя библиотека CrabServer',component:'mytorrents',page:1});
@@ -849,6 +857,47 @@
       if(u.protocol!=='https:'||!u.hostname||u.username||u.password||u.search||u.hash||!/^\/(?:[A-Za-z0-9_-]+\/?)?$/.test(u.pathname))return '';
       return u.origin+u.pathname.replace(/\/$/,'');
     }catch(e){return '';}
+  }
+  function pairRequest(path, done) {
+    if(!nativeAvailable()||!/^\/pair\/(start\/[0-3]|(?:poll|cancel)\/[0-9a-f]{32})$/.test(path)){done(null);return;}
+    var endpoint='http://127.0.0.1:8091'+path, ended=false, req, timer;
+    function finish(body){if(ended)return;ended=true;clearTimeout(timer);if(req&&req.clear)req.clear();done(body);}
+    timer=setTimeout(function(){finish(null);},2500);
+    try{req=new Lampa.Reguest();req.timeout(1800);req.native(endpoint,function(res){try{if(typeof res==='string')res=JSON.parse(res);if(!res||res.currentUrl!==endpoint||typeof res.body!=='string'||res.body.length>2048)return finish(null);finish(JSON.parse(res.body));}catch(e){finish(null);}},function(){finish(null);},null,{method:'GET',type:'GET',dataType:'json',returnHeaders:true,timeout:1800,headers:{}});}catch(e){finish(null);}
+  }
+  function pairingSession(data, slot) {
+    if(!data||data.protocol!==1||data.slot!==slot||!/^\d{8}$/.test(data.code)||! /^[0-9a-f]{32}$/.test(data.ticket)||typeof data.url!=='string'||!data.url.endsWith('/'))return null;
+    var base=companionAddress(data.url.slice(0,-1));if(!base||base.indexOf('127.')===7)return null;
+    return {url:base+'/',code:data.code,ticket:data.ticket,slot:slot};
+  }
+  var remotePairBusy=false;
+  function remoteParserMenu(){
+    if(!nativeAvailable()||!Lampa.Modal||typeof Lampa.Modal.open!=='function'||!Lampa.Select||typeof window.$!=='function'){libraryNotice('Для ввода с ПК требуется CrabServer TV 0.1.7 и Android-клиент Lampa.');return;}
+    if(remotePairBusy)return;
+    var items=USER_PARSER_KEYS.map(function(k,i){return {title:'Мой парсер '+(i+1),subtitle:escapeText(userParserUrl(Lampa.Storage.get(k,''))||'Пусто'),value:i};});
+    function back(){if(Lampa.Controller&&Lampa.Controller.toggle)Lampa.Controller.toggle('settings_component');}
+    Lampa.Select.show({title:'Ввести с ПК или телефона',items:items,onBack:back,onSelect:function(a){back();if(Number.isInteger(a.value)&&a.value>=0&&a.value<4)startRemoteParser(a.value);}});
+  }
+  function startRemoteParser(slot){
+    if(remotePairBusy)return;remotePairBusy=true;
+    var key=USER_PARSER_KEYS[slot], old=Lampa.Storage.get(key,''), stopped=false,timer,session,modalOpen=false,failures=0;
+    function finish(){if(stopped)return;stopped=true;remotePairBusy=false;clearTimeout(timer);if(session)pairRequest('/pair/cancel/'+session.ticket,function(){});if(modalOpen){modalOpen=false;Lampa.Modal.close();}if(Lampa.Controller&&Lampa.Controller.toggle)Lampa.Controller.toggle('settings_component');}
+    function fail(text){finish();libraryNotice(text);}
+    pairRequest('/pair/start/'+slot,function(raw){
+      session=pairingSession(raw,slot);if(!session){fail('Запустите CrabServer TV 0.1.7. Нужна домашняя Wi-Fi или Ethernet сеть.');return;}
+      var box=window.$('<div style="text-align:center;line-height:1.6"><div class="cs-pair-qr" style="width:220px;max-width:100%;margin:0 auto;background:white;color:black"></div><div class="cs-pair-address" style="font-size:1.15em;word-break:break-all"></div><div class="cs-pair-code" style="font-size:1.4em;font-weight:bold"></div><div class="cs-pair-state">Откройте адрес на ПК, введите код и отправьте ссылку. Или сканируйте QR телефоном.</div><div>2 минуты · Только домашняя сеть · Не вводите пароли или ключи.</div></div>');
+      var page=session.url+'?code='+session.code;box.find('.cs-pair-address').text(session.url);box.find('.cs-pair-code').text('Код: '+session.code);
+      try{if(Lampa.Utils&&typeof Lampa.Utils.qrcode==='function'){Lampa.Utils.qrcode(page,box.find('.cs-pair-qr'));box.find('.cs-pair-qr svg').css({width:'100%',height:'auto'});}}catch(e){}
+      modalOpen=true;Lampa.Modal.open({title:'Мой парсер '+(slot+1)+' · Ввод с ПК',html:box,size:'medium',align:'center',buttons:[{name:'Отмена',onSelect:finish}],onBack:finish});
+      var deadline=Date.now()+120000;
+      function poll(){if(stopped)return;if(Date.now()>deadline){fail('Время истекло. Начните заново.');return;}
+        pairRequest('/pair/poll/'+session.ticket,function(res){if(stopped)return;
+          if(!res){if(++failures>=3){fail('Нет связи с CrabServer TV.');return;}}else{failures=0;if(res.state==='expired'){fail('Время истекло. Начните заново.');return;}if(res.state==='received'){
+            var value=res.slot===slot&&typeof res.value==='string'&&res.value.length<=256?userParserUrl(res.value):'';finish();if(!value){libraryNotice('Неверный адрес. Настройки не изменены.');return;}
+            Lampa.Select.show({title:'Сохранить новый адрес?',items:[{title:'Сохранить в Мой парсер '+(slot+1),subtitle:escapeText(value),value:true},{title:'Отмена',value:false}],onBack:function(){Lampa.Controller.toggle('settings_component');},onSelect:function(a){Lampa.Controller.toggle('settings_component');if(a.value!==true)return;if(Lampa.Storage.get(key,'')!==old){libraryNotice('Настройка изменилась. Повторите ввод.');return;}Lampa.Storage.set(key,value);libraryNotice('Адрес сохранён');try{if(Lampa.Settings&&Lampa.Settings.update)Lampa.Settings.update();}catch(e){}}});return;}}timer=setTimeout(poll,1300);
+        });}
+      timer=setTimeout(poll,1000);
+    });
   }
   function parserEnabled() {
     var kind=String(readParser('parser_torrent_type','jackett')||'jackett');
@@ -932,7 +981,7 @@
     Lampa.Select.show({title:'CrabServer — выбор парсера',items:items,onBack:back,onSelect:function(a){back();if(a.value==='auto'){autoParser(apply);return;}var p=profiles[Number(a.value)];if(p&&approvedProfile(p))apply(p);}});
   }
   function nativeRoute(movie, profile) {
-    if(!movie||!parserSelect(profile))return;
+    if(!movie||!requireInternalClient()||!parserSelect(profile))return;
     var title=String(movie.title||movie.name||''), original=String(movie.original_title||movie.original_name||title);
     if(!title&&!original)return;
     var info={};Object.keys(movie).forEach(function(k){info[k]=movie[k];});
@@ -941,7 +990,7 @@
     Lampa.Activity.push({url:'',title:'CrabServer · раздачи',component:'torrents',search:original||title,search_one:title||original,search_two:original||title,movie:info,page:1,crabserver_local_parser:true});
   }
   function parserMenu(movie,card,fromList) {
-    if(!Lampa.Select||typeof Lampa.Select.show!=='function')return;
+    if(!Lampa.Select||typeof Lampa.Select.show!=='function'||!requireInternalClient())return;
     var profiles=parserProfiles(), activeSlot=String(readParser('parser_use_link','one')||'one');
     var activeUrl=userParserUrl(readParser(nativeSlot(activeSlot).url,''));
     var items=profiles.map(function(p,i){return {title:p.name,subtitle:escapeText(p.url)+' · Только разрешённое содержимое',selected:p.custom?p.url===activeUrl:p.slot===activeSlot,value:i};});
@@ -952,11 +1001,11 @@
     Lampa.Select.show({title:'Смотреть через CrabServer — парсер',items:items,onBack:back,onSelect:function(a){
       if(a.value==='help'){back();libraryNotice('Откройте настройки CrabServer и добавьте адреса разрешённых парсеров');return;}
       if(a.value==='library'){back();openLibrary(card);return;}
-      if(a.value==='auto'){back();openLibrary(card,function(){autoParser(function(p){if(Lampa.Activity.active()!==card)return;if(fromList){if(parserSelect(p)&&Lampa.Activity&&typeof Lampa.Activity.refresh==='function')Lampa.Activity.refresh();}else nativeRoute(movie,p);});});return;}
+      if(a.value==='auto'){back();openLibrary(card,function(){autoParser(function(p){if(Lampa.Activity.active()!==card)return;if(fromList){if(requireInternalClient()&&parserSelect(p)&&Lampa.Activity&&typeof Lampa.Activity.refresh==='function')Lampa.Activity.refresh();}else nativeRoute(movie,p);});});return;}
       var p=profiles[Number(a.value)];if(!p||!approvedProfile(p)){back();return;}
       back();openLibrary(card,function(){
         if(!approvedProfile(p))return;
-        if(fromList){if(parserSelect(p)&&Lampa.Activity&&typeof Lampa.Activity.refresh==='function')Lampa.Activity.refresh();}
+        if(fromList){if(requireInternalClient()&&parserSelect(p)&&Lampa.Activity&&typeof Lampa.Activity.refresh==='function')Lampa.Activity.refresh();}
         else nativeRoute(movie,p);
       });
     }});
@@ -1104,6 +1153,7 @@
     USER_PARSER_KEYS.forEach(function(key,i){
       Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:key,type:'input',values:'',default:'',placeholder:'https://example.org'},field:{name:'Мой парсер '+(i+1),description:'Адрес совместимого Jackett без API-ключа; только разрешённые источники. HTTPS или частная сеть.'}});
     });
+    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_parser_remote_input',type:'button'},field:{name:'Ввести с ПК или телефона',description:'Откройте локальную форму по QR или адресу. Сохранение подтверждается на ТВ; требуется CrabServer TV 0.1.7.'},onChange:remoteParserMenu});
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_parser_auto_choose',type:'button'},field:{name:'Автовыбор парсера',description:'Проверяет сохранённые адреса и записывает самый быстрый совместимый в свободную ссылку Jackett. Не меняет ключи.'},onChange:function(){autoParser(function(p){if(parserSelect(p))libraryNotice('Выбран '+escapeText(p.url));});}});
     Lampa.SettingsApi.addParam({component:'parser',param:{name:'crabserver_native_parser_select',type:'button'},field:{name:'CrabServer — выбрать парсер',description:'Выбрать вручную или автоматически из личных адресов в настройках CrabServer.'},onRender:function(item){try{var el=element(item),slot=String(readParser('parser_use_link','one')||'one'),url=userParserUrl(readParser(nativeSlot(slot).url,'')),desc=el&&el.querySelector('.settings-param__descr');if(desc&&url)desc.textContent='Текущая ссылка: '+url+' · сменить';}catch(e){}},onChange:settingsParserMenu});
     if (Lampa.Listener && typeof Lampa.Listener.follow === 'function') { Lampa.Listener.follow('full', addLibraryButton); Lampa.Listener.follow('activity', addParserSwitcher); Lampa.Listener.follow('torrent_file',function(e){try{localMediaInfo(e);}catch(ignore){}}); }
