@@ -488,45 +488,243 @@
     });
   }
 
-  // A fixed repository manifest can warn about a newer plugin; it never
-  // downloads or installs a replacement script, and never modifies Lampa URLs.
-  var PLUGIN_RELEASE_CODE = 31,
-    PLUGIN_MANIFEST_URL = 'https://raw.githubusercontent.com/phariqueee/lampa-plugins/plugin-channel-preview/plugin-update.json';
-  function validPluginManifest(data) {
-    if (!data || Object.keys(data).length !== 2 || !Number.isSafeInteger(data.versionCode) || data.versionCode < 1 || data.versionCode > 999999 || data.ref !== 'r' + data.versionCode) return 0;
-    return data.versionCode;
+  // CrabServer plugin-link updater: fixed public stable sources only.
+  // Does not load, execute or install a script. Only edits the existing enabled
+  // own entry after opt-in, verified newer version, and exact persistence checks.
+  function createPluginLinkMigration(d) {
+    'use strict';
+    var PAGE = 'https://phariqueee.github.io/lampa-plugins/c.js';
+    var CDN_PREFIX = 'https://cdn.jsdelivr.net/gh/phariqueee/lampa-plugins@';
+    var RAW_PREFIX = 'https://raw.githubusercontent.com/phariqueee/lampa-plugins/';
+    var COMPONENT = CDN_PREFIX + 'lampa-plugin/c.js';
+    var RAW_MAIN = RAW_PREFIX + 'main/c.js';
+    var MANIFESTS = [
+      RAW_PREFIX + 'main/plugin-update.json',
+      'https://phariqueee.github.io/lampa-plugins/plugin-update.json',
+      CDN_PREFIX + 'lampa-plugin/plugin-update.json'
+    ];
+    var EXACT = [
+      PAGE, CDN_PREFIX + 'cs/c.js', COMPONENT, RAW_MAIN,
+      RAW_PREFIX + 'lampa-plugin/c.js',
+      RAW_PREFIX + 'crabserver-settings/crabserver-check-header.js',
+      CDN_PREFIX + '9e0b59b9f3d32bc039378cfc59bdb426212fddd1/c.js'
+    ];
+    var MIN = 25, MAX = 999999, SIZE = 512 * 1024;
+    function integer(v) { return Number.isSafeInteger(v) && v >= MIN && v <= MAX; }
+    function manifest(value) {
+      try {
+        var m = JSON.parse(value);
+        if (!m || Object.keys(m).length !== 2 || !integer(m.versionCode) || m.ref !== 'r' + m.versionCode) return 0;
+        // Reject duplicate keys, escaped keys and extra fields instead of relying
+        // on JSON.parse's last-key-wins behaviour.
+        var flat = value.replace(/\s+/g,'');
+        var forward = JSON.stringify({versionCode:m.versionCode,ref:m.ref});
+        var reverse = JSON.stringify({ref:m.ref,versionCode:m.versionCode});
+        return flat === forward || flat === reverse ? m.versionCode : 0;
+      } catch (ignore) { return 0; }
+    }
+    function pin(v) { return integer(v) ? CDN_PREFIX + 'r' + v + '/c.js' : ''; }
+    function own(url, running, target) {
+      // Match exact strings only. Arbitrary query/fragment, hostname or SHA is
+      // never writable, even if the rest resembles our repository.
+      if (typeof url !== 'string') return false;
+      if (EXACT.indexOf(url) !== -1) return true;
+      if (url.indexOf(CDN_PREFIX + 'r') !== 0 || !/\/c\.js$/.test(url)) return false;
+      var n = url.slice(CDN_PREFIX.length + 1, -5);
+      return /^\d+$/.test(n) && integer(+n) && String(+n) === n &&
+        (+n <= running || +n === target) && url === pin(+n);
+    }
+    function looksLikeOwn(url) {
+      if (typeof url !== 'string') return false;
+      var base = url.split(/[?#]/)[0];
+      if (base === PAGE || EXACT.indexOf(base) !== -1) return true;
+      if (base.indexOf(CDN_PREFIX) === 0 && /\/c\.js$/.test(base) ||
+          base.indexOf(RAW_PREFIX) === 0 && /\/(?:c|crabserver-settings|crabserver-check-header)\.js$/.test(base)) return true;
+      // Normalized or encoded lookalikes count as ambiguous, never as writable.
+      try {
+        var parsed = new URL(url), host = parsed.hostname.toLowerCase(), path = decodeURIComponent(parsed.pathname);
+        return host === 'phariqueee.github.io' && path.toLowerCase() === '/lampa-plugins/c.js' ||
+          host === 'cdn.jsdelivr.net' && /^\/gh\/phariqueee\/lampa-plugins@[^/]+\/c\.js$/i.test(path) ||
+          host === 'raw.githubusercontent.com' && /^\/phariqueee\/lampa-plugins\/[^/]+\/(?:c|crabserver-settings|crabserver-check-header)\.js$/i.test(path);
+      } catch (ignore) { return false; }
+    }
+    function readSnapshot(running, target) {
+      try {
+        if (!d.plugins || typeof d.plugins.get !== 'function' ||
+            typeof d.plugins.save !== 'function' ||
+            !d.storage || typeof d.storage.value !== 'function') return null;
+        var list = d.plugins.get();
+        if (!Array.isArray(list)) return null;
+        var live = JSON.stringify(list);
+        var stored = JSON.parse(d.storage.value('plugins', ''));
+        if (!Array.isArray(stored) || JSON.stringify(stored) !== live) return null;
+        var matching = list.filter(function (p) {
+          return looksLikeOwn(typeof p === 'string' ? p : p && p.url);
+        });
+        if (matching.length !== 1) return null;
+        var entry = matching[0];
+        if (!entry || typeof entry !== 'object' ||
+            !own(entry.url, running, target) ||
+            !(entry.status === 1 || entry.status === true)) return null;
+        return {entry:entry, url:entry.url, json:live, list:list};
+      } catch (ignore) { return null; }
+    }
+    function artifactVersion(code) {
+      if (typeof code !== 'string' || code.length < 24 || code.length > SIZE) return 0;
+      // The production release marker must appear exactly once as a declaration.
+      var matches = code.match(/^  var PLUGIN_RELEASE_CODE = [0-9]+,$/gm);
+      if (!matches || matches.length !== 1) return 0;
+      var n = +(matches[0].match(/= ([0-9]+),$/) || [])[1];
+      return integer(n) ? n : 0;
+    }
+    function read(url, max) {
+      return Promise.resolve().then(function () {
+        return d.read(url, max);
+      }).then(function (value) {
+        return typeof value === 'string' && value.length <= max ? value : null;
+      }, function () { return null; });
+    }
+    function readManifest() {
+      return Promise.all(MANIFESTS.map(function (url) {
+        return read(url, 2048).then(function (value) { return manifest(value); });
+      })).then(function (values) { return Math.max.apply(null, values); });
+    }
+    function chooseArtifact(version, current) {
+      var urls = [PAGE, RAW_MAIN, COMPONENT, pin(version)];
+      return Promise.all(urls.map(function (url) { return read(url, SIZE); }))
+        .then(function (codes) {
+          var pinned = codes[3];
+          var stable = codes.slice(0,3).filter(function (code) {
+            return artifactVersion(code) === version;
+          });
+          // A current permanent address needs no write even if the pinned CDN
+          // is temporarily unavailable; reject conflicting same-version files.
+          if (current === PAGE && artifactVersion(codes[0]) === version) {
+            return stable.every(function (code) { return code === codes[0]; }) &&
+              (artifactVersion(pinned) !== version || pinned === codes[0]) ? PAGE : '';
+          }
+          if (artifactVersion(pinned) !== version) return '';
+          // At least one stable branch must actually serve identical release
+          // bytes. Conflicting same-version script copies are a hard stop.
+          if (!stable.length || stable.some(function (code) { return code !== pinned; })) return '';
+          return codes[0] === pinned ? PAGE : pin(version);
+        });
+    }
+    function write(snapshot, running, target, url) {
+      // Re-check the exact list after asynchronous network checks. Do not
+      // overwrite any concurrent changes or a disabled/newly duplicated entry.
+      if (!d.approved()) return 'not-approved';
+      var now = readSnapshot(running, target);
+      if (!now || now.entry !== snapshot.entry || now.json !== snapshot.json)
+        return 'changed';
+      if (now.url === url) return 'already-current';
+      var expected = JSON.parse(now.json);
+      var index = now.list.indexOf(now.entry);
+      expected[index].url = url;
+      var expectedJson = JSON.stringify(expected);
+      try {
+        now.entry.url = url;
+        if (now.entry.url !== url) return 'not-writable';
+        d.plugins.save();
+        var after = readSnapshot(running, target);
+        if (after && after.entry === now.entry && after.json === expectedJson)
+          return 'updated';
+      } catch (ignore) {}
+      // Best-effort restore only our own prior URL. Never replay a stale full list.
+      try {
+        var list = d.plugins.get();
+        if (!Array.isArray(list) || list.indexOf(now.entry) < 0 ||
+            now.entry.url !== url) return 'save-unverified';
+        now.entry.url = snapshot.url;
+        if (JSON.stringify(list) === snapshot.json) {
+          d.plugins.save();
+          var restored = readSnapshot(running, target);
+          if (restored && restored.json === snapshot.json) return 'save-rolled-back';
+        }
+      } catch (ignore) {}
+      return 'save-unverified';
+    }
+    function migrate(version, running) {
+      if (!integer(version) || !integer(running) || version <= running)
+        return Promise.resolve('not-newer');
+      if (!d.approved()) return Promise.resolve('not-approved');
+      var snapshot = readSnapshot(running, version);
+      if (!snapshot) return Promise.resolve('ambiguous-or-unsupported');
+      return chooseArtifact(version, snapshot.url).then(function (url) {
+        if (!url) return 'artifact-unverified';
+        return write(snapshot, running, version, url);
+      });
+    }
+    return {readManifest:readManifest, migrate:migrate, own:own,
+      manifest:manifest, artifactVersion:artifactVersion, pin:pin,
+      chooseArtifact:chooseArtifact};
+  }
+
+  var PLUGIN_RELEASE_CODE = 32,
+    PLUGIN_LINK_AUTO = 'crabserver_plugin_auto_link';
+  var pluginVersionBusy = false;
+  function pluginLinkApproved() {
+    try { return String(Lampa.Storage.get(PLUGIN_LINK_AUTO, false)) === 'true'; }
+    catch (ignore) { return false; }
+  }
+  // Bounded unauthenticated read of fixed project-owned HTTPS URLs only.
+  // Never create a script element or evaluate downloaded bytes.
+  function readPluginPublicText(url, max) {
+    var abort = new AbortController(), timer;
+    function consume() {
+      return fetch(url, {method:'GET',mode:'cors',credentials:'omit',
+        cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:abort.signal})
+      .then(async function (res) {
+        if (!res || res.status !== 200 || res.redirected !== false || res.url !== url ||
+            !res.body || typeof res.body.getReader !== 'function') return null;
+        var length = res.headers && res.headers.get('content-length');
+        if (length && (/^\d+$/.test(length) && +length > max)) {
+          abort.abort(); return null;
+        }
+        var reader = res.body.getReader(),
+          decoder = new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}),
+          text = '', total = 0;
+        while (true) {
+          var chunk = await reader.read();
+          if (chunk.done) break;
+          total += chunk.value.byteLength;
+          if (total > max) { abort.abort(); return null; }
+          text += decoder.decode(chunk.value, {stream:true});
+        }
+        return text + decoder.decode();
+      });
+    }
+    var timeout = new Promise(function (resolve) {
+      timer = setTimeout(function () { abort.abort(); resolve(null); }, max <= 2048 ? 4000 : 7000);
+    });
+    return Promise.race([Promise.resolve().then(consume).catch(function () { return null; }),timeout])
+      .then(function (value) { clearTimeout(timer); return value; },
+        function () { clearTimeout(timer); return null; });
   }
   function checkPluginVersion() {
-    if (typeof fetch !== 'function' || typeof AbortController !== 'function') return;
-    var ctrl = new AbortController(),
-      timer = setTimeout(function () {
-        ctrl.abort();
-      }, 4000);
-    Promise.resolve().then(function () {
-      return fetch(PLUGIN_MANIFEST_URL, {
-        method: 'GET',
-        mode: 'cors',
-        credentials: 'omit',
-        cache: 'no-store',
-        redirect: 'error',
-        referrerPolicy: 'no-referrer',
-        signal: ctrl.signal
-      });
-    }).then(function (resp) {
-      if (!resp || resp.status !== 200 || resp.redirected) throw Error('version unavailable');
-      return resp.text();
-    }).then(function (text) {
-      if (typeof text !== 'string' || text.length > 2048) return;
-      var version = validPluginManifest(JSON.parse(text));
-      if (version > PLUGIN_RELEASE_CODE && version > Number(Lampa.Storage.get('crabserver_plugin_notice_version', 0))) {
-        Lampa.Storage.set('crabserver_plugin_notice_version', version);
-        libraryNotice('Доступна новая версия плагина CrabServer. Откройте CrabServer TV → Плагин и обновите ссылку.');
-      }
-    }).then(function () {
-      clearTimeout(timer);
-    }, function () {
-      clearTimeout(timer);
+    if (pluginVersionBusy || typeof fetch !== 'function' ||
+        typeof AbortController !== 'function' || typeof TextDecoder !== 'function') return;
+    pluginVersionBusy = true;
+    var updater = createPluginLinkMigration({
+      plugins:Lampa.Plugins,storage:Lampa.Storage,approved:pluginLinkApproved,
+      read:readPluginPublicText
     });
+    return updater.readManifest().then(function (version) {
+      if (!(version > PLUGIN_RELEASE_CODE)) return;
+      var last = Number(Lampa.Storage.get('crabserver_plugin_notice_version', 0));
+      return updater.migrate(version, PLUGIN_RELEASE_CODE).then(function (result) {
+        if (result === 'updated') {
+          Lampa.Storage.set('crabserver_plugin_notice_version', version);
+          libraryNotice('Ссылка плагина проверена и обновлена. Новая версия загрузится при следующем запуске Lampa.');
+        } else if (version > last) {
+          Lampa.Storage.set('crabserver_plugin_notice_version', version);
+          libraryNotice(result === 'already-current' ?
+            'Новая версия плагина доступна по текущей ссылке. Перезапустите Lampa.' :
+            'Доступна новая версия плагина CrabServer. Откройте CrabServer TV → Плагин и обновите ссылку.');
+        }
+      });
+    }).then(function () { pluginVersionBusy = false; },
+      function () { pluginVersionBusy = false; });
   }
 
   // No persistent timer: a bounded read of the ongoing companion scan during
@@ -4612,6 +4810,202 @@
       onChange:function(){controller.stop();controller.refresh();}});
     controller.bind();
   }
+  // Style only the modern stock Lampa preloader for an already selected local
+  // CrabServer stream. No extra request, timer, observer, player or transport.
+  function createPreloadVisual(d) {
+    var L = d.Loading, doc = d.document, active = null, originals = null, wrappers = null;
+    var ROOT = '.media-loading.media-loading--standalone', STYLE = 'cs-preload-visual-style';
+    var CSS = [
+      '.cs-preload-visual .media-loading__shade{background:rgba(7,12,22,.86)}',
+      '.cs-preload-visual .media-loading__backdrop{opacity:.42}',
+      '.cs-preload-visual .media-loading__content{display:flex;flex-direction:column;align-items:stretch;box-sizing:border-box;width:88%;max-width:740px;max-height:92%;padding:27px 30px 24px;text-align:left;background:#101d31;color:#f5f8ff;border:1px solid #334661;border-radius:20px;box-shadow:0 12px 40px rgba(0,0,0,.32);font-size:17px;line-height:1.35;overflow:hidden}',
+      '.cs-preload-visual .media-loading__mark{display:none!important;animation:none!important}',
+      '.cs-preload-visual .cs-preload-intro{min-width:0;pointer-events:none}',
+      '.cs-preload-visual .cs-preload-brand{display:flex;align-items:center;color:#8fbbff;font-size:.81em;font-weight:700;letter-spacing:.11em;text-transform:uppercase}',
+      '.cs-preload-visual .cs-preload-brand:before{content:"";display:inline-block;flex:none;width:.65em;height:.65em;margin-right:.65em;border-radius:50%;background:#76d8a4}',
+      '.cs-preload-visual .cs-preload-title{margin:.5em 0 .76em;color:#f5f8ff;font-size:1.62em;font-weight:700;line-height:1.24;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;max-height:2.5em}',
+      '.cs-preload-visual .cs-preload-head{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:.6em;min-width:0}',
+      '.cs-preload-visual .cs-preload-stage{max-width:77%;padding-bottom:.3em;color:#d1e1fa;font-weight:500;overflow-wrap:break-word}',
+      '.cs-preload-visual .cs-preload-percent{font-weight:700;color:#9ac2ff;font-size:2.2em;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:.5em}',
+      '.cs-preload-visual .cs-preload-bar{box-sizing:border-box;width:100%;height:.64em;overflow:hidden;border-radius:999px;background:#293b56;border:1px solid #425675}',
+      '.cs-preload-visual .cs-preload-fill{display:block;width:0;height:100%;background:#79aafa;border-radius:999px}',
+      '.cs-preload-visual .cs-preload-hint{margin:.58em 0 .4em;color:#aabedc;font-size:.79em;line-height:1.35}',
+      '.cs-preload-visual .media-loading__status{position:static;left:auto;bottom:auto;transform:none;width:100%;max-width:100%;min-height:0;display:block;box-sizing:border-box;margin:.35em 0 0;padding:0;border-radius:0;background:none;box-shadow:none;text-shadow:none;color:#edf4ff;font-size:1em;line-height:1.35;white-space:normal;overflow:visible}',
+      '.cs-preload-visual .media-loading__row{width:100%;min-width:0;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;white-space:normal;margin:0!important;padding:.65em 0;border-top:1px solid #334661;font-size:1em!important}',
+      '.cs-preload-visual .media-loading__row--extra{padding-bottom:.05em}',
+      '.cs-preload-visual .media-loading__separator,.cs-preload-visual .media-loading__percent,.cs-preload-visual .media-loading__peers-icon,.cs-preload-visual .media-loading__seeds .media-loading__label,.cs-preload-visual .media-loading__seeds .media-loading__dot{display:none!important}',
+      '.cs-preload-visual .media-loading__peers,.cs-preload-visual .media-loading__speed,.cs-preload-visual .media-loading__seeds,.cs-preload-visual .media-loading__buffer,.cs-preload-visual .media-loading__eta{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;flex:1 1 0;min-width:0;max-width:100%;padding-right:.55em;box-sizing:border-box;overflow-wrap:anywhere;word-break:break-word;color:#f0f5ff;font-size:1em;font-weight:600;font-variant-numeric:tabular-nums}',
+      '.cs-preload-visual .media-loading__peers{order:2}.cs-preload-visual .media-loading__speed{order:1}',
+      '.cs-preload-visual .media-loading__buffer{flex:1.55 1 0}',
+      '.cs-preload-visual .media-loading__peers:before,.cs-preload-visual .media-loading__speed:before,.cs-preload-visual .media-loading__seeds:before,.cs-preload-visual .media-loading__buffer:before,.cs-preload-visual .media-loading__eta:before{display:block;color:#aabedc;font-size:.76em;line-height:1.25;font-weight:500;margin-bottom:.35em;white-space:normal}',
+      '.cs-preload-visual .media-loading__peers:before{content:"Пиры · актив. / всего"}.cs-preload-visual .media-loading__speed:before{content:"Скорость"}.cs-preload-visual .media-loading__seeds:before{content:"Сиды"}.cs-preload-visual .media-loading__buffer:before{content:"Предзагрузка"}.cs-preload-visual .media-loading__eta:before{content:"Осталось"}',
+      '.cs-preload-visual .cs-preload-status-idle .media-loading__row{opacity:.7}',
+      '.cs-preload-visual .cs-preload-controls-hint{margin:.75em 0 0;color:#91a7c7;font-size:.72em;line-height:1.3;text-align:center;pointer-events:none}',
+      '@media(min-width:1200px){.cs-preload-visual .media-loading__content{width:70%;max-width:940px;font-size:22px;padding:35px 42px 28px;border-radius:25px}}',
+      '@media(max-width:600px){.cs-preload-visual .media-loading__content{width:92%;max-width:92%;font-size:14px;padding:16px 16px 14px;border-radius:15px}.cs-preload-visual .cs-preload-title{font-size:1.42em}.cs-preload-visual .cs-preload-percent{font-size:2em}.cs-preload-visual .media-loading__row{padding:.52em 0}.cs-preload-visual .media-loading__row--extra{padding-bottom:.05em}.cs-preload-visual .media-loading__buffer{flex:1.7 1 0}.cs-preload-visual .media-loading__eta{padding-right:0}}',
+      '@media(max-height:480px){.cs-preload-visual .media-loading__content{width:88%;max-width:760px;padding:12px 18px;font-size:14px}.cs-preload-visual .cs-preload-title{margin:.28em 0 .35em;font-size:1.35em;-webkit-line-clamp:1;max-height:1.25em}.cs-preload-visual .cs-preload-head{margin-bottom:.4em}.cs-preload-visual .cs-preload-hint{margin:.35em 0 .16em}.cs-preload-visual .media-loading__row{padding:.4em 0}.cs-preload-visual .cs-preload-controls-hint{margin:.3em 0 0}}'
+    ].join('');
+    function safeInteger(n) { return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0; }
+    function key(options) {
+      try {
+        var m = options && options.media, server = d.active();
+        if (!m || !server || doc.hidden || m.iptv || m.tv || typeof m.url !== 'string' ||
+            m.url.length > 4096 || m.url.indexOf(server + '/stream') !== 0 ||
+            !/^[a-f0-9]{40}$/.test(m.torrent_hash || '') || !safeInteger(m.id) || m.id < 1 ||
+            !safeInteger(m.length) || m.length < 1) return null;
+        var u = new URL(m.url);
+        if (u.origin !== server || u.username || u.password || u.hash ||
+            !/^\/stream(?:\/[^/]+)?$/.test(u.pathname) ||
+            Array.from(u.searchParams.keys()).length !== 3 ||
+            u.searchParams.getAll('link').length !== 1 || u.searchParams.get('link') !== m.torrent_hash ||
+            u.searchParams.getAll('index').length !== 1 || u.searchParams.get('index') !== String(m.id) ||
+            u.searchParams.getAll('preload').length !== 1 || u.searchParams.get('preload') !== '') return null;
+        return {media:m, url:m.url, server:server, hash:m.torrent_hash, id:m.id, length:m.length};
+      } catch (_) { return null; }
+    }
+    function same(q) {
+      var now = key({media:q.media});
+      return !!now && now.url === q.url && now.server === q.server && now.hash === q.hash &&
+        now.id === q.id && now.length === q.length;
+    }
+    function stockRoots() {
+      return Array.prototype.slice.call(doc.body.querySelectorAll(ROOT));
+    }
+    function close() {
+      var a = active; active = null;
+      if (!a) return;
+      a.root.classList.remove('cs-preload-visual');
+      a.status.classList.remove('cs-preload-status-idle');
+      if (a.intro.parentNode) a.intro.parentNode.removeChild(a.intro);
+      if (a.hint.parentNode) a.hint.parentNode.removeChild(a.hint);
+    }
+    function styleReady() {
+      var style = doc.getElementById(STYLE);
+      if (!style) {
+        style = doc.createElement('style'); style.id = STYLE;
+        style.textContent = CSS;
+        (doc.head || doc.body).appendChild(style);
+      }
+      // If the client's policy rejects inline styles, leave its stock screen.
+      return style.tagName === 'STYLE' && style.textContent === CSS && !!style.sheet;
+    }
+    function el(name, cls, text) {
+      var e = doc.createElement(name);
+      e.className = cls;
+      if (text !== undefined) e.textContent = text;
+      return e;
+    }
+    function title(m) {
+      var c = m.card || m.movie || {};
+      var t = m.first_title || c.title || c.name || m.title || '';
+      return typeof t === 'string' && t.trim() ? t.trim().slice(0, 180) : 'Подготовка видео';
+    }
+    function mount(q, before) {
+      if (!same(q)) return;
+      var roots = stockRoots();
+      if (roots.length !== 1 || before.indexOf(roots[0]) !== -1) return;
+      var root = roots[0], content = root.querySelector('.media-loading__content'),
+        status = root.querySelector('.media-loading__status');
+      // These classes are the modern stock MediaLoading contract in the upstream
+      // source. Other loaders are not touched, even if Loading.start is exported.
+      if (!content || !status || status.parentNode !== content || !root.querySelector('.media-loading__mark') ||
+          !['.media-loading__row--main','.media-loading__row--extra','.media-loading__percent',
+            '.media-loading__speed','.media-loading__peers-value','.media-loading__seeds',
+            '.media-loading__buffer','.media-loading__eta'].every(function(sel){return !!status.querySelector(sel);}) ||
+          !styleReady()) return;
+      var intro = el('div','cs-preload-intro'), brand = el('div','cs-preload-brand','CrabServer · предзагрузка'),
+        name = el('div','cs-preload-title',title(q.media)), head = el('div','cs-preload-head'),
+        stage = el('span','cs-preload-stage','Подключение к раздаче…'), percent = el('strong','cs-preload-percent','—'),
+        bar = el('div','cs-preload-bar'), fill = el('span','cs-preload-fill'),
+        sub = el('div','cs-preload-hint','Ожидаем фактические данные сервера'),
+        hint = el('div','cs-preload-controls-hint','Назад — отменить');
+      bar.setAttribute('role','progressbar'); bar.setAttribute('aria-label','Предзагрузка видео');
+      bar.setAttribute('aria-valuemin','0'); bar.setAttribute('aria-valuemax','100');
+      bar.appendChild(fill); head.appendChild(stage); head.appendChild(percent);
+      [brand,name,head,bar,sub].forEach(function(e){intro.appendChild(e);});
+      // Commit only after every element is ready; cleanup is possible even if a
+      // conflicting client's DOM is changed during the insertion.
+      active = {q:q,root:root,status:status,intro:intro,hint:hint,stage:stage,percent:percent,bar:bar,fill:fill,sub:sub};
+      content.insertBefore(intro,status); content.appendChild(hint);
+      status.classList.add('cs-preload-status-idle'); root.classList.add('cs-preload-visual');
+    }
+    function update(progress, detail) {
+      var a = active;
+      if (!a) return;
+      if (!doc.body.contains(a.root) || !same(a.q) ||
+          !a.root.contains(a.intro) || !a.root.contains(a.status)) { close(); return; }
+      // Only a valid stock setProgress() sample based on server byte counts.
+      // An old/string-only contract, invalid size, or inconsistent percentage
+      // reverts to the original loader; never show our own fictitious sample.
+      if (!detail || typeof detail !== 'object' || !safeInteger(detail.preloaded) ||
+          !safeInteger(detail.preload_size) || detail.preload_size === 0 ||
+          detail.preloaded > detail.preload_size || typeof progress !== 'number' ||
+          !Number.isFinite(progress) || progress < 0 || progress > 100) { close(); return; }
+      var measured = detail.preloaded * 100 / detail.preload_size;
+      if (Math.abs(measured - progress) > .05) { close(); return; }
+      var label = Math.round(progress) + '%', width = String(progress) + '%';
+      if (a.percent.textContent !== label) a.percent.textContent = label;
+      if (a.fill.style.width !== width) a.fill.style.width = width;
+      a.bar.setAttribute('aria-valuenow',String(Math.round(progress)));
+      a.stage.textContent = 'Заполнение буфера';
+      a.sub.textContent = 'Запуск автоматически, когда Lampa завершит предзагрузку';
+      a.status.classList.remove('cs-preload-status-idle');
+    }
+    function safeClose() { try { close(); } catch (_) { active = null; } }
+    function bind() {
+      if (originals || !L || !doc || !doc.body || typeof URL !== 'function' ||
+          !Number.isSafeInteger || !Array.from || !['start','stop','setProgress','setText'].every(function(n){return typeof L[n] === 'function';})) return false;
+      originals = {start:L.start,stop:L.stop,setProgress:L.setProgress,setText:L.setText};
+      wrappers = {
+        start:function() {
+          safeClose();
+          var q = null, before = null;
+          try { q = key(arguments[2]); if(q) before = stockRoots(); } catch (_) { q = null; }
+          var result = originals.start.apply(this, arguments);
+          if(q) try { mount(q,before); } catch (_) { safeClose(); }
+          return result;
+        },
+        setProgress:function(progress,detail) {
+          var result = originals.setProgress.apply(this, arguments);
+          try { update(progress,detail); } catch (_) { safeClose(); }
+          return result;
+        },
+        setText:function() {
+          var result = originals.setText.apply(this, arguments);
+          safeClose(); return result;
+        },
+        stop:function() {
+          safeClose(); return originals.stop.apply(this, arguments);
+        }
+      };
+      try {
+        Object.keys(wrappers).forEach(function(n){L[n] = wrappers[n]; if(L[n] !== wrappers[n]) throw Error('loading API not writable');});
+        return true;
+      } catch (_) {
+        Object.keys(wrappers).forEach(function(n){try{if(L[n] === wrappers[n]) L[n] = originals[n];}catch(_e){}});
+        originals = null; wrappers = null; return false;
+      }
+    }
+    return {bind:bind};
+  }
+  function installPreloadVisual() {
+    var gate = createFailoverGate().canonical;
+    // Use only identity already obtained by the R31 server status check; no
+    // request is made just for decoration. Unknown/auth/other server => stock.
+    var controller = createPreloadVisual({Loading:Lampa.Loading,document:window.document,active:function(){
+      try {
+        var url = activeLibraryServer();
+        var local = gate(url) || (/^http:\/\/localhost:(\d{1,5})$/.test(url) &&
+          +url.split(':').pop() > 0 && +url.split(':').pop() <= 65535 &&
+          +url.split(':').pop() !== 8091 && String(+url.split(':').pop()) === url.split(':').pop() ? url : '');
+        if (!local || !internalClientEnabled() || String(Lampa.Storage.get('torrserver_auth',false)) === 'true' ||
+            current.state !== 'online' || current.kind !== 'CrabServer' || current.url !== url) return '';
+        return local;
+      } catch (_) { return ''; }
+    }});
+    controller.bind();
+  }
+
   function init() {
     if (initialized) return;
     initialized = true;
@@ -4653,6 +5047,15 @@
       onChange: function () {
         if (Lampa.Noty && Lampa.Noty.show) Lampa.Noty.show(escapeText(currentWebOrigin() || 'Адрес сайта не определён'));
       }
+    });
+    Lampa.SettingsApi.addParam({
+      component: COMPONENT,
+      param: {name: PLUGIN_LINK_AUTO, type: 'trigger', default: false},
+      field: {
+        name: 'Автообновление ссылки плагина',
+        description: 'При запуске проверяет стабильный выпуск и при необходимости обновляет только эту установленную ссылку. Новый код загрузится при следующем запуске Lampa.'
+      },
+      onChange: function () { if (pluginLinkApproved()) checkPluginVersion(); }
     });
     Lampa.SettingsApi.addParam({
       component: COMPONENT,
@@ -4882,6 +5285,7 @@
     try { cardInfoSettings(); } catch (ignore) {}
     installR27Failover();
     try { installPlaybackDiagnostics(); } catch (ignore) {}
+    try { installPreloadVisual(); } catch (ignore) {}
     // Check saved endpoints at startup, then opt-in discovery if needed; no background polling.
     check(true, false, true);
     setTimeout(syncAppSelection, 1200);
