@@ -1,4 +1,4 @@
-/* Статус CrabServer/TorrServer в самом низу настроек Lampa */
+/* CrabServer plugin — @phariqueee. Upstream CrabServer core — Sheinices. */
 (function () {
   'use strict';
 
@@ -6,7 +6,6 @@
   if (window.crabserver_settings_loaded) return;
   window.crabserver_settings_loaded = true;
   var COMPONENT = 'crabserver_settings_status';
-  var AUTO = 'crabserver_discovery_auto';
   var LAST = 'crabserver_discovery_last';
   var LIBRARY_BUTTON = 'crabserver_library_button';
   var SCAN_TIMEOUT = 1800;
@@ -28,6 +27,7 @@
     searchTimer = null;
   var SEARCH_INTERVAL = 30000,
     SEARCH_AT = 'crabserver_discovery_started_at';
+  var libraryRow = null, diagnosticsRow = null, settingsBody=null, settingsFocusTimer=null;
   var current = {
     state: 'checking',
     kind: '',
@@ -79,10 +79,6 @@
     if (!(a === 10 || a === 172 && b >= 16 && b <= 31 || a === 192 && b === 168)) return '';
     return a + '.' + b + '.' + c;
   }
-  function autoEnabled() {
-    return String(Lampa.Storage.get(AUTO, false)) === 'true';
-  }
-
   // Fetch rejects redirects and omits credentials. The app/browser's own
   // network permissions and CORS still apply; do not bypass them.
   function probe(url, done) {
@@ -373,7 +369,7 @@
       revision: revision
     };
   }
-  function readAppSelection(done) {
+  function readAppSelection(done, includeEmpty) {
     if (!nativeAvailable()) {
       done(null);
       return;
@@ -401,7 +397,8 @@
             finish(null);
             return;
           }
-          finish(parseSelection(JSON.parse(response.body)));
+          var body=JSON.parse(response.body), selection=parseSelection(body);
+          finish(includeEmpty ? body && body.protocol===1 && (selection || body.selection===null) ? {selection:selection} : null : selection);
         } catch (ignore) {
           finish(null);
         }
@@ -447,43 +444,172 @@
   }
   function commitAppSelection(selection) {
     if (!canSyncSelection() || selectionHandled(selection)) return false;
+    var ordered=nativeSelectionPrecedesOn(selection),mode=ordered?nativeModeFresh():null,
+      priorGuard=ordered?smartGuardRead():null;
+    // A native selection already present when Smart was explicitly enabled
+    // can finish normal synchronization without consuming that newer consent.
+    // A later manual choice (or missing ordering proof) always wins.
+    if(ordered&&priorGuard&&priorGuard.revision===mode.revision&&priorGuard.blocked)return false;
+    if(ordered){smartServerStop();smartServerLast=-1;}
+    else if(smartServerRequested()||smartModeAndroid()&&smartGuardRead())smartServerDisable();
     var slot = selectionSlot(selection),
       key = slot === 'two' ? 'torrserver_url_two' : 'torrserver_url',
-      old = normalize(Lampa.Storage.get(key, ''));
-    if (old !== selection.url) {
-      var previous = Lampa.Storage.get(SELECTION_SLOT, null);
-      var backup = previous && previous.slot === slot && previous.url === old ? previous.previous : old;
-      Lampa.Storage.set(SELECTION_SLOT, {
-        slot: slot,
-        url: selection.url,
-        previous: backup || ''
-      });
-      Lampa.Storage.set(key, selection.url);
-    }
-    Lampa.Storage.set('torrserver_use_link', slot);
-    Lampa.Storage.set(SELECTION_LAST, {
-      revision: selection.revision,
-      url: selection.url
-    });
+      old = normalize(Lampa.Storage.get(key, '')), writing=smartServerOwnedWrite;
+    if(ordered)smartServerOwnedWrite=true;
+    try{
+      if (old !== selection.url) {
+        var previous = Lampa.Storage.get(SELECTION_SLOT, null);
+        var backup = previous && previous.slot === slot && previous.url === old ? previous.previous : old;
+        Lampa.Storage.set(SELECTION_SLOT, {slot:slot,url:selection.url,previous:backup||''});
+        Lampa.Storage.set(key, selection.url);
+      }
+      Lampa.Storage.set('torrserver_use_link', slot);
+      Lampa.Storage.set(SELECTION_LAST, {revision:selection.revision,url:selection.url});
+      if(ordered&&smartModeToken(nativeModeFresh())===smartModeToken(mode)&&
+        smartGuardWrite(mode.revision,smartServerSignature(smartServerConfig()),false)){
+        smartServerStartupDone=false;
+        smartServerStartup();
+      }
+    }finally{smartServerOwnedWrite=writing;}
+    foregroundSelectionOwned();
     activateInternalClient(selection.kind, selection.url);
     libraryNotice('Выбран в CrabServer TV: ' + selection.url);
     return true;
   }
-  function syncAppSelection() {
-    if (selectionBusy || !canSyncSelection()) return;
-    selectionBusy = true;
-    readAppSelection(function (selection) {
-      if (!selection || !canSyncSelection() || selectionHandled(selection)) {
-        selectionBusy = false;
-        return;
+  // The Android companion may start before its core has bound the local port.
+  // Retry only this read-only explicit-selection handshake, never scan/replace a
+  // server speculatively. Every attempt is bounded and tied to the saved settings.
+  function selectionSignature() {
+    return JSON.stringify(['torrserver_url','torrserver_url_two','torrserver_use_link','torrserver_auth'].map(function(key){
+      return Lampa.Storage.get(key, '');
+    }));
+  }
+  var selectionRecoveryTimer, selectionRecoveryEpoch = 0, selectionRecoveryState = null;
+  function cancelSelectionRecovery() {
+    selectionRecoveryEpoch++;
+    clearTimeout(selectionRecoveryTimer);
+    selectionRecoveryTimer = null;
+    selectionRecoveryState = null;
+  }
+  function scheduleSelectionRecovery(delay) {
+    // A mobile bridge may itself appear after Lampa initializes.
+    try {
+      if (!Lampa.Platform || !Lampa.Platform.is('android') ||
+          window.document && window.document.hidden ||
+          Lampa.Player && Lampa.Player.opened && Lampa.Player.opened()) return;
+    } catch (ignore) {return;}
+    var signature = selectionSignature(), revision = scopeRevision;
+    if (selectionRecoveryState && selectionRecoveryState.signature === signature &&
+        selectionRecoveryState.revision === revision) return;
+    cancelSelectionRecovery();
+    var epoch = selectionRecoveryEpoch, deadline = Date.now() + 30000, retryDelay = 1000;
+    selectionRecoveryState = {signature:signature,revision:revision};
+    function alive() {
+      return epoch === selectionRecoveryEpoch && revision === scopeRevision &&
+        signature === selectionSignature() && !(window.document && window.document.hidden) &&
+        !(Lampa.Player && Lampa.Player.opened && Lampa.Player.opened());
+    }
+    function finish(result) {
+      if (epoch !== selectionRecoveryEpoch) return;
+      if (result !== 'retry' || !alive() || Date.now() + retryDelay >= deadline) {
+        cancelSelectionRecovery(); return;
       }
-      var previous = activeLibraryServer(),
-        revision = scopeRevision;
+      selectionRecoveryTimer = setTimeout(next, retryDelay);
+      retryDelay = Math.min(5000, retryDelay * 2);
+    }
+    function next() {
+      if (!alive() || Date.now() >= deadline) {finish('stop');return;}
+      if (!canSyncSelection() || busy || selectionBusy) {finish('retry');return;}
+      syncAppSelection(finish, alive);
+    }
+    selectionRecoveryTimer = setTimeout(next, delay || 0);
+  }
+  // Continue observing only the same-device Android loopback bridge after the
+  // bounded startup recovery ends. No network scans, remote probes or writes on
+  // empty/unchanged revisions. A changed Lampa choice gets a conservative fence:
+  // first actual native snapshot establishes a floor, only a later revision wins.
+  var foregroundSelectionTimer=null, foregroundSelectionSig='',
+    foregroundSelectionFence=false, foregroundSelectionFloor=null;
+  function foregroundSelectionOwned() {
+    if(foregroundSelectionTimer!==null || foregroundSelectionSig)
+      foregroundSelectionSig=selectionSignature();
+  }
+  function foregroundSelectionAllows(selection) {
+    if(!foregroundSelectionFence)return true;
+    if(foregroundSelectionFloor===null){foregroundSelectionFloor=selection.revision;return false;}
+    return selection.revision>foregroundSelectionFloor;
+  }
+  function startForegroundSelectionPoll() {
+    try{if(!Lampa.Platform || !Lampa.Platform.is('android'))return;}catch(ignore){return;}
+    if(foregroundSelectionTimer!==null)return;
+    if(!foregroundSelectionSig)foregroundSelectionSig=selectionSignature();
+    function tick(){
+      foregroundSelectionTimer=null;
+      var signature=selectionSignature();
+      if(signature!==foregroundSelectionSig){
+        foregroundSelectionSig=signature;foregroundSelectionFence=true;foregroundSelectionFloor=null;
+      }
+      if(!canSyncSelection()||busy||selectionBusy||selectionRecoveryState){schedule();return;}
+      var revision=scopeRevision;
+      syncAppSelection(function(){schedule();},function(){
+        return canSyncSelection()&&revision===scopeRevision&&signature===selectionSignature();
+      },true);
+    }
+    function schedule(){if(foregroundSelectionTimer===null)foregroundSelectionTimer=setTimeout(tick,15000);}
+    schedule();
+  }
+  function syncAppSelection(done, valid, localOnly) {
+    done = done || function () {};
+    valid = valid || function () {return true;};
+    if (selectionBusy || !canSyncSelection() || !valid()) {done('retry');return;}
+    selectionBusy = true;
+    var signature = selectionSignature(), revision = scopeRevision;
+    function stillValid() {
+      return valid() && canSyncSelection() && revision === scopeRevision && signature === selectionSignature();
+    }
+    function finish(result) {selectionBusy = false; done(result);}
+    readAppSelection(function (selection) {
+      if (!stillValid()) {finish('stop');return;}
+      if (!selection) {finish('retry');return;}
+      if(localOnly && !foregroundSelectionAllows(selection)){finish('done');return;}
+      if(localOnly && (selection.kind!=='CrabServer'||!/^http:\/\/127\.0\.0\.1:/.test(selection.url))){finish('done');return;}
+      if (selectionHandled(selection)) {
+        // Do not reapply a handled choice over a later manual choice. If the
+        // actual selected loopback is unchanged, verify availability on resume.
+        if (localOnly) {
+          if(selection.url===activeLibraryServer() && (current.state!=='online'||current.url!==selection.url)){
+            probe(selection.url,function(result){
+              if(stillValid()&&result&&result.kind===selection.kind){recordServer(result);show('online',result.kind,result.url,result.detail);activateInternalClient(result.kind,result.url);}
+              finish('done');
+            });
+            return;
+          }
+        }else if (selection.url === activeLibraryServer() && !busy) check(false, false, true);
+        finish('done'); return;
+      }
       // Exact read-only WebView probe is required even after native discovery.
       probe(selection.url, function (result) {
-        selectionBusy = false;
-        if (!result || result.kind !== selection.kind || !canSyncSelection() || revision !== scopeRevision || previous !== activeLibraryServer()) return;
-        if (commitAppSelection(selection)) check(false);
+        if (!stillValid()) {finish('stop');return;}
+        if (!result || result.kind !== selection.kind) {finish('retry');return;}
+        // The user may select a different server in the companion during probe.
+        function verifyLatest(){
+          if(!stillValid()){finish('stop');return;}
+          readAppSelection(function(latest){
+            if (!stillValid()) {finish('stop');return;}
+            if (!latest || latest.url !== selection.url || latest.kind !== selection.kind ||
+                latest.revision !== selection.revision) {finish('retry');return;}
+            var committed = commitAppSelection(selection);
+            if (committed) {
+              if(localOnly){recordServer(result);show('online',result.kind,result.url,result.detail);}
+              else check(false);
+            }
+            finish(committed ? 'done' : 'retry');
+          });
+        }
+        // Read ordering snapshot BEFORE the final fresh selection read.
+        // Old/unavailable API keeps conservative manual priority.
+        if(smartModeAndroid())refreshNativeSmartMode().then(verifyLatest);
+        else verifyLatest();
       });
     });
   }
@@ -655,16 +781,48 @@
         return write(snapshot, running, version, url);
       });
     }
-    return {readManifest:readManifest, migrate:migrate, own:own,
+    function brand(running) {
+      if(!integer(running))return 'unsupported';
+      var snapshot=readSnapshot(running,running);
+      if(!snapshot)return 'ambiguous-or-unsupported';
+      var entry=snapshot.entry, patch={};
+      // Respect names explicitly edited by the user; replace only absent or
+      // well-known default/old project labels on the unique own enabled row.
+      if(!entry.name || ['Без названия','No name','CrabServer / TorrServer','Краб'].indexOf(entry.name)>=0)patch.name='CrabServer';
+      if(!entry.author || entry.author==='@lampa' || entry.author==='phariqueee')patch.author='@phariqueee';
+      if(!Object.keys(patch).length)return 'already-branded';
+      var expected=JSON.parse(snapshot.json), index=snapshot.list.indexOf(entry), keys=Object.keys(patch);
+      keys.forEach(function(k){expected[index][k]=patch[k];});
+      var expectedJson=JSON.stringify(expected);
+      try {
+        keys.forEach(function(k){entry[k]=patch[k];});
+        if(JSON.stringify(snapshot.list)!==expectedJson)throw new Error('metadata write');
+        d.plugins.save();
+        var after=readSnapshot(running,running);
+        if(after && after.entry===entry && after.json===expectedJson)return 'branded';
+      } catch(ignore) {}
+      // Restore only the fields we changed, never replay a stale whole list.
+      try {
+        var list=d.plugins.get(), previous=JSON.parse(snapshot.json)[index];
+        if(!Array.isArray(list)||list.indexOf(entry)<0||entry.url!==snapshot.url)return 'save-unverified';
+        keys.forEach(function(k){
+          if(entry[k]!==patch[k])return;
+          if(Object.prototype.hasOwnProperty.call(previous,k))entry[k]=previous[k];else delete entry[k];
+        });
+        if(JSON.stringify(list)===snapshot.json){d.plugins.save();return 'save-rolled-back';}
+      }catch(ignore){}
+      return 'save-unverified';
+    }
+    return {readManifest:readManifest, migrate:migrate, brand:brand, own:own,
       manifest:manifest, artifactVersion:artifactVersion, pin:pin,
       chooseArtifact:chooseArtifact};
   }
 
-  var PLUGIN_RELEASE_CODE = 32,
+  var PLUGIN_RELEASE_CODE = 33,
     PLUGIN_LINK_AUTO = 'crabserver_plugin_auto_link';
   var pluginVersionBusy = false;
   function pluginLinkApproved() {
-    try { return String(Lampa.Storage.get(PLUGIN_LINK_AUTO, false)) === 'true'; }
+    try { return String(Lampa.Storage.get(PLUGIN_LINK_AUTO, true)) === 'true'; }
     catch (ignore) { return false; }
   }
   // Bounded unauthenticated read of fixed project-owned HTTPS URLs only.
@@ -700,6 +858,10 @@
     return Promise.race([Promise.resolve().then(consume).catch(function () { return null; }),timeout])
       .then(function (value) { clearTimeout(timer); return value; },
         function () { clearTimeout(timer); return null; });
+  }
+  function brandInstalledPlugin() {
+    try {return createPluginLinkMigration({plugins:Lampa.Plugins,storage:Lampa.Storage}).brand(PLUGIN_RELEASE_CODE);}
+    catch(ignore){return 'unsupported';}
   }
   function checkPluginVersion() {
     if (pluginVersionBusy || typeof fetch !== 'function' ||
@@ -894,6 +1056,7 @@
   }
   function recordServer(result) {
     if (!result || !result.url) return;
+    if(smartServerEnabled()&&result.source==='tv-browser'){result.smartSeen=Date.now();result.smartScope=scopeRevision;}
     for (var i = 0; i < servers.length; i++) {
       if (servers[i].url === result.url) {
         if (result.source !== 'companion' || servers[i].source === 'companion') servers[i] = result;
@@ -911,16 +1074,75 @@
     Lampa.Storage.set(SEARCH_AT, Date.now());
     renderSearchControl();
   }
+  function refreshOwnSettingsFocus() {
+    // Official Settings component binds every .selector after onRender. Keep
+    // the class intact even for hidden rows, then rebuild only this component's
+    // visible focus collection once the controller is active.
+    if(settingsFocusTimer!==null || !settingsBody)return;
+    settingsFocusTimer=setTimeout(function(){
+      settingsFocusTimer=null;
+      try{
+        var c=Lampa.Controller, active=c&&c.enabled&&c.enabled(), body=settingsBody;
+        if(!body || !active || active.name!=='settings_component' ||
+           !body.querySelector || !body.querySelector('[data-name="crabserver_check_header_run"]') ||
+           typeof c.collectionSet!=='function'||typeof c.collectionFocus!=='function')return;
+        var last=body.querySelector('.selector.focus');
+        if(last&&last.offsetParent===null)last=body.querySelector('[data-name="crabserver_check_header_run"]');
+        c.collectionSet(body,false,true);
+        c.collectionFocus(last,body,true);
+      }catch(ignore){}
+    },0);
+  }
+  function setOwnRowVisible(row, visible) {
+    if(!row)return;
+    visible=!!visible;
+    if(row._csVisible===visible)return;
+    row._csVisible=visible;
+    if(row.style)row.style.display=visible?'':'none';
+    row.hidden=!visible;
+    if(row.classList&&row.classList.toggle)row.classList.toggle('hide',!visible);
+    if(row.setAttribute)row.setAttribute('aria-hidden',visible?'false':'true');
+    refreshOwnSettingsFocus();
+  }
+  function statusAvailable() {return current.state==='online'||current.state==='found';}
+  function smartChooserHidden() {
+    return !busy && current.state==='online' && current.kind==='CrabServer' &&
+      current.url===activeLibraryServer() && smartServerEnabled() && smartServerConsent() &&
+      (smartServerLocal(current.url) || (smartServerVerifiedSig===smartServerSignature(smartServerConfig()) &&
+       Date.now()-smartServerVerifiedAt>=0 && Date.now()-smartServerVerifiedAt<SMART_SERVER_COOLDOWN));
+  }
+  function torrentPlayerInner() {
+    try {
+      var configured = readParser('player_torrent','inner');
+      if(configured===undefined || configured===null || configured==='')configured=Lampa.Storage.get('player_torrent','inner');
+      return String(configured)==='inner';
+    } catch(ignore) {return false;}
+  }
+  function placeOwnSettingsRow(root) {
+    if(!root || !root.querySelectorAll)return false;
+    var own=root.querySelectorAll('[data-component="'+COMPONENT+'"]'),
+      torr=root.querySelectorAll('[data-component="server"], [data-component="torrserver"]'), tmdb=root.querySelectorAll('[data-component="tmdb"]');
+    if(own.length!==1||torr.length!==1||tmdb.length!==1)return false;
+    var node=own[0], from=torr[0], stop=tmdb[0], parent=node.parentNode;
+    if(!parent||parent!==from.parentNode||parent!==stop.parentNode||typeof parent.insertBefore!=='function')return false;
+    var after=from.nextSibling, iter=after;
+    while(iter && iter!==stop)iter=iter.nextSibling;
+    if(iter!==stop)return false;
+    if(after!==node)parent.insertBefore(node,after);
+    return true;
+  }
   function renderSearchControl() {
     if (searchTimer) {
       clearTimeout(searchTimer);
       searchTimer = null;
     }
     if (!searchRow || !searchRow.querySelector) return;
+    setOwnRowVisible(searchRow,!statusAvailable());
+    if(statusAvailable())return;
     var name = searchRow.querySelector('.settings-param__name'),
       remaining = searchRemaining();
     if (name) {
-      name.textContent = 'Найти сервер сейчас';
+      name.textContent = 'Повторить поиск';
       if (remaining && searchRow.ownerDocument) {
         var timer = searchRow.ownerDocument.createElement('span');
         timer.textContent = '00:' + ('0' + remaining).slice(-2);
@@ -950,7 +1172,10 @@
         mainName.style.color = color();
       }
     }
+    setOwnRowVisible(libraryRow,libraryPresenceKnown());
+    setOwnRowVisible(diagnosticsRow,torrentPlayerInner());
     if (applyRow) {
+      setOwnRowVisible(applyRow,!smartChooserHidden());
       var applyDescr = applyRow.querySelector('.settings-param__descr');
       if (applyDescr) {
         var prefix = busy && current.state === 'scanning' ? 'Дождитесь окончания поиска · ' : '';
@@ -974,7 +1199,7 @@
     }
   }
   function show(state, kind, url, detail) {
-    if(state==='offline'||state==='auth'){parserAutoLast='';parserAutoRevision++;}
+    if(state==='offline'||state==='auth'){parserAutoLast='';parserAutoRevision++;smartServerVerifiedSig='';invalidateLibraryPresence();}
     current = {
       state: state,
       kind: kind || '',
@@ -982,16 +1207,109 @@
       detail: detail || ''
     };
     render();
-    if (state==='online' && kind==='CrabServer' && url===activeLibraryServer()) scheduleAutoParser();
+    if (state==='online' && kind==='CrabServer' && url===activeLibraryServer()) {
+      scheduleAutoParser();
+      if(libraryRow)refreshLibraryPresence();
+    }
+  }
+  // Windows Lampa Desktop 1.9.0 persists its default localhost URL before
+  // any plugin starts. Identical previously chosen localhost cannot be inferred
+  // to be a default. Only a genuinely absent raw URL permits automatic setup;
+  // otherwise offer one explicit choice, keeping the original slot untouched.
+  var DESKTOP_LOCAL_CHOICE='crabserver_desktop_local_choice_v1', desktopLocalAttempted=false;
+  var DESKTOP_HOST='http://localhost:8090', DESKTOP_CRAB='http://127.0.0.1:8090';
+  function desktopLocalPrefs(initial) {
+    try{
+      var ua=String(window.navigator&&window.navigator.userAgent||''), electron=window.electronAPI, storage=Lampa.Storage;
+      if(!/Windows NT/i.test(ua)||!/\bLampa\/\d/i.test(ua)||!/\bElectron\/\d/i.test(ua)||
+         !electron||typeof electron.getAppVersion!=='function'||nativeAvailable()||isBrowserTV()||
+         Lampa.Platform&&Lampa.Platform.is('android')||!storage||typeof storage.keys!=='function'||
+         typeof storage.value!=='function'||typeof storage.erase!=='function')return null;
+      var keys=storage.keys();if(!Array.isArray(keys))return null;
+      var missing='__crabserver_absent_v1__', exists=function(key){return keys.indexOf(key)>=0;};
+      if(['torrserver_url_two','torrserver_auth','torrserver_login','torrserver_password','internal_torrclient'].some(exists))return null;
+      if(initial&&[DESKTOP_LOCAL_CHOICE,LAST,SEARCH_AT,SELECTION_LAST,SELECTION_SLOT,SMART_SERVER,SMART_SERVER_EXPECTED,
+        'crabserver_plugin_notice_version','crabserver_failover_auto'].some(exists))return null;
+      if(smartServerRequested()||String(storage.get('torrserver_auth',false))==='true'||
+         normalize(storage.get('torrserver_url_two',''))||activeLibraryServer()!==DESKTOP_HOST||
+         String(storage.get('torrserver_use_link','one'))!=='one')return null;
+      var primary=exists('torrserver_url')?storage.value('torrserver_url',missing):missing,
+        slot=exists('torrserver_use_link')?storage.value('torrserver_use_link',missing):missing;
+      if((exists('torrserver_url')&&primary!==DESKTOP_HOST)||(exists('torrserver_use_link')&&slot!=='one'))return null;
+      if(!exists('torrserver_url')&&storage.value('torrserver_url',missing)!==missing||
+         !exists('torrserver_use_link')&&storage.value('torrserver_use_link',missing)!==missing)return null;
+      return {primary:primary,slot:slot,unconfigured:primary===missing,signature:selectionSignature()};
+    }catch(ignore){return null;}
+  }
+  function desktopLocalSame(before){
+    var now=desktopLocalPrefs(false);
+    return !!now&&now.primary===before.primary&&now.slot===before.slot&&now.signature===before.signature;
+  }
+  function desktopLocalIdle(){
+    try{return smartServerIdle(Lampa.Activity.active());}catch(ignore){return false;}
+  }
+  function desktopLocalCommit(before,detail){
+    if(!desktopLocalSame(before)||!desktopLocalIdle())return false;
+    var storage=Lampa.Storage, slot='torrserver_use_link', secondary='torrserver_url_two';
+    try{
+      storage.set(secondary,DESKTOP_CRAB);
+      if(storage.value(secondary,'')!==DESKTOP_CRAB||storage.get(secondary,'')!==DESKTOP_CRAB)throw new Error('address not saved');
+      // Do not change an explicit concurrent decision.
+      if(String(storage.get(slot,'one'))!=='one'||normalize(storage.get('torrserver_url',''))!==DESKTOP_HOST)throw new Error('selection changed');
+      storage.set(slot,'two');
+      if(storage.value(slot,'')!=='two'||activeLibraryServer()!==DESKTOP_CRAB)throw new Error('slot not saved');
+    }catch(ignore){
+      try{if(storage.value(slot,'')==='two'&&storage.value(secondary,'')===DESKTOP_CRAB){
+        if(before.slot==='one')storage.set(slot,'one');else storage.erase(slot);
+      }
+      if(storage.value(secondary,'')===DESKTOP_CRAB&&String(storage.get(slot,'one'))!=='two')storage.erase(secondary);}catch(ignored){}
+      return false;
+    }
+    recordServer({kind:'CrabServer',url:DESKTOP_CRAB,detail:detail});
+    found=null;show('online','CrabServer',DESKTOP_CRAB,detail);
+    libraryNotice('CrabServer выбран: '+DESKTOP_CRAB);return true;
+  }
+  function desktopLocalStartupChoice(){
+    if(desktopLocalAttempted)return;
+    var before=desktopLocalPrefs(true);
+    if(!before)return;
+    desktopLocalAttempted=true;
+    var deadline=Date.now()+30000, retry=1000, storage=Lampa.Storage;
+    function mark(){
+      try{storage.set(DESKTOP_LOCAL_CHOICE,1);return String(storage.value(DESKTOP_LOCAL_CHOICE,''))==='1';}catch(ignore){return false;}
+    }
+    function eligible(){return desktopLocalSame(before)&&current.state==='online'&&current.kind==='TorrServer'&&current.url===DESKTOP_HOST;}
+    function attempt(){
+      if(!eligible()||Date.now()>=deadline)return;
+      if(!desktopLocalIdle()){
+        setTimeout(attempt,retry);retry=Math.min(retry*2,5000);return;
+      }
+      probe(DESKTOP_CRAB,function(result){
+        if(!eligible()||!desktopLocalIdle()||!result||result.kind!=='CrabServer')return;
+        if(before.unconfigured){if(mark())desktopLocalCommit(before,result.detail);return;}
+        if(!Lampa.Select||typeof Lampa.Select.show!=='function'||!Lampa.Controller||typeof Lampa.Controller.toggle!=='function')return;
+        var control=Lampa.Controller.enabled&&Lampa.Controller.enabled(), previous=control&&control.name;
+        if(!previous||/^(?:settings|select|input|keyboard|modal|player)/.test(previous)||!mark())return;
+        recordServer(result);
+        var closed=false;
+        function restore(){if(closed)return false;closed=true;Lampa.Controller.toggle(previous);return true;}
+        try{Lampa.Select.show({title:'Выберите локальный медиасервер',items:[
+          {title:'CrabServer (рекомендуем)',subtitle:DESKTOP_CRAB,value:'crab'},
+          {title:'Оставить TorrServer',subtitle:DESKTOP_HOST,value:'keep'}
+        ],onBack:restore,onSelect:function(item){
+          if(!restore()||!item||item.value!=='crab'||!eligible()||!desktopLocalIdle())return;
+          probe(DESKTOP_CRAB,function(latest){
+            if(eligible()&&latest&&latest.kind==='CrabServer')desktopLocalCommit(before,latest.detail);
+          });
+        }});}catch(ignore){restore();}
+      });
+    }
+    attempt();
   }
   function check(allowScan, manual, startup) {
     if (busy) return;
-    if (isBrowserTV() && !autoEnabled() && !manual) allowScan=false;
-    if (allowScan && searchRemaining()) {
-      if (!startup) return;
-      allowScan = false;
-    }
-    if (allowScan) markSearchStarted();
+    // Cooldown limits only a new discovery scan, not checking saved addresses.
+    if (allowScan && searchRemaining()) allowScan=false;
     busy = true;
     found = null;
     show('checking');
@@ -1001,6 +1319,7 @@
     function fail(detail) {
       busy = false;
       if (auth) show('auth', '', auth, detail || '');else show('offline', '', '', detail || '');
+      if(startup)smartServerStartup();
     }
     function remember(result) {
       if (result) {
@@ -1009,11 +1328,13 @@
         Lampa.Storage.set(LAST, result.url);
         busy = false;
         show('found', result.kind, result.url, result.detail);
+        if(startup)smartServerStartup();
       }
     }
     function fallback() {
-      if (!autoEnabled() && !manual || !allowScan || !nativeAvailable()) {
-        if (allowScan && (autoEnabled() || manual) && isBrowserTV()) {
+      if (!allowScan || !nativeAvailable()) {
+        if (allowScan && isBrowserTV()) {
+          markSearchStarted();
           var tvRevision=scopeRevision,tvResults=[];
           show('scanning','','','Поиск в домашней сети');
           scanCancel=scanBrowserTV(list.map(function(x){return x.url;}),function(r){tvResults.push(r);recordServer(r);},function(reason){
@@ -1021,11 +1342,12 @@
             if(tvRevision!==scopeRevision || reason==='cancelled'){fail('Поиск отменён');return;}
             if(tvResults.length){remember(tvResults[0]);return;}
             if(reason==='unavailable'){Lampa.Storage.set(SEARCH_AT,0);renderSearchControl();}
-            fail(tvFallbackNote(reason)+'. Нажмите «Найти сервер сейчас», чтобы указать IP.');
+            fail(tvFallbackNote(reason)+'. Нажмите «Повторить поиск», чтобы указать IP.');
           });
         } else browserFallback();
         return;
       }
+      markSearchStarted();
       var revision = scopeRevision;
       show('scanning', '', '', 'Проверка CrabServer TV');
       function stop() {
@@ -1046,6 +1368,7 @@
           busy = false;
           if (first.source === 'companion') Lampa.Storage.set(LAST, first.url);
           show('found', first.kind, first.url, first.detail);
+          if(startup)smartServerStartup();
         } else browserFallback();
       });
       scanCancel = stop;
@@ -1068,7 +1391,7 @@
             url: item.url,
             detail: identity.detail
           });
-          if (!item.configured) {
+          if (!item.configured || item.url !== activeLibraryServer()) {
             found = {
               kind: identity.kind,
               url: item.url,
@@ -1077,8 +1400,12 @@
             show('found', identity.kind, item.url, identity.detail);
           } else {
             show('online', identity.kind, item.url, identity.detail);
-            if (startup && item.url === activeLibraryServer()) activateInternalClient(identity.kind, item.url);
+            if (startup && item.url === activeLibraryServer()) {
+              activateInternalClient(identity.kind, item.url);
+              if(identity.kind==='TorrServer'&&item.url===DESKTOP_HOST)desktopLocalStartupChoice();
+            }
           }
+          if(startup)smartServerStartup();
         } else {
           if (status === 401 && !auth) auth = item.url;
           next();
@@ -1150,7 +1477,7 @@
             detail: identity.detail
           };
           recordServer(result);
-          if (!primaryOnline && item.configured) primaryOnline = result;
+          if (!primaryOnline && item.configured && item.url===activeLibraryServer()) primaryOnline = result;
           if (!found && !item.configured) found = result;
           render();
         }
@@ -1201,8 +1528,7 @@
         Lampa.Storage.set('internal_torrclient', true);
         if (Lampa.Noty && Lampa.Noty.show) Lampa.Noty.show('Встроенный клиент Lampa включён');
       } else if (Lampa.Noty && Lampa.Noty.show) {
-        var origin = currentWebOrigin();
-        if (/^https?:\/\/(?:[a-z0-9-]+\.)*bylampa\.online\.?(?::[0-9]+)?$/i.test(origin)) Lampa.Noty.show('Домен byLampa блокируется встроенным WAF CrabServer 0.4.0. Для прямого режима выберите поддерживаемый источник Lampa.');else Lampa.Noty.show('CrabServer отвечает, но WebView не прошёл проверку. Разрешите точный адрес Lampa в CrabServer TV.');
+        Lampa.Noty.show(originHelp());
       }
     }
     try {
@@ -1233,6 +1559,12 @@
     } catch (e) {
       finish(false);
     }
+  }
+  function originHelp() {
+    var origin=currentWebOrigin();
+    if(/^https?:\/\/(?:[a-z0-9-]+\.)*bylampa\.online\.?(?::[0-9]+)?$/i.test(origin))
+      return 'Домен Lampa '+escapeText(origin)+' может блокироваться WAF CrabServer. Выберите поддерживаемый источник Lampa; защиту отключать не нужно.';
+    return 'CrabServer недоступен из Lampa. Адрес сайта: '+escapeText(origin||'не определён')+'. Проверьте соединение и разрешите точный адрес в CrabServer TV.';
   }
   function currentWebOrigin() {
     try {
@@ -1297,6 +1629,7 @@
   }
   function connectCandidate(candidate, replaceSlot) {
     if (busy || !candidate) return;
+    if(smartServerRequested()||smartModeAndroid()&&smartGuardRead())smartServerDisable();
     var revision = scopeRevision;
     var list = addresses(),
       matched = null;
@@ -1479,7 +1812,7 @@
         items: options.map(function (item, i) {
           return {
             title: escapeText(item.kind + ' · ' + item.url),
-            subtitle: escapeText(item.detail || ''),
+            subtitle: escapeText((item.detail || '') + (smartServerEnabled()&&smartServerSubtitle(item)?' · '+smartServerSubtitle(item):'')),
             value: String(i),
             selected: item.url === active
           };
@@ -1492,6 +1825,608 @@
         }
       });
     } else if (servers.length === 1) connectCandidate(servers[0]);else show(current.state, current.kind, current.url, 'В этом клиенте нет диалога выбора');
+  }
+
+  // Optional R33 pre-play server choice. Only fresh read-only checks of saved
+  // LAN endpoints and an existing completed discovery snapshot are used.
+  // No throughput estimate, cache warmup, scanning, or running-player changes.
+  var SMART_SERVER = 'crabserver_smart_server',
+    SMART_SERVER_EXPECTED = 'crabserver_smart_server_expected',
+    SMART_SERVER_COOLDOWN = 60000, SMART_SERVER_MAX = 4,
+    SMART_STARTUP_WINDOW=45000, SMART_NATIVE_REMOTE='crabserver_smart_native_remote',
+    SMART_NATIVE_GUARD='crabserver_smart_native_guard',SMART_MODE_TTL=30000;
+  var smartServerTask = null, smartServerLast = -1, smartServerOwnedWrite = false,
+    smartServerSamples = {}, smartServerStartupDone = false, smartServerCardTicket = 0,
+    smartServerVerifiedSig='',smartServerVerifiedAt=0,smartStartupPending=null;
+  var nativeSmartMode=null,nativeSmartModeAt=-1,nativeModeRead=null,nativeSmartRow=null,
+    nativeManualPending=false,nativeLegacyBlocked=false;
+  function smartModeAndroid(){
+    try{return !!(Lampa.Platform&&Lampa.Platform.is('android'));}catch(ignore){return false;}
+  }
+  function legacySmartEnabled(){return String(Lampa.Storage.get(SMART_SERVER,false))==='true';}
+  function nativeModeFresh(){
+    var age=Date.now()-nativeSmartModeAt;
+    return nativeSmartMode&&nativeSmartModeAt>=0&&age>=0&&age<SMART_MODE_TTL ? nativeSmartMode : null;
+  }
+  function smartModeToken(mode){
+    return mode?String(mode.configured)+':'+String(mode.enabled)+':'+mode.revision+':'+String(mode.selectionRevisionAtChoice):'missing';
+  }
+  function parseNativeSmartMode(body){
+    if(!body||typeof body!=='object'||Array.isArray(body)||body.protocol!==1||
+       typeof body.configured!=='boolean'||typeof body.enabled!=='boolean'||!Number.isSafeInteger(body.revision)||
+       (body.configured?body.revision<1:body.revision!==0||body.enabled))return null;
+    var keys=Object.keys(body),hasChoice=Object.prototype.hasOwnProperty.call(body,'selectionRevisionAtChoice'),
+      choice=hasChoice?body.selectionRevisionAtChoice:null;
+    if(keys.length!==(hasChoice?5:4)||choice!==null&&(!Number.isSafeInteger(choice)||choice<0)||
+       !body.configured&&choice!==null)return null;
+    return {protocol:1,configured:body.configured,enabled:body.enabled,revision:body.revision,
+      selectionRevisionAtChoice:choice};
+  }
+  function nativeSelectionPrecedesOn(selection){
+    var mode=smartModeAndroid()?nativeModeFresh():null;
+    return !!mode&&mode.configured&&mode.enabled&&mode.selectionRevisionAtChoice!==null&&
+      !!selection&&Number.isSafeInteger(selection.revision)&&selection.revision>0&&selection.revision<=mode.selectionRevisionAtChoice;
+  }
+  function smartGuardRead(){
+    try {
+      var raw=Lampa.Storage.get(SMART_NATIVE_GUARD,'');
+      if(typeof raw!=='string'||raw.indexOf('v1:')!==0)return null;
+      var p=JSON.parse(raw.slice(3));
+      return Array.isArray(p)&&p.length===3&&Number.isSafeInteger(p[0])&&p[0]>0&&typeof p[1]==='string'&&
+        p[1].indexOf('v1:')===0&&typeof p[2]==='boolean'?{revision:p[0],signature:p[1],blocked:p[2],raw:raw}:null;
+    } catch(ignore){return null;}
+  }
+  function smartGuardWrite(revision,signature,blocked){
+    var raw='v1:'+JSON.stringify([revision,signature,!!blocked]);
+    Lampa.Storage.set(SMART_NATIVE_GUARD,raw);
+    return Lampa.Storage.get(SMART_NATIVE_GUARD,'')===raw&&
+      (typeof Lampa.Storage.value!=='function'||Lampa.Storage.value(SMART_NATIVE_GUARD,'')===raw);
+  }
+  function smartServerEnabled() {
+    if(!smartModeAndroid())return legacySmartEnabled();
+    var mode=nativeModeFresh();
+    if(!mode)return false;
+    return mode.configured?mode.enabled:legacySmartEnabled()&&!nativeLegacyBlocked;
+  }
+  function smartServerRequested() {
+    if(!smartModeAndroid())return legacySmartEnabled();
+    return nativeSmartMode?nativeSmartMode.configured?nativeSmartMode.enabled:legacySmartEnabled():legacySmartEnabled()||!!smartGuardRead();
+  }
+  function renderNativeSmartMode(){
+    var row=nativeSmartRow,desc=row&&row.querySelector&&row.querySelector('.settings-param__descr');
+    if(!desc)return;
+    var mode=nativeModeFresh(),text='Настраивается в приложении CrabServer TV.';
+    if(!mode)text='Состояние не подтверждено. Откройте настройки CrabServer TV.';
+    else if(!mode.configured)text=(legacySmartEnabled()?'Вкл':'Выкл')+' · прежняя настройка Lampa сохранена. Настраивается в CrabServer TV.';
+    else text=(mode.enabled?'Вкл':'Выкл')+' · Настраивается в CrabServer TV.';
+    if(mode&&mode.configured&&mode.enabled&&!smartServerConsent())text='Вкл · ручной выбор сохранён. Настраивается в CrabServer TV.';
+    desc.textContent=text;
+  }
+  function acceptNativeSmartMode(mode){
+    var old=nativeSmartMode;
+    if(old&&old.configured&&mode.configured&&old.revision===mode.revision&&smartModeToken(old)!==smartModeToken(mode))return false;
+    nativeSmartMode=mode;nativeSmartModeAt=Date.now();
+    if(mode.configured){
+      var guard=smartGuardRead();
+      if(mode.enabled&&(!guard||guard.revision!==mode.revision)){
+        if(!smartGuardWrite(mode.revision,smartServerSignature(smartServerConfig()),nativeManualPending))return false;
+        smartServerStartupDone=false;
+      }
+      if(mode.enabled&&nativeManualPending){
+        var chosen=smartGuardRead();
+        if(chosen&&!chosen.blocked)smartGuardWrite(mode.revision,chosen.signature,true);
+      }
+      nativeManualPending=false;nativeLegacyBlocked=false;
+      if(!mode.enabled){
+        smartServerVerifiedSig='';if(smartStartupPending)cancelSmartStartup();
+        if(smartServerTask)smartServerTask.controller.abort();
+      }
+    } else if(nativeManualPending) {nativeLegacyBlocked=true;nativeManualPending=false;}
+    renderNativeSmartMode();render();
+    return true;
+  }
+  function refreshNativeSmartMode(){
+    if(!smartModeAndroid())return Promise.resolve(null);
+    if(nativeModeRead)return nativeModeRead;
+    if(!nativeAvailable()){nativeSmartModeAt=-1;renderNativeSmartMode();render();return Promise.resolve(null);}
+    var endpoint='http://127.0.0.1:8091/smart-mode';
+    nativeModeRead=new Promise(function(resolve){
+      var request,timer,ended=false;
+      function finish(mode){
+        if(ended)return;ended=true;clearTimeout(timer);
+        if(request&&request.clear)request.clear();
+        try {if(!mode||!acceptNativeSmartMode(mode)){nativeSmartModeAt=-1;renderNativeSmartMode();render();mode=null;}}
+        catch(ignore){nativeSmartModeAt=-1;mode=null;}
+        resolve(mode);
+      }
+      timer=setTimeout(function(){finish(null);},2200);
+      try{
+        request=new Lampa.Reguest();request.timeout(1500);
+        request.native(endpoint,function(res){
+          try{
+            if(typeof res==='string')res=JSON.parse(res);
+            if(!res||res.currentUrl!==endpoint||typeof res.body!=='string'||res.body.length>256)return finish(null);
+            finish(parseNativeSmartMode(JSON.parse(res.body)));
+          }catch(ignore){finish(null);}
+        },function(){finish(null);},null,{method:'GET',type:'GET',dataType:'json',returnHeaders:true,timeout:1500,headers:{}});
+      }catch(ignore){finish(null);}
+    }).then(function(mode){nativeModeRead=null;return mode;});
+    return nativeModeRead;
+  }
+  function smartServerAddress(value) {
+    var url = companionAddress(normalize(value));
+    // These are home-network alternatives, not an instruction to abandon a
+    // selected same-device server. Localhost is never a candidate here.
+    return url && !/^http:\/\/127\./.test(url) ? url : '';
+  }
+  function smartServerLocal(value) {
+    return /^https?:\/\/(?:127(?:\.\d{1,3}){3}|localhost|\[::1\])(?::\d{1,5})?$/i.test(normalize(value));
+  }
+  function smartServerConfig() {
+    var one = String(Lampa.Storage.get('torrserver_url', '') || ''),
+      two = String(Lampa.Storage.get('torrserver_url_two', '') || ''),
+      slot = String(Lampa.Storage.get('torrserver_use_link', 'one')) === 'two' ? 'two' : 'one';
+    return {one:one,two:two,slot:slot,auth:String(Lampa.Storage.get('torrserver_auth',false)) === 'true'};
+  }
+  function smartServerSignature(config) {
+    // Persist only canonical home IPs. Never copy credentials or public URLs.
+    function endpoint(value) {return !value ? '' : smartServerAddress(value) || (smartServerLocal(value) ? 'local' : 'other');}
+    return 'v1:' + JSON.stringify([endpoint(config.one), endpoint(config.two), config.slot, config.auth]);
+  }
+  function smartServerConsent() {
+    var expected=smartServerSignature(smartServerConfig());
+    if(!smartServerEnabled())return false;
+    var mode=smartModeAndroid()?nativeModeFresh():null;
+    if(mode&&mode.configured){
+      var guard=smartGuardRead();
+      return !!guard&&guard.revision===mode.revision&&!guard.blocked&&guard.signature===expected&&
+        (typeof Lampa.Storage.value!=='function'||Lampa.Storage.value(SMART_NATIVE_GUARD,'')===guard.raw);
+    }
+    return Lampa.Storage.get(SMART_SERVER_EXPECTED, '')===expected &&
+      (typeof Lampa.Storage.value!=='function'||Lampa.Storage.value(SMART_SERVER_EXPECTED,'')===expected);
+  }
+  function smartWriteConsent(config){
+    var signature=smartServerSignature(config),mode=smartModeAndroid()?nativeModeFresh():null;
+    if(mode&&mode.configured)return smartGuardWrite(mode.revision,signature,false);
+    Lampa.Storage.set(SMART_SERVER_EXPECTED,signature);return true;
+  }
+  function cancelSmartStartup() {
+    if(smartStartupPending){clearTimeout(smartStartupPending.timer);smartStartupPending=null;}
+    smartServerStartupDone=true;
+  }
+  function smartServerStop(reason) {
+    if(smartStartupPending && (!reason || reason==='playback'||reason==='hidden'||reason==='replaced'))cancelSmartStartup();
+    if (smartServerTask) {smartServerTask.cancelReason=reason||'';smartServerTask.controller.abort();}
+  }
+  function smartServerDisable() {
+    smartServerStop();
+    smartServerLast = -1; smartServerVerifiedSig='';
+    if(smartModeAndroid()){
+      var mode=nativeModeFresh(),guard=smartGuardRead();
+      if(mode&&mode.configured){
+        if(mode.enabled&&(!guard||!guard.blocked))smartGuardWrite(mode.revision,guard?guard.signature:smartServerSignature(smartServerConfig()),true);
+        renderNativeSmartMode();render();return;
+      }
+      if(!mode){nativeManualPending=true;renderNativeSmartMode();render();return;}
+    }
+    if (legacySmartEnabled()) Lampa.Storage.set(SMART_SERVER, false);
+    if (Lampa.Storage.get(SMART_SERVER_EXPECTED, '')) Lampa.Storage.set(SMART_SERVER_EXPECTED, '');
+    renderNativeSmartMode();render();
+  }
+  function smartServerIdle(activity) {
+    try {
+      var doc = window.document, player = Lampa.Player;
+      if (!doc || doc.hidden || !player || typeof player.opened !== 'function' || player.opened() ||
+          busy || selectionBusy || !activity || Lampa.Activity.active() !== activity ||
+          ['main','category','full'].indexOf(activity.component) < 0) return false;
+      if (Lampa.Modal && Lampa.Modal.opened && Lampa.Modal.opened()) return false;
+      if (Lampa.PlayerVideo && Lampa.PlayerVideo.video) {
+        var video = Lampa.PlayerVideo.video();
+        if (video && !video.paused && !video.ended) return false;
+      }
+      var control = Lampa.Controller && Lampa.Controller.enabled && Lampa.Controller.enabled();
+      return !control || !/^(?:settings|select|input|keyboard|modal|player)/.test(control.name || '');
+    } catch (ignore) {return false;}
+  }
+  function smartServerClock() {
+    try {return window.performance && typeof window.performance.now === 'function' ? window.performance.now() : Date.now();}
+    catch (ignore) {return Date.now();}
+  }
+  function smartServerRequest(endpoint, settings, signal) {
+    // Bounded exact WebView response, no credentials or redirects. The settings
+    // POST is the same read-only action used for Lampa client compatibility.
+    return new Promise(function(resolve) {
+      if (signal.aborted) {resolve(null);return;}
+      var ctrl = new AbortController(), finished = false, reader, timer,
+        start = smartServerClock(), limit = settings ? 65536 : 512;
+      function finish(result) {
+        if (finished) return;
+        finished = true;clearTimeout(timer);signal.removeEventListener('abort',cancel);
+        if (!result) {try{ctrl.abort();}catch(ignore){}try{if(reader)reader.cancel().catch(function(){});}catch(ignore){}}
+        resolve(result);
+      }
+      function cancel() {finish(null);}
+      signal.addEventListener('abort',cancel,{once:true});
+      timer = setTimeout(cancel, settings ? 1400 : 850);
+      var options = {method:settings?'POST':'GET',credentials:'omit',cache:'no-store',redirect:'error',
+        mode:'cors',targetAddressSpace:'local',signal:ctrl.signal};
+      if (settings) {options.body='{"action":"get"}';options.headers={'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'};}
+      try {
+        fetch(endpoint,options).then(function(response) {
+          if (finished || !response || response.status!==200 || response.url!==endpoint || response.redirected!==false ||
+              !response.body || typeof response.body.getReader!=='function') return null;
+          var declared = response.headers && response.headers.get('Content-Length');
+          if (declared !== null && declared !== undefined && (!/^\d+$/.test(declared) || Number(declared)>limit)) return null;
+          var total=0, decoder = new TextDecoder('utf-8',{fatal:true}), text='';
+          reader=response.body.getReader();
+          function next() {return reader.read().then(function(x) {
+            if(finished)return null;
+            if(x.done)return text+decoder.decode();
+            if(!x.value || typeof x.value.byteLength!=='number' || (total+=x.value.byteLength)>limit)return null;
+            text+=decoder.decode(x.value,{stream:true});return next();
+          });}
+          return next();
+        }).then(function(text) {
+          var elapsed=smartServerClock()-start;
+          if(typeof text!=='string' || elapsed<0 || !Number.isFinite(elapsed)) {finish(null);return;}
+          finish({text:text,ms:Math.round(elapsed)});
+        }).catch(cancel);
+      } catch(ignore) {cancel();}
+    });
+  }
+  function smartServerSample(candidate, signal) {
+    var samples=[], detail='', failedIdentity=false;
+    function ping() {
+      return smartServerRequest(candidate.url+'/echo',false,signal).then(function(result) {
+        if (!result) return;
+        var identity=identify(result.text.trim());
+        if (!identity || identity.kind!=='CrabServer' || detail && identity.detail!==detail) {failedIdentity=true;return;}
+        detail=identity.detail;samples.push(result.ms);
+      });
+    }
+    // Three serial samples per candidate; at most four candidates in parallel.
+    return ping().then(ping).then(ping).then(function() {
+      var result={url:candidate.url,slot:candidate.slot,detail:detail,successes:samples.length,compatible:false,median:null,score:null};
+      if(failedIdentity || signal.aborted || samples.length<2)return result;
+      samples.sort(function(a,b){return a-b;});
+      result.median=samples.length===3?samples[1]:Math.round((samples[0]+samples[1])/2);
+      result.score=result.median+samples[samples.length-1]-samples[0];
+      return smartServerRequest(candidate.url+'/settings',true,signal).then(function(settings) {
+        try {
+          var body=settings && JSON.parse(settings.text);
+          result.compatible=!!body && !Array.isArray(body) && typeof body.CacheSize==='number' &&
+            Number.isFinite(body.CacheSize) && body.CacheSize>=0;
+        } catch(ignore) {}
+        return result;
+      });
+    });
+  }
+  // A nonempty remote slot may be reused only when the companion explicitly
+  // selected it, our own selection bookkeeping owns it, the other slot is
+  // reserved for localhost, and the user subsequently opted into Smart.
+  function smartServerManagedRemote(config, state) {
+    if(!state || !state.snapshot || !state.selection || config.auth ||
+       !selectionHandled(state.selection) || state.selection.kind!=='CrabServer')return null;
+    var active=smartServerAddress(config[config.slot]), other=config.slot==='one'?'two':'one',
+      selection=state.selection;
+    if(!active || active!==config[config.slot] || !smartServerLocal(config[other]) ||
+       !smartServerAddress(selection.url) ||
+       !state.snapshot.servers.some(function(row){return row.kind==='CrabServer' && row.url===active;}) ||
+       !state.snapshot.servers.some(function(row){return row.kind==='CrabServer' && row.url===selection.url;}))return null;
+    function owns(key) {
+      var m=Lampa.Storage.get(key,null);
+      if(!m || typeof m!=='object' || m.slot!==config.slot || m.url!==active ||
+         typeof m.previous!=='string')return null;
+      if(selection.url!==active && (!m.smartBase || m.smartBase.url!==selection.url ||
+         Number(m.smartBase.revision)!==selection.revision))return null;
+      return {slot:config.slot,key:key,previous:m,backup:m.previous,base:{url:selection.url,revision:selection.revision}};
+    }
+    var existing=owns(SELECTION_SLOT)||owns(SMART_NATIVE_REMOTE);
+    if(existing)return existing;
+    var prior=Lampa.Storage.get(SELECTION_SLOT,null);
+    if(prior && (typeof prior!=='object' || prior.slot!==other || prior.url!==config[other] || typeof prior.previous!=='string'))return null;
+    // If the app explicitly chose a remote address already present in its
+    // slot, commitAppSelection recorded the exact handled revision but didn't
+    // claim that slot. Only the matching handled native choice + current
+    // consent + reserved local slot + fresh discovery prove safe provenance.
+    // Preserve the existing address as backup in a separate smart-owned record
+    // (never overwrite a prior app-owned backup or claim arbitrary saved URLs).
+    var old=Lampa.Storage.get(SMART_NATIVE_REMOTE,null);
+    if(selection.url!==active || old!==null && old!=='' &&
+       (!old || typeof old!=='object' || !old.smartBase ||
+        (old.smartBase.url===selection.url&&Number(old.smartBase.revision)===selection.revision)))return null;
+    return {slot:config.slot,key:SMART_NATIVE_REMOTE,previous:old,backup:active,
+      base:{url:selection.url,revision:selection.revision}};
+  }
+  function smartServerCandidates(config, snapshot, now, nativeState) {
+    var list=[], seen={};
+    function add(value,slot,discovered,managed) {
+      var url=smartServerAddress(value);
+      if (!url || seen[url] || list.length>=SMART_SERVER_MAX)return;
+      seen[url]=true;list.push({url:url,slot:slot||'',discovered:!!discovered,managed:managed||null});
+    }
+    // Active saved address first, then the other; raw nonempty slots stay owned
+    // by the user. An automatically discovered address may fill an empty slot.
+    var other=config.slot==='one'?'two':'one';
+    add(config[config.slot],config.slot,false);add(config[other],other,false);
+    var empty=!config.one?'one':!config.two?'two':'', managed=!empty&&smartServerManagedRemote(config,nativeState);
+    if(empty || managed) {
+      var available=snapshot?snapshot.servers:servers.filter(function(s){
+        return s.source==='tv-browser' && s.smartSeen && now-s.smartSeen>=0 && now-s.smartSeen<30000 && s.smartScope===scopeRevision;
+      });
+      available.filter(function(s){return s.kind==='CrabServer';}).sort(function(a,b){return a.url<b.url?-1:a.url>b.url?1:0;})
+        .forEach(function(s){add(s.url,empty||managed.slot,true,managed);});
+    }
+    return list;
+  }
+  function smartServerWinner(results, active) {
+    var viable=results.filter(function(r){return r.compatible&&r.successes===3&&Number.isFinite(r.score);});
+    viable.sort(function(a,b){return a.score-b.score || (a.url===active?-1:b.url===active?1:a.url<b.url?-1:a.url>b.url?1:0);});
+    var best=viable[0];
+    if(!best || best.url===active) return null;
+    var currentResult=viable.filter(function(r){return r.url===active;})[0];
+    // Tiny response-time differences are noise; keep a reliable active server
+    // unless the alternative beats its median+jitter score by 15ms and 25%.
+    if(currentResult && (currentResult.score-best.score<15 || best.score>currentResult.score*.75))return null;
+    return best;
+  }
+  function smartServerNativeState(signal, reason) {
+    reason=reason||function(){};
+    if(!nativeAvailable())return Promise.resolve({selection:null,snapshot:null});
+    // Only the two existing read-only companion routes. The snapshot can
+    // remain scanning for up to 30 seconds; null selection during that scan
+    // is not proof of no explicit native choice.
+    return Promise.all([new Promise(function(resolve){readAppSelection(resolve,true);}),reviewCompanion(signal)]).then(function(values){
+      if(signal.aborted || !values[0] || !values[1]){reason('native-unavailable');return null;}
+      if(values[1].scanning){reason('native-scanning');return null;}
+      var selection=values[0].selection, snapshot=values[1];
+      if(selection && smartServerLocal(selection.url) || snapshot.servers.some(function(s){return smartServerLocal(s.url);})) {reason('local-priority');return null;}
+      if(selection&&!selectionHandled(selection)){reason('selection-pending');return null;}
+      var mode=smartModeAndroid()?nativeModeFresh():null;
+      // Even if plugin has already handled the choice before this process,
+      // a greater native selection revision is proof of later manual intent.
+      if(mode&&mode.configured&&mode.enabled&&mode.selectionRevisionAtChoice!==null&&selection&&
+         selection.revision>mode.selectionRevisionAtChoice){
+        smartServerDisable();reason('manual-after-on');return null;
+      }
+      reason('native-ready');
+      return {selection:selection,snapshot:snapshot};
+    });
+  }
+  function smartServerSameNative(a,b,winner) {
+    if(!a || !b || JSON.stringify(a.selection)!==JSON.stringify(b.selection))return false;
+    if(a.snapshot && b.snapshot && winner.discovered && !b.snapshot.servers.some(function(s){return s.kind==='CrabServer'&&s.url===winner.url;}))return false;
+    return !!a.snapshot===!!b.snapshot;
+  }
+  function smartServerBrowserMembership(winner, signal) {
+    if(nativeAvailable() || !winner.discovered)return Promise.resolve(true);
+    if(!isBrowserTV() || signal.aborted)return Promise.resolve(false);
+    return new Promise(function(resolve){
+      var ended=false, stop=function(){};
+      function finish(value){if(ended)return;ended=true;signal.removeEventListener('abort',cancel);resolve(value);}
+      function cancel(){stop();finish(false);}
+      signal.addEventListener('abort',cancel,{once:true});
+      stop=readTvNetwork(function(home){
+        var match=/^http:\/\/(\d+\.\d+\.\d+\.\d+):\d+$/.exec(winner.url),ip=match&&ipv4Number(match[1]);
+        finish(!!home&&ip!==null&&ip!==undefined&&match[1]!==home.ip&&ip>home.first&&ip<home.last);
+      });
+    });
+  }
+  function smartServerCommit(winner, config, valid) {
+    if(!valid() || !winner || smartServerAddress(winner.url)!==winner.url ||
+      (winner.slot!=='one'&&winner.slot!=='two'))return false;
+    var old=config[winner.slot], owned=winner.managed, oldManaged=owned&&owned.previous, key=winner.slot==='two'?'torrserver_url_two':'torrserver_url',
+      other=winner.slot==='two'?'one':'two', expected=Object.assign({},config);
+    if(owned && (winner.slot!==config.slot || !winner.discovered || !old ||
+       smartServerAddress(old)!==old || !smartServerLocal(config[other]) ||
+       [SELECTION_SLOT,SMART_NATIVE_REMOTE].indexOf(owned.key)<0 ||
+       JSON.stringify(Lampa.Storage.get(owned.key,null))!==JSON.stringify(oldManaged)))return false;
+    expected[winner.slot]=owned?winner.url:old||winner.url;expected.slot=winner.slot;
+    var nextManaged=owned?{slot:winner.slot,url:winner.url,previous:owned.backup,smartBase:owned.base}:null;
+    smartServerOwnedWrite=true;
+    function rollback() {
+      var actual=smartServerConfig();
+      // Roll back only our own values; do not clobber any concurrent change.
+      if(actual[other]!==config[other] || actual.auth!==config.auth ||
+         actual[winner.slot]!==expected[winner.slot] && actual[winner.slot]!==old ||
+         actual.slot!==winner.slot && actual.slot!==config.slot)return;
+      if(actual.slot===winner.slot && actual.slot!==config.slot)Lampa.Storage.set('torrserver_use_link',config.slot);
+      if((!old||owned) && actual[winner.slot]===winner.url)Lampa.Storage.set(key,old);
+      if(owned && JSON.stringify(Lampa.Storage.get(owned.key,null))===JSON.stringify(nextManaged))Lampa.Storage.set(owned.key,oldManaged===null?'':oldManaged);
+      if(JSON.stringify(smartServerConfig())===JSON.stringify(config))
+        smartWriteConsent(config);
+    }
+    try {
+      if(!old||owned) {
+        Lampa.Storage.set(key,winner.url);
+        if(String(Lampa.Storage.get(key,'')||'')!==winner.url)throw new Error('address not saved');
+      }
+      Lampa.Storage.set('torrserver_use_link',winner.slot);
+      if(JSON.stringify(smartServerConfig())!==JSON.stringify(expected)||typeof Lampa.Storage.value==='function'&&
+         (Lampa.Storage.value('torrserver_use_link','')!==winner.slot||Lampa.Storage.value(key,'')!==expected[winner.slot]))throw new Error('selection not saved');
+      if(owned) {
+        Lampa.Storage.set(owned.key,nextManaged);
+        if(JSON.stringify(Lampa.Storage.get(owned.key,null))!==JSON.stringify(nextManaged))throw new Error('ownership not saved');
+      }
+      if(!smartWriteConsent(expected))throw new Error('consent snapshot not saved');
+      if(!smartServerConsent())throw new Error('consent snapshot not saved');
+      return true;
+    } catch(ignore) {
+      try{rollback();}catch(ignore2){}
+      return false;
+    } finally {smartServerOwnedWrite=false;}
+  }
+  function smartServerRun(activity, done, startupOnly) {
+    if(!smartModeAndroid())return smartServerRunAuthorized(activity,done,startupOnly,null);
+    if(window.document&&window.document.hidden){if(done)done('hidden');return;}
+    if(Lampa.Player&&Lampa.Player.opened&&Lampa.Player.opened()){if(done)done('playback');return;}
+    if(!smartServerIdle(activity)){if(done)done('not-idle');return;}
+    var before=JSON.stringify(smartServerConfig()),revision=scopeRevision;
+    refreshNativeSmartMode().then(function(mode){
+      if(!mode){if(done)done('native-mode-unavailable');return;}
+      if(before!==JSON.stringify(smartServerConfig())||revision!==scopeRevision||!smartServerIdle(activity)){
+        if(done)done('not-idle');return;
+      }
+      smartServerRunAuthorized(activity,done,startupOnly,mode);
+    });
+  }
+  function smartServerRunAuthorized(activity, done, startupOnly, mode) {
+    function finishWithoutRun(reason){if(done)done(reason);}
+    if(!smartServerEnabled())return finishWithoutRun('disabled');
+    if(smartServerTask)return finishWithoutRun('task-pending');
+    if(!smartServerConsent()) {smartServerDisable();return finishWithoutRun('consent');}
+    var config=smartServerConfig(), active=smartServerAddress(config[config.slot]), now=Date.now();
+    if(config.auth || config[config.slot]&&!active || smartServerLocal(config[config.slot]) ||
+       typeof fetch!=='function'||typeof AbortController!=='function'||typeof TextDecoder!=='function')return finishWithoutRun('ineligible');
+    if(smartServerLast>=0 && now-smartServerLast>=0 && now-smartServerLast<SMART_SERVER_COOLDOWN)return finishWithoutRun('cooldown');
+    if(window.document&&window.document.hidden)return finishWithoutRun('hidden');
+    if(Lampa.Player&&Lampa.Player.opened&&Lampa.Player.opened())return finishWithoutRun('playback');
+    if(!smartServerIdle(activity))return finishWithoutRun('not-idle');
+    if(startupOnly && Lampa.Platform&&Lampa.Platform.is('android')&&!nativeAvailable())return finishWithoutRun('bridge-not-ready');
+    smartServerVerifiedSig=''; render();
+    var controller=new AbortController(), rev=scopeRevision, task={controller:controller}, signature=JSON.stringify(config),
+      outcome='native-unavailable', sampled=false;
+    smartServerTask=task;
+    function valid() {
+      return !controller.signal.aborted && smartServerTask===task && rev===scopeRevision && smartServerConsent() &&
+        signature===JSON.stringify(smartServerConfig()) && smartServerIdle(activity) &&
+        (!smartModeAndroid()||smartModeToken(nativeModeFresh())===smartModeToken(mode));
+    }
+    // A hard overall deadline prevents blocking an explicit card action on
+    // slow or absent companion responses, even on a broken transport promise.
+    var deadline=setTimeout(function(){controller.abort();},6500), ended=false;
+    function finish() {
+      if(ended)return;ended=true;clearTimeout(deadline);controller.signal.removeEventListener('abort',finish);
+      if(smartServerTask===task)smartServerTask=null;
+      if(done)done(task.cancelReason||(sampled?'sampled':outcome));
+    }
+    controller.signal.addEventListener('abort',finish,{once:true});
+    smartServerNativeState(controller.signal,function(reason){outcome=reason;}).then(function(state) {
+      if(!valid()){outcome='not-idle';return null;}
+      if(!state)return null;
+      var candidates=smartServerCandidates(config,state.snapshot,Date.now(),state);
+      // A scan may finish between our two reads. With a reserved local slot
+      // and fresh remote alternatives, wait for the corresponding explicit
+      // selection snapshot before classifying absence of ownership.
+      if(startupOnly && candidates.length<2 && state.snapshot && !state.selection &&
+         active && smartServerLocal(config[config.slot==='one'?'two':'one']) &&
+         state.snapshot.servers.filter(function(row){return row.kind==='CrabServer'&&smartServerAddress(row.url);}).length>1) {
+        outcome='selection-awaiting';return null;
+      }
+      if(!candidates.length){outcome='no-candidates';return null;}
+      // At most one actual probe batch on startup. A later automatic retry is
+      // only allowed for temporary pre-probe readiness, not after measuring.
+      sampled=true;smartServerLast=Date.now();
+      return Promise.all(candidates.map(function(c){return smartServerSample(c,controller.signal).then(function(r){r.discovered=c.discovered;r.managed=c.managed;return r;});})).then(function(results) {
+        if(!valid())return null;
+        smartServerSamples={};
+        results.forEach(function(r){
+          r.time=Date.now();r.scope=rev;smartServerSamples[r.url]=r;
+          // Add verified measured alternatives to the existing chooser list.
+          // There is no new forced scan, and selection revalidates membership.
+          if(r.successes===3&&r.compatible&&r.detail)recordServer({kind:'CrabServer',url:r.url,detail:r.detail,
+            source:r.discovered?(nativeAvailable()?'companion':'tv-browser'):''});
+        });
+        render();
+        var winner=smartServerWinner(results,active);
+        if(!winner){
+          if(results.some(function(r){return r.url===active&&r.compatible&&r.successes===3&&Number.isFinite(r.score);})) {
+            smartServerVerifiedSig=smartServerSignature(config);smartServerVerifiedAt=Date.now();render();
+          }
+          return null;
+        }
+        // Verify identity and native selection again immediately before write.
+        return smartServerRequest(winner.url+'/echo',false,controller.signal).then(function(response){
+          var identity=response&&identify(response.text.trim());
+          if(!valid()||!identity||identity.kind!=='CrabServer'||identity.detail!==winner.detail)return;
+          return smartServerNativeState(controller.signal).then(function(finalState){
+            if(!valid() || !smartServerSameNative(state,finalState,winner) ||
+              winner.managed && JSON.stringify(smartServerManagedRemote(config,finalState))!==JSON.stringify(winner.managed))return;
+            return smartServerBrowserMembership(winner,controller.signal).then(function(member){
+              if(!valid()||!member)return;
+              function commit(){
+                if(!valid())return;
+                if(smartServerCommit(winner,config,valid)) {
+                  smartServerVerifiedSig=smartServerSignature(smartServerConfig());smartServerVerifiedAt=Date.now();
+                  recordServer({url:winner.url,kind:'CrabServer',detail:winner.detail});
+                  show('online','CrabServer',winner.url,winner.detail);
+                  libraryNotice('CrabServer: выбран '+winner.url+' · отклик '+winner.median+' мс (3/3)');
+                }
+              }
+              if(smartModeAndroid())return refreshNativeSmartMode().then(function(latest){
+                if(latest&&smartModeToken(latest)===smartModeToken(mode))commit();
+              });
+              commit();
+            });
+          });
+        });
+      });
+    }).then(finish,finish);
+  }
+  function smartServerStartup() {
+    if(smartServerStartupDone || smartStartupPending || !smartModeAndroid()&&!smartServerEnabled())return;
+    var job={deadline:Date.now()+SMART_STARTUP_WINDOW,delay:1000,revision:scopeRevision,
+      signature:JSON.stringify(smartServerConfig()),timer:null};
+    smartStartupPending=job;
+    function alive(){
+      return smartStartupPending===job&&!smartServerStartupDone&&
+        (smartModeAndroid()?(!nativeModeFresh()||smartServerEnabled()&&smartServerConsent()):smartServerEnabled()&&smartServerConsent())&&
+        job.revision===scopeRevision&&job.signature===JSON.stringify(smartServerConfig())&&
+        !(window.document&&window.document.hidden)&&!(Lampa.Player&&Lampa.Player.opened&&Lampa.Player.opened())&&Date.now()<job.deadline;
+    }
+    function finish(reason) {
+      if(smartStartupPending!==job)return;
+      if(!alive() || ['not-idle','task-pending','bridge-not-ready','native-mode-unavailable','native-unavailable','native-scanning','selection-pending','selection-awaiting'].indexOf(reason)<0 ||
+         Date.now()+job.delay>=job.deadline){cancelSmartStartup();return;}
+      job.timer=setTimeout(next,job.delay);job.delay=Math.min(job.delay*2,5000);
+    }
+    function next(){
+      if(!alive()){cancelSmartStartup();return;}
+      try{smartServerRun(Lampa.Activity.active(),finish,true);}catch(ignore){finish('not-idle');}
+    }
+    job.timer=setTimeout(next,0);
+  }
+  function smartServerSettingChange(value) {
+    if(smartModeAndroid())return;
+    smartServerStop();smartServerLast=-1;smartServerVerifiedSig='';render();
+    if(String(value)!=='true' || !smartServerEnabled()) {smartServerDisable();return;}
+    Lampa.Storage.set(SMART_SERVER_EXPECTED,smartServerSignature(smartServerConfig()));
+    smartServerStartupDone=false;
+    render();
+  }
+  function smartServerSubtitle(item) {
+    var r=smartServerSamples[item.url], age=r?Date.now()-r.time:-1;
+    if(!r||r.scope!==scopeRevision||age<0||age>=SMART_SERVER_COOLDOWN)return '';
+    return r.compatible&&r.median!==null?'Отклик '+r.median+' мс · '+r.successes+'/3 ответов':'Отклик не подтверждён';
+  }
+  function installSmartServer() {
+    if(smartModeAndroid()){
+      Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:SMART_SERVER,type:'button'},field:{
+        name:'Умный выбор сервера',description:'Настраивается в приложении CrabServer TV.'
+      },onRender:function(item){nativeSmartRow=element(item);renderNativeSmartMode();refreshNativeSmartMode();},
+      onChange:function(){libraryNotice('Настраивается в приложении CrabServer TV.');refreshNativeSmartMode();}});
+    }else{
+      Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:SMART_SERVER,type:'trigger',default:false},field:{
+        name:'Умный выбор сервера',
+        description:'Автоматически выбирает наиболее отзывчивый домашний сервер. Локальный сервер в приоритете.'
+      },onChange:smartServerSettingChange});
+      if(smartServerEnabled()&&!smartServerConsent())smartServerDisable();
+    }
+    if(Lampa.Storage.listener&&Lampa.Storage.listener.follow)Lampa.Storage.listener.follow('change',function(e){
+      if(!e||smartServerOwnedWrite)return;
+      if(smartModeAndroid()&&nativeModeRead&&!nativeModeFresh()&&['torrserver_url','torrserver_url_two','torrserver_use_link','torrserver_auth'].indexOf(e.name)>=0)nativeManualPending=true;
+      if(['torrserver_url','torrserver_url_two','torrserver_use_link','torrserver_auth'].indexOf(e.name)>=0 && (smartServerRequested()||smartModeAndroid()&&smartGuardRead())) {
+        // If a Storage implementation dispatches delayed events, our verified
+        // current snapshot identifies our own completed write as well.
+        if(!smartServerConsent())smartServerDisable();
+      }
+    });
+    if(Lampa.Player&&Lampa.Player.listener&&Lampa.Player.listener.follow)
+      ['create','start','ready','external','destroy','close'].forEach(function(event){Lampa.Player.listener.follow(event,function(){smartServerStop('playback');});});
+    if(window.document&&window.document.addEventListener)window.document.addEventListener('visibilitychange',function(){
+      if(window.document.hidden){smartServerStop('hidden');if(smartModeAndroid())nativeSmartModeAt=-1;}
+      else if(smartModeAndroid())refreshNativeSmartMode().then(function(mode){if(mode)smartServerStartup();});
+    });
   }
 
   // The card shortcut opens only the user's already-populated local library.
@@ -1561,6 +2496,58 @@
     }
     render();
   }
+  // Keep only a boolean, never titles, hashes, filenames or a local copy of
+  // the library. One bounded read-only action:list for a verified current server.
+  var libraryPresence=null, libraryPresenceJob=null, libraryVerifiedUrl='', libraryVerifiedAt=0;
+  var LIBRARY_TTL=30000;
+  function libraryPresenceScope() {
+    var url=activeLibraryServer();
+    if(!url || String(Lampa.Storage.get('torrserver_auth',false))==='true' ||
+       !libraryEnabled() || !libraryCapable() || !internalClientEnabled() ||
+       window.document&&window.document.hidden)return '';
+    var verified=(current.state==='online' && current.kind==='CrabServer' && current.url===url) ||
+       (libraryVerifiedUrl===url && Date.now()-libraryVerifiedAt>=0 && Date.now()-libraryVerifiedAt<LIBRARY_TTL);
+    return verified?url+'|'+scopeRevision:'';
+  }
+  function libraryPresenceKnown() {
+    var key=libraryPresenceScope(), age=libraryPresence?Date.now()-libraryPresence.at:-1;
+    return !!key&&!!libraryPresence&&libraryPresence.key===key&&age>=0&&age<LIBRARY_TTL&&libraryPresence.hasFiles;
+  }
+  function invalidateLibraryPresence() {
+    if(libraryPresenceJob){libraryPresenceJob.controller.abort();libraryPresenceJob=null;}
+    libraryPresence=null;libraryVerifiedUrl='';libraryVerifiedAt=0;
+  }
+  function refreshLibraryPresence() {
+    var key=libraryPresenceScope(), url=activeLibraryServer();
+    if(!key || typeof AbortController!=='function' || typeof TextDecoder!=='function'||typeof fetch!=='function')return Promise.resolve(false);
+    var age=libraryPresence?Date.now()-libraryPresence.at:-1;
+    if(libraryPresence&&libraryPresence.key===key&&age>=0&&age<LIBRARY_TTL)return Promise.resolve(libraryPresence.hasFiles);
+    if(libraryPresenceJob && libraryPresenceJob.key===key)return libraryPresenceJob.promise;
+    if(libraryPresenceJob)libraryPresenceJob.controller.abort();
+    var controller=new AbortController(), job={key:key,controller:controller}, timer;
+    function parse(response) {
+      if(!response||response.kind!=='response'||response.url!==url+'/torrents'||response.redirected!==false||response.status!==200||
+         typeof response.body!=='string'||response.body.length>262144)return false;
+      try {
+        var entries=JSON.parse(response.body);
+        return Array.isArray(entries)&&entries.some(function(entry){return entry&&typeof entry.hash==='string'&&/^[a-f0-9]{40}$/i.test(entry.hash);});
+      } catch(ignore) {return false;}
+    }
+    var timeout=new Promise(function(resolve){timer=setTimeout(function(){controller.abort();resolve(false);},2200);});
+    job.promise=Promise.race([Promise.resolve().then(function(){
+      return boundedRequest(url+'/torrents','POST',{action:'list'},262144,controller.signal);
+    }).then(parse,function(){return false;}),timeout]).then(function(hasFiles){
+      clearTimeout(timer);
+      if(libraryPresenceJob!==job)return false;
+      libraryPresenceJob=null;
+      if(libraryPresenceScope()!==key)return false;
+      libraryPresence={key:key,hasFiles:!!hasFiles,at:Date.now()};
+      render();
+      return !!hasFiles;
+    });
+    libraryPresenceJob=job;
+    return job.promise;
+  }
   var libraryTicket = 0;
   function openLibrary(card, onVerified) {
     var ticket = ++libraryTicket,
@@ -1583,7 +2570,7 @@
     }
     function failed() {
       if (!stillActive()) return;
-      if (/^https?:\/\/(?:[a-z0-9-]+\.)*bylampa\.online\.?(?::[0-9]+)?$/i.test(currentWebOrigin())) libraryNotice('Проверьте WAF CrabServer: ядро 0.4.0 блокирует домен byLampa.');else libraryNotice('CrabServer недоступен из Lampa. Проверьте адрес и разрешение доступа');
+      libraryNotice(originHelp());
     }
     // Browser/WebView probe only, not the native companion. Never alter the active settings.
     probe(url, function (result) {
@@ -1612,17 +2599,22 @@
           return;
         }
         if (!requireInternalClient()) return;
+        libraryVerifiedUrl=url;libraryVerifiedAt=Date.now();
         if (typeof onVerified === 'function') {
           onVerified();
           return;
         }
-        if (Lampa.Router && typeof Lampa.Router.call === 'function') Lampa.Router.call('mytorrents', {
+        // Direct library entry is offered only for confirmed nonempty data.
+        refreshLibraryPresence().then(function(hasFiles){
+          if(!stillActive()||!hasFiles)return;
+          if (Lampa.Router && typeof Lampa.Router.call === 'function') Lampa.Router.call('mytorrents', {
           title: 'Моя библиотека CrabServer'
         });else Lampa.Activity.push({
           url: '',
           title: 'Моя библиотека CrabServer',
           component: 'mytorrents',
           page: 1
+        });
         });
       }
       try {
@@ -1690,22 +2682,22 @@
   }
   function pairRequest(path, done) {
     if (!nativeAvailable() || !/^\/pair\/(start\/[0-4]|(?:poll|cancel)\/[0-9a-f]{32})$/.test(path)) {
-      done(null);
+      done(null,'no-bridge');
       return;
     }
     var endpoint = 'http://127.0.0.1:8091' + path,
       ended = false,
       req,
       timer;
-    function finish(body) {
+    function finish(body,reason) {
       if (ended) return;
       ended = true;
       clearTimeout(timer);
       if (req && req.clear) req.clear();
-      done(body);
+      done(body,reason);
     }
     timer = setTimeout(function () {
-      finish(null);
+      finish(null,'transport');
     }, 2500);
     try {
       req = new Lampa.Reguest();
@@ -1713,13 +2705,13 @@
       req.native(endpoint, function (res) {
         try {
           if (typeof res === 'string') res = JSON.parse(res);
-          if (!res || res.currentUrl !== endpoint || typeof res.body !== 'string' || res.body.length > 4096) return finish(null);
+          if (!res || res.currentUrl !== endpoint || typeof res.body !== 'string' || res.body.length > 4096) return finish(null,'response');
           finish(JSON.parse(res.body));
         } catch (e) {
-          finish(null);
+          finish(null,'response');
         }
-      }, function () {
-        finish(null);
+      }, function (err) {
+        finish(null,err&&Number(err.status||err.code)===404?'response':'transport');
       }, null, {
         method: 'GET',
         type: 'GET',
@@ -1729,7 +2721,7 @@
         headers: {}
       });
     } catch (e) {
-      finish(null);
+      finish(null,'transport');
     }
   }
   function pairingSession(data, slot) {
@@ -1822,32 +2814,25 @@
       }
     });
   }
+  function remoteParserFallback(reason) {
+    var message=reason==='no-bridge'?'Для общей формы нужен CrabServer TV на этом Android-устройстве и совместимая Lampa.':
+      reason==='transport'?'Нет связи с приложением CrabServer TV. Откройте приложение, проверьте домашнюю сеть и повторите.':
+      'Не удалось открыть общую форму. Проверьте работу CrabServer TV и домашнюю Wi-Fi/Ethernet сеть.';
+    libraryNotice(message+' Сохранённые адреса не изменены.');
+    if(!Lampa.Select||typeof Lampa.Select.show!=='function')return;
+    function back(){if(Lampa.Controller&&Lampa.Controller.toggle)Lampa.Controller.toggle('settings_component');}
+    var items=[{title:'Повторить подключение',subtitle:message,value:'retry'}];
+    if(Lampa.Input&&typeof Lampa.Input.edit==='function')items.push({title:'Настроить адреса вручную',subtitle:'Запасной способ, сохранённые адреса останутся',value:'manual'});
+    Lampa.Select.show({title:'Общая форма недоступна',items:items,onBack:back,onSelect:function(a){
+      back();if(a.value==='retry')remoteParserMenu();else if(a.value==='manual')manageParserFields();
+    }});
+  }
   function remoteParserMenu() {
+    if(remotePairBusy||profileBusy){libraryNotice('Завершите текущую настройку.');return;}
     if (!nativeAvailable() || !Lampa.Modal || typeof Lampa.Modal.open !== 'function' || !Lampa.Select || typeof window.$ !== 'function') {
-      libraryNotice('Для ввода с ПК требуется CrabServer TV и Android-клиент Lampa. Обновите приложение до версии 1.0.2.');
-      return;
+      remoteParserFallback('no-bridge');return;
     }
-    if (remotePairBusy) return;
-    startRemoteParser(4, function () {
-      var items = USER_PARSER_KEYS.map(function (k, i) {
-        return {
-          title: 'Мой парсер ' + (i + 1),
-          subtitle: escapeText(userParserUrl(Lampa.Storage.get(k, '')) || 'Пусто'),
-          value: i
-        };
-      });
-      Lampa.Select.show({
-        title: 'Ввод по одному (нужен CrabServer TV 0.1.13 для всех четырёх)',
-        items: items,
-        onBack: function () {
-          Lampa.Controller.toggle('settings_component');
-        },
-        onSelect: function (a) {
-          Lampa.Controller.toggle('settings_component');
-          if (Number.isInteger(a.value) && a.value >= 0 && a.value < 4) startRemoteParser(a.value);
-        }
-      });
-    });
+    startRemoteParser(4,remoteParserFallback);
   }
   function batchChanges(res) {
     if (!res || res.slot !== 4 || !Array.isArray(res.values) || res.values.length !== 4) return null;
@@ -1946,32 +2931,25 @@
       finish();
       libraryNotice(text);
     }
-    pairRequest('/pair/start/' + slot, function (raw) {
+    pairRequest('/pair/start/' + slot, function (raw,reason) {
       session = pairingSession(raw, slot);
       if (!session) {
         if (typeof onUnsupported === 'function') {
           finish();
-          onUnsupported();
+          onUnsupported(reason||'response');
         } else fail('Запустите CrabServer TV. Нужна домашняя Wi-Fi или Ethernet сеть.');
         return;
       }
-      var box = window.$('<div style="text-align:center;line-height:1.6"><div class="cs-pair-qr" style="width:220px;max-width:100%;margin:0 auto;background:white;color:black"></div><div class="cs-pair-address" style="font-size:1.15em;word-break:break-all"></div><div class="cs-pair-code" style="font-size:1.4em;font-weight:bold"></div><div class="cs-pair-state">Откройте адрес на ПК или сканируйте QR телефоном. Введите нужные ссылки.</div><div><span class="cs-pair-ttl"></span> · Только домашняя сеть · Не вводите пароли или ключи.</div></div>');
+      var box=transferQrBox('pair',false);
       var page = session.url + '?code=' + session.code;
-      box.find('.cs-pair-ttl').text(session.ttlSeconds === 300 ? '5 минут' : '2 минуты');
-      box.find('.cs-pair-address').text(session.url);
-      box.find('.cs-pair-code').text('Код: ' + session.code);
-      try {
-        if (Lampa.Utils && typeof Lampa.Utils.qrcode === 'function') {
-          Lampa.Utils.qrcode(page, box.find('.cs-pair-qr'));
-          box.find('.cs-pair-qr svg').css({
-            width: '100%',
-            height: 'auto'
-          });
-        }
-      } catch (e) {}
+      box.find('.cs-pair-ttl').text((session.ttlSeconds===300?'5 минут':'2 минуты')+' · Только домашняя сеть');
+      box.find('.cs-pair-address').text('Адрес для браузера: '+session.url);
+      box.find('.cs-pair-code').text('Одноразовый код: '+session.code);
+      box.find('.cs-pair-status').text('Откройте QR или адрес на телефоне/ПК. Введите до четырёх адресов без ключей.');
+      if(!profileRenderQr(box.find('.cs-pair-qr'),page))box.find('.cs-pair-status').text('QR не отобразился. Откройте показанный адрес и введите код.');
       modalOpen = true;
       Lampa.Modal.open({
-        title: slot === 4 ? 'Ввод с ПК или телефона' : 'Мой парсер ' + (slot + 1) + ' · ПК или телефон',
+        title: slot === 4 ? 'Настроить парсеры с ПК или телефона' : 'Мой парсер ' + (slot + 1) + ' · ПК или телефон',
         html: box,
         size: 'medium',
         align: 'center',
@@ -2053,6 +3031,2737 @@
       }
       timer = setTimeout(poll, 1000);
     });
+  }
+  // Portable profile: only fixed display preferences and separately chosen
+  // public/base parser origins. Never copy Lampa's storage dump, native slots,
+  // credentials, selected server/player, auto modes, measurements or history.
+  var PROFILE_ENTRIES = [
+    {key: LIBRARY_BUTTON, title:'Кнопка просмотра в карточке'},
+    {key: 'crabserver_local_mediainfo', title:'MediaInfo в списке файлов'},
+    {key: 'crabserver_card_type_info', title:'Тип карточки и сведения о сериале'}
+  ];
+  var PROFILE_MAX = 1620, profileBusy = false;
+  function profileOrigin(value) {
+    if (typeof value !== 'string' || value.length > 200) return '';
+    var s = value, m = /^(https?):\/\/([a-z0-9.-]+)(?::([1-9][0-9]{0,4}))?$/.exec(s);
+    if (!m || m[0]!==s) return '';
+    if (m[3] && (+m[3] > 65535 || +m[3] === (m[1] === 'http' ? 80 : 443))) return '';
+    var h = m[2], parts = h.split('.'), privateIp = false;
+    if (/^[0-9.]+$/.test(h)) {
+      if (parts.length !== 4 || !parts.every(function(p){return /^(0|[1-9][0-9]{0,2})$/.test(p) && +p <= 255;})) return '';
+      var a=+parts[0], b=+parts[1];
+      if (!a || a===127 || a>=224 || a===169&&b===254) return '';
+      privateIp=a===10 || a===192&&b===168 || a===172&&b>=16&&b<=31;
+    } else {
+      if(parts.length<2 || !/^[a-z][a-z0-9-]*$/.test(parts[parts.length-1]) ||
+         !parts.every(function(p){return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(p);}) ||
+         h==='localhost' || /\.localhost$/.test(h)) return '';
+    }
+    return m[1]==='http'&&!privateIp ? '' : s;
+  }
+  function profileStoredOrigin(value) {
+    // A single trailing slash is equivalent to an origin. Never strip a path.
+    return typeof value === 'string' ? profileOrigin(value.trim().replace(/\/$/,'')) : '';
+  }
+  function encodeProfile(p) {
+    if(!p||!Array.isArray(p.flags)||p.flags.length!==3||!Array.isArray(p.origins)||p.origins.length!==4) return '';
+    if(!p.flags.every(function(x){return typeof x==='boolean';})) return '';
+    var seen=Object.create(null), fields=[];
+    for(var i=0;i<4;i++){
+      var o=p.origins[i];
+      if(o===''){fields.push('-');continue;}
+      if(!profileOrigin(o)||seen[o])return '';
+      seen[o]=true;
+      var hex='';
+      for(var j=0;j<o.length;j++){var n=o.charCodeAt(j).toString(16);hex+=(n.length===1?'0':'')+n;}
+      fields.push(hex);
+    }
+    var code='CS1.'+p.flags.map(function(v){return v?'1':'0';}).join('')+'.'+fields.join('.');
+    return code.length<=PROFILE_MAX?code:'';
+  }
+  function decodeProfile(code) {
+    if(typeof code!=='string'||code.length>PROFILE_MAX||!/^CS1\.[01]{3}(?:\.(?:-|[a-f0-9]{2,400})){4}$/.test(code))return null;
+    var parts=code.split('.'), origins=[],seen=Object.create(null);
+    for(var i=0;i<4;i++){
+      var h=parts[i+2];if(h==='-'){origins.push('');continue;}if(h.length%2)return null;
+      var o='';for(var j=0;j<h.length;j+=2){var n=parseInt(h.slice(j,j+2),16);if(n<33||n>126)return null;o+=String.fromCharCode(n);}
+      if(profileOrigin(o)!==o||seen[o])return null;seen[o]=true;origins.push(o);
+    }
+    var p={flags:parts[1].split('').map(function(v){return v==='1';}),origins:origins};
+    return encodeProfile(p)===code?p:null;
+  }
+  function profileFlag(v,index){return index===2?String(v)==='true':String(v)!=='false';}
+  function profileSnapshot() {
+    var p={
+      flags:PROFILE_ENTRIES.map(function(e){return Lampa.Storage.get(e.key,true);}),
+      parsers:USER_PARSER_KEYS.map(function(k){return Lampa.Storage.get(k,'');}),
+      auto:Lampa.Storage.get('crabserver_parser_auto_r31',false),
+      quality:Lampa.Storage.get('crabserver_card_quality',false)
+    };
+    // These scalar values only; no native parser credentials or other settings.
+    p.signature=JSON.stringify(p.flags.concat(p.parsers).concat([p.auto,p.quality]).map(function(x){return [typeof x,String(x)];}));
+    return p;
+  }
+  function profileFromSnapshot(snapshot,selected) {
+    var seen=Object.create(null),origins=snapshot.parsers.map(function(raw,i){
+      var v=selected[i]?profileStoredOrigin(raw):'';
+      if(!v||seen[v])return '';seen[v]=true;return v;
+    });
+    return {flags:snapshot.flags.map(profileFlag),origins:origins};
+  }
+  function profileRows(p){
+    var rows=PROFILE_ENTRIES.map(function(e,i){return {title:e.title,value:p.flags[i]?'Да':'Нет'};});
+    p.origins.forEach(function(v,i){if(v)rows.push({title:'Мой парсер '+(i+1),value:v});});
+    if(!p.origins.some(Boolean))rows.push({title:'Адреса парсеров',value:'Не включены'});
+    return rows;
+  }
+  function profileIdle(){
+    try{return !(window.document&&window.document.hidden) &&
+      !(Lampa.Player&&typeof Lampa.Player.opened==='function'&&Lampa.Player.opened());}
+    catch(e){return false;}
+  }
+  function profileImportPlan(p,before){
+    var rows=profileRows(p),writes=[];
+    PROFILE_ENTRIES.forEach(function(e,i){
+      var old=profileFlag(before.flags[i],i),value=p.flags[i];
+      rows[i].value=(old?'Да':'Нет')+' → '+(value?'Да':'Нет');
+      if(old!==value)writes.push({key:e.key,value:value,old:before.flags[i]});
+    });
+    var guards=String(before.auto)==='true'||String(before.quality)==='true';
+    var known=Object.create(null);
+    before.parsers.forEach(function(raw){var o=profileStoredOrigin(raw);if(o)known[o]=true;});
+    var idx=PROFILE_ENTRIES.length;
+    p.origins.forEach(function(o,i){
+      if(!o)return;
+      var row=rows[idx++];
+      if(known[o])row.value+=' · уже есть';
+      else if(String(before.parsers[i]||'').trim())row.value+=' · поле занято, оставим как есть';
+      else if(guards)row.value+=' · пропуск: включено качество или автовыбор парсера';
+      else {row.value+=' · заполнить пустое поле';known[o]=true;writes.push({key:USER_PARSER_KEYS[i],value:o,old:before.parsers[i]});}
+    });
+    return {signature:before.signature,rows:rows,writes:writes};
+  }
+  function applyProfilePlan(plan) {
+    if(!profileIdle()||profileSnapshot().signature!==plan.signature)return false;
+    var attempted=[];
+    try{
+      plan.writes.forEach(function(w){
+        attempted.push(w);
+        Lampa.Storage.set(w.key,w.value);
+        if(String(Lampa.Storage.get(w.key,'__missing__'))!==String(w.value))throw new Error('not saved');
+      });
+      return true;
+    }catch(e){
+      // Restore only the values this transaction attempted to write. Do not
+      // overwrite an independent edit; Lampa Storage has no multi-key transaction.
+      attempted.reverse().forEach(function(w){try{
+        if(String(Lampa.Storage.get(w.key,'__missing__'))===String(w.value))Lampa.Storage.set(w.key,w.old);
+      }catch(ignore){}});
+      return false;
+    }
+  }
+  function profileRequest(path,done){
+    if(!nativeAvailable()||!/^\/profile\/(?:start|export\/CS1\.[01]{3}(?:\.(?:-|[a-f0-9]{2,400})){4}|(?:poll|confirm|cancel)\/[a-f0-9]{32})$/.test(path)||
+       path.length>PROFILE_MAX+16){done(null);return;}
+    var endpoint='http://127.0.0.1:8091'+path,ended=false,request,timer;
+    function finish(body){
+      if(ended)return;ended=true;clearTimeout(timer);
+      if(request&&request.clear)request.clear();done(body);
+    }
+    timer=setTimeout(function(){finish(null);},2500);
+    try{
+      request=new Lampa.Reguest();request.timeout(1800);
+      request.native(endpoint,function(res){
+        try{
+          if(typeof res==='string')res=JSON.parse(res);
+          if(!res||res.currentUrl!==endpoint||typeof res.body!=='string'||res.body.length>4096)return finish(null);
+          finish(JSON.parse(res.body));
+        }catch(e){finish(null);}
+      },function(){finish(null);},null,{method:'GET',type:'GET',dataType:'json',returnHeaders:true,timeout:1800,headers:{}});
+    }catch(e){finish(null);}
+  }
+  function profileSession(raw,mode){
+    if(!raw||raw.protocol!==1||raw.mode!==mode||raw.ttlSeconds!==300||
+       typeof raw.code!=='string'||!/^\d{8}$/.test(raw.code)||typeof raw.ticket!=='string'||!/^[a-f0-9]{32}$/.test(raw.ticket)||
+       typeof raw.url!=='string'||!raw.url.endsWith('/'))return null;
+    var base=companionAddress(raw.url.slice(0,-1));
+    return base&&base.indexOf('127.')!==7?{url:base+'/',ticket:raw.ticket,code:raw.code}:null;
+  }
+  function profileNow(){
+    return typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();
+  }
+  function profileReturn(){if(Lampa.Controller&&Lampa.Controller.toggle)Lampa.Controller.toggle('settings_component');}
+  function profilePreview(title,rows,message,approveLabel,approve,cancel){
+    var box=window.$('<div style="line-height:1.55;word-break:break-word"></div>');
+    rows.forEach(function(r){
+      var row=window.$('<div style="padding:.45em 0;border-bottom:1px solid rgba(255,255,255,.1)"><div style="font-weight:bold"></div><div style="opacity:.85"></div></div>');
+      row.children().eq(0).text(r.title);row.children().eq(1).text(r.value);box.append(row);
+    });
+    box.append(window.$('<p style="font-size:.9em;opacity:.8;padding-top:.45em"></p>').text(message));
+    var closed=false;
+    function close(){
+      if(closed)return false;closed=true;Lampa.Modal.close();profileReturn();return true;
+    }
+    Lampa.Modal.open({title:title,html:box,size:'medium',align:'center',onBack:function(){if(close())cancel();},
+      buttons:[{name:approveLabel,onSelect:function(){if(close())approve();}},{name:'Отмена',onSelect:function(){if(close())cancel();}}]});
+    return close;
+  }
+  // Offline QR encoder, MIT licensed; kept private, lazy and ASCII bounded.
+  // Source: https://github.com/kazuhikoarase/qrcode-generator/blob/master/js/dist/qrcode.js
+  // Git blob df13f829bf41f36b82f0ed85751ed3b4c39cfeb8, UMD export removed to avoid
+  // altering another plugin's global qrcode or module.exports.
+  /*
+MIT License
+
+Copyright (c) 2009 Kazuhiko Arase
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+  */
+  var profileQrEncoder=null;
+  function profileQrFactory(){
+//---------------------------------------------------------------------
+//
+// QR Code Generator for JavaScript
+//
+// Copyright (c) 2009 Kazuhiko Arase
+//
+// URL: http://www.d-project.com/
+//
+// Licensed under the MIT license:
+//  http://www.opensource.org/licenses/mit-license.php
+//
+// The word 'QR Code' is registered trademark of
+// DENSO WAVE INCORPORATED
+//  http://www.denso-wave.com/qrcode/faqpatent-e.html
+//
+//---------------------------------------------------------------------
+
+var qrcode = function() {
+
+  //---------------------------------------------------------------------
+  // qrcode
+  //---------------------------------------------------------------------
+
+  /**
+   * qrcode
+   * @param typeNumber 1 to 40
+   * @param errorCorrectionLevel 'L','M','Q','H'
+   */
+  var qrcode = function(typeNumber, errorCorrectionLevel) {
+
+    var PAD0 = 0xEC;
+    var PAD1 = 0x11;
+
+    var _typeNumber = typeNumber;
+    var _errorCorrectionLevel = QRErrorCorrectionLevel[errorCorrectionLevel];
+    var _modules = null;
+    var _moduleCount = 0;
+    var _dataCache = null;
+    var _dataList = [];
+
+    var _this = {};
+
+    var makeImpl = function(test, maskPattern) {
+
+      _moduleCount = _typeNumber * 4 + 17;
+      _modules = function(moduleCount) {
+        var modules = new Array(moduleCount);
+        for (var row = 0; row < moduleCount; row += 1) {
+          modules[row] = new Array(moduleCount);
+          for (var col = 0; col < moduleCount; col += 1) {
+            modules[row][col] = null;
+          }
+        }
+        return modules;
+      }(_moduleCount);
+
+      setupPositionProbePattern(0, 0);
+      setupPositionProbePattern(_moduleCount - 7, 0);
+      setupPositionProbePattern(0, _moduleCount - 7);
+      setupPositionAdjustPattern();
+      setupTimingPattern();
+      setupTypeInfo(test, maskPattern);
+
+      if (_typeNumber >= 7) {
+        setupTypeNumber(test);
+      }
+
+      if (_dataCache == null) {
+        _dataCache = createData(_typeNumber, _errorCorrectionLevel, _dataList);
+      }
+
+      mapData(_dataCache, maskPattern);
+    };
+
+    var setupPositionProbePattern = function(row, col) {
+
+      for (var r = -1; r <= 7; r += 1) {
+
+        if (row + r <= -1 || _moduleCount <= row + r) continue;
+
+        for (var c = -1; c <= 7; c += 1) {
+
+          if (col + c <= -1 || _moduleCount <= col + c) continue;
+
+          if ( (0 <= r && r <= 6 && (c == 0 || c == 6) )
+              || (0 <= c && c <= 6 && (r == 0 || r == 6) )
+              || (2 <= r && r <= 4 && 2 <= c && c <= 4) ) {
+            _modules[row + r][col + c] = true;
+          } else {
+            _modules[row + r][col + c] = false;
+          }
+        }
+      }
+    };
+
+    var getBestMaskPattern = function() {
+
+      var minLostPoint = 0;
+      var pattern = 0;
+
+      for (var i = 0; i < 8; i += 1) {
+
+        makeImpl(true, i);
+
+        var lostPoint = QRUtil.getLostPoint(_this);
+
+        if (i == 0 || minLostPoint > lostPoint) {
+          minLostPoint = lostPoint;
+          pattern = i;
+        }
+      }
+
+      return pattern;
+    };
+
+    var setupTimingPattern = function() {
+
+      for (var r = 8; r < _moduleCount - 8; r += 1) {
+        if (_modules[r][6] != null) {
+          continue;
+        }
+        _modules[r][6] = (r % 2 == 0);
+      }
+
+      for (var c = 8; c < _moduleCount - 8; c += 1) {
+        if (_modules[6][c] != null) {
+          continue;
+        }
+        _modules[6][c] = (c % 2 == 0);
+      }
+    };
+
+    var setupPositionAdjustPattern = function() {
+
+      var pos = QRUtil.getPatternPosition(_typeNumber);
+
+      for (var i = 0; i < pos.length; i += 1) {
+
+        for (var j = 0; j < pos.length; j += 1) {
+
+          var row = pos[i];
+          var col = pos[j];
+
+          if (_modules[row][col] != null) {
+            continue;
+          }
+
+          for (var r = -2; r <= 2; r += 1) {
+
+            for (var c = -2; c <= 2; c += 1) {
+
+              if (r == -2 || r == 2 || c == -2 || c == 2
+                  || (r == 0 && c == 0) ) {
+                _modules[row + r][col + c] = true;
+              } else {
+                _modules[row + r][col + c] = false;
+              }
+            }
+          }
+        }
+      }
+    };
+
+    var setupTypeNumber = function(test) {
+
+      var bits = QRUtil.getBCHTypeNumber(_typeNumber);
+
+      for (var i = 0; i < 18; i += 1) {
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+        _modules[Math.floor(i / 3)][i % 3 + _moduleCount - 8 - 3] = mod;
+      }
+
+      for (var i = 0; i < 18; i += 1) {
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+        _modules[i % 3 + _moduleCount - 8 - 3][Math.floor(i / 3)] = mod;
+      }
+    };
+
+    var setupTypeInfo = function(test, maskPattern) {
+
+      var data = (_errorCorrectionLevel << 3) | maskPattern;
+      var bits = QRUtil.getBCHTypeInfo(data);
+
+      // vertical
+      for (var i = 0; i < 15; i += 1) {
+
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+
+        if (i < 6) {
+          _modules[i][8] = mod;
+        } else if (i < 8) {
+          _modules[i + 1][8] = mod;
+        } else {
+          _modules[_moduleCount - 15 + i][8] = mod;
+        }
+      }
+
+      // horizontal
+      for (var i = 0; i < 15; i += 1) {
+
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+
+        if (i < 8) {
+          _modules[8][_moduleCount - i - 1] = mod;
+        } else if (i < 9) {
+          _modules[8][15 - i - 1 + 1] = mod;
+        } else {
+          _modules[8][15 - i - 1] = mod;
+        }
+      }
+
+      // fixed module
+      _modules[_moduleCount - 8][8] = (!test);
+    };
+
+    var mapData = function(data, maskPattern) {
+
+      var inc = -1;
+      var row = _moduleCount - 1;
+      var bitIndex = 7;
+      var byteIndex = 0;
+      var maskFunc = QRUtil.getMaskFunction(maskPattern);
+
+      for (var col = _moduleCount - 1; col > 0; col -= 2) {
+
+        if (col == 6) col -= 1;
+
+        while (true) {
+
+          for (var c = 0; c < 2; c += 1) {
+
+            if (_modules[row][col - c] == null) {
+
+              var dark = false;
+
+              if (byteIndex < data.length) {
+                dark = ( ( (data[byteIndex] >>> bitIndex) & 1) == 1);
+              }
+
+              var mask = maskFunc(row, col - c);
+
+              if (mask) {
+                dark = !dark;
+              }
+
+              _modules[row][col - c] = dark;
+              bitIndex -= 1;
+
+              if (bitIndex == -1) {
+                byteIndex += 1;
+                bitIndex = 7;
+              }
+            }
+          }
+
+          row += inc;
+
+          if (row < 0 || _moduleCount <= row) {
+            row -= inc;
+            inc = -inc;
+            break;
+          }
+        }
+      }
+    };
+
+    var createBytes = function(buffer, rsBlocks) {
+
+      var offset = 0;
+
+      var maxDcCount = 0;
+      var maxEcCount = 0;
+
+      var dcdata = new Array(rsBlocks.length);
+      var ecdata = new Array(rsBlocks.length);
+
+      for (var r = 0; r < rsBlocks.length; r += 1) {
+
+        var dcCount = rsBlocks[r].dataCount;
+        var ecCount = rsBlocks[r].totalCount - dcCount;
+
+        maxDcCount = Math.max(maxDcCount, dcCount);
+        maxEcCount = Math.max(maxEcCount, ecCount);
+
+        dcdata[r] = new Array(dcCount);
+
+        for (var i = 0; i < dcdata[r].length; i += 1) {
+          dcdata[r][i] = 0xff & buffer.getBuffer()[i + offset];
+        }
+        offset += dcCount;
+
+        var rsPoly = QRUtil.getErrorCorrectPolynomial(ecCount);
+        var rawPoly = qrPolynomial(dcdata[r], rsPoly.getLength() - 1);
+
+        var modPoly = rawPoly.mod(rsPoly);
+        ecdata[r] = new Array(rsPoly.getLength() - 1);
+        for (var i = 0; i < ecdata[r].length; i += 1) {
+          var modIndex = i + modPoly.getLength() - ecdata[r].length;
+          ecdata[r][i] = (modIndex >= 0)? modPoly.getAt(modIndex) : 0;
+        }
+      }
+
+      var totalCodeCount = 0;
+      for (var i = 0; i < rsBlocks.length; i += 1) {
+        totalCodeCount += rsBlocks[i].totalCount;
+      }
+
+      var data = new Array(totalCodeCount);
+      var index = 0;
+
+      for (var i = 0; i < maxDcCount; i += 1) {
+        for (var r = 0; r < rsBlocks.length; r += 1) {
+          if (i < dcdata[r].length) {
+            data[index] = dcdata[r][i];
+            index += 1;
+          }
+        }
+      }
+
+      for (var i = 0; i < maxEcCount; i += 1) {
+        for (var r = 0; r < rsBlocks.length; r += 1) {
+          if (i < ecdata[r].length) {
+            data[index] = ecdata[r][i];
+            index += 1;
+          }
+        }
+      }
+
+      return data;
+    };
+
+    var createData = function(typeNumber, errorCorrectionLevel, dataList) {
+
+      var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, errorCorrectionLevel);
+
+      var buffer = qrBitBuffer();
+
+      for (var i = 0; i < dataList.length; i += 1) {
+        var data = dataList[i];
+        buffer.put(data.getMode(), 4);
+        buffer.put(data.getLength(), QRUtil.getLengthInBits(data.getMode(), typeNumber) );
+        data.write(buffer);
+      }
+
+      // calc num max data.
+      var totalDataCount = 0;
+      for (var i = 0; i < rsBlocks.length; i += 1) {
+        totalDataCount += rsBlocks[i].dataCount;
+      }
+
+      if (buffer.getLengthInBits() > totalDataCount * 8) {
+        throw 'code length overflow. ('
+          + buffer.getLengthInBits()
+          + '>'
+          + totalDataCount * 8
+          + ')';
+      }
+
+      // end code
+      if (buffer.getLengthInBits() + 4 <= totalDataCount * 8) {
+        buffer.put(0, 4);
+      }
+
+      // padding
+      while (buffer.getLengthInBits() % 8 != 0) {
+        buffer.putBit(false);
+      }
+
+      // padding
+      while (true) {
+
+        if (buffer.getLengthInBits() >= totalDataCount * 8) {
+          break;
+        }
+        buffer.put(PAD0, 8);
+
+        if (buffer.getLengthInBits() >= totalDataCount * 8) {
+          break;
+        }
+        buffer.put(PAD1, 8);
+      }
+
+      return createBytes(buffer, rsBlocks);
+    };
+
+    _this.addData = function(data, mode) {
+
+      mode = mode || 'Byte';
+
+      var newData = null;
+
+      switch(mode) {
+      case 'Numeric' :
+        newData = qrNumber(data);
+        break;
+      case 'Alphanumeric' :
+        newData = qrAlphaNum(data);
+        break;
+      case 'Byte' :
+        newData = qr8BitByte(data);
+        break;
+      case 'Kanji' :
+        newData = qrKanji(data);
+        break;
+      default :
+        throw 'mode:' + mode;
+      }
+
+      _dataList.push(newData);
+      _dataCache = null;
+    };
+
+    _this.isDark = function(row, col) {
+      if (row < 0 || _moduleCount <= row || col < 0 || _moduleCount <= col) {
+        throw row + ',' + col;
+      }
+      return _modules[row][col];
+    };
+
+    _this.getModuleCount = function() {
+      return _moduleCount;
+    };
+
+    _this.make = function() {
+      if (_typeNumber < 1) {
+        var typeNumber = 1;
+
+        for (; typeNumber < 40; typeNumber++) {
+          var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, _errorCorrectionLevel);
+          var buffer = qrBitBuffer();
+
+          for (var i = 0; i < _dataList.length; i++) {
+            var data = _dataList[i];
+            buffer.put(data.getMode(), 4);
+            buffer.put(data.getLength(), QRUtil.getLengthInBits(data.getMode(), typeNumber) );
+            data.write(buffer);
+          }
+
+          var totalDataCount = 0;
+          for (var i = 0; i < rsBlocks.length; i++) {
+            totalDataCount += rsBlocks[i].dataCount;
+          }
+
+          if (buffer.getLengthInBits() <= totalDataCount * 8) {
+            break;
+          }
+        }
+
+        _typeNumber = typeNumber;
+      }
+
+      makeImpl(false, getBestMaskPattern() );
+    };
+
+    _this.createTableTag = function(cellSize, margin) {
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      var qrHtml = '';
+
+      qrHtml += '<table style="';
+      qrHtml += ' border-width: 0px; border-style: none;';
+      qrHtml += ' border-collapse: collapse;';
+      qrHtml += ' padding: 0px; margin: ' + margin + 'px;';
+      qrHtml += '">';
+      qrHtml += '<tbody>';
+
+      for (var r = 0; r < _this.getModuleCount(); r += 1) {
+
+        qrHtml += '<tr>';
+
+        for (var c = 0; c < _this.getModuleCount(); c += 1) {
+          qrHtml += '<td style="';
+          qrHtml += ' border-width: 0px; border-style: none;';
+          qrHtml += ' border-collapse: collapse;';
+          qrHtml += ' padding: 0px; margin: 0px;';
+          qrHtml += ' width: ' + cellSize + 'px;';
+          qrHtml += ' height: ' + cellSize + 'px;';
+          qrHtml += ' background-color: ';
+          qrHtml += _this.isDark(r, c)? '#000000' : '#ffffff';
+          qrHtml += ';';
+          qrHtml += '"/>';
+        }
+
+        qrHtml += '</tr>';
+      }
+
+      qrHtml += '</tbody>';
+      qrHtml += '</table>';
+
+      return qrHtml;
+    };
+
+    _this.createSvgTag = function(cellSize, margin, alt, title) {
+
+      var opts = {};
+      if (typeof arguments[0] == 'object') {
+        // Called by options.
+        opts = arguments[0];
+        // overwrite cellSize and margin.
+        cellSize = opts.cellSize;
+        margin = opts.margin;
+        alt = opts.alt;
+        title = opts.title;
+      }
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      // Compose alt property surrogate
+      alt = (typeof alt === 'string') ? {text: alt} : alt || {};
+      alt.text = alt.text || null;
+      alt.id = (alt.text) ? alt.id || 'qrcode-description' : null;
+
+      // Compose title property surrogate
+      title = (typeof title === 'string') ? {text: title} : title || {};
+      title.text = title.text || null;
+      title.id = (title.text) ? title.id || 'qrcode-title' : null;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var c, mc, r, mr, qrSvg='', rect;
+
+      rect = 'l' + cellSize + ',0 0,' + cellSize +
+        ' -' + cellSize + ',0 0,-' + cellSize + 'z ';
+
+      qrSvg += '<svg version="1.1" xmlns="http://www.w3.org/2000/svg"';
+      qrSvg += !opts.scalable ? ' width="' + size + 'px" height="' + size + 'px"' : '';
+      qrSvg += ' viewBox="0 0 ' + size + ' ' + size + '" ';
+      qrSvg += ' preserveAspectRatio="xMinYMin meet"';
+      qrSvg += (title.text || alt.text) ? ' role="img" aria-labelledby="' +
+          escapeXml([title.id, alt.id].join(' ').trim() ) + '"' : '';
+      qrSvg += '>';
+      qrSvg += (title.text) ? '<title id="' + escapeXml(title.id) + '">' +
+          escapeXml(title.text) + '</title>' : '';
+      qrSvg += (alt.text) ? '<description id="' + escapeXml(alt.id) + '">' +
+          escapeXml(alt.text) + '</description>' : '';
+      qrSvg += '<rect width="100%" height="100%" fill="white" cx="0" cy="0"/>';
+      qrSvg += '<path d="';
+
+      for (r = 0; r < _this.getModuleCount(); r += 1) {
+        mr = r * cellSize + margin;
+        for (c = 0; c < _this.getModuleCount(); c += 1) {
+          if (_this.isDark(r, c) ) {
+            mc = c*cellSize+margin;
+            qrSvg += 'M' + mc + ',' + mr + rect;
+          }
+        }
+      }
+
+      qrSvg += '" stroke="transparent" fill="black"/>';
+      qrSvg += '</svg>';
+
+      return qrSvg;
+    };
+
+    _this.createDataURL = function(cellSize, margin) {
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var min = margin;
+      var max = size - margin;
+
+      return createDataURL(size, size, function(x, y) {
+        if (min <= x && x < max && min <= y && y < max) {
+          var c = Math.floor( (x - min) / cellSize);
+          var r = Math.floor( (y - min) / cellSize);
+          return _this.isDark(r, c)? 0 : 1;
+        } else {
+          return 1;
+        }
+      } );
+    };
+
+    _this.createImgTag = function(cellSize, margin, alt) {
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+
+      var img = '';
+      img += '<img';
+      img += '\u0020src="';
+      img += _this.createDataURL(cellSize, margin);
+      img += '"';
+      img += '\u0020width="';
+      img += size;
+      img += '"';
+      img += '\u0020height="';
+      img += size;
+      img += '"';
+      if (alt) {
+        img += '\u0020alt="';
+        img += escapeXml(alt);
+        img += '"';
+      }
+      img += '/>';
+
+      return img;
+    };
+
+    var escapeXml = function(s) {
+      var escaped = '';
+      for (var i = 0; i < s.length; i += 1) {
+        var c = s.charAt(i);
+        switch(c) {
+        case '<': escaped += '&lt;'; break;
+        case '>': escaped += '&gt;'; break;
+        case '&': escaped += '&amp;'; break;
+        case '"': escaped += '&quot;'; break;
+        default : escaped += c; break;
+        }
+      }
+      return escaped;
+    };
+
+    var _createHalfASCII = function(margin) {
+      var cellSize = 1;
+      margin = (typeof margin == 'undefined')? cellSize * 2 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var min = margin;
+      var max = size - margin;
+
+      var y, x, r1, r2, p;
+
+      var blocks = {
+        '██': '█',
+        '█ ': '▀',
+        ' █': '▄',
+        '  ': ' '
+      };
+
+      var blocksLastLineNoMargin = {
+        '██': '▀',
+        '█ ': '▀',
+        ' █': ' ',
+        '  ': ' '
+      };
+
+      var ascii = '';
+      for (y = 0; y < size; y += 2) {
+        r1 = Math.floor((y - min) / cellSize);
+        r2 = Math.floor((y + 1 - min) / cellSize);
+        for (x = 0; x < size; x += 1) {
+          p = '█';
+
+          if (min <= x && x < max && min <= y && y < max && _this.isDark(r1, Math.floor((x - min) / cellSize))) {
+            p = ' ';
+          }
+
+          if (min <= x && x < max && min <= y+1 && y+1 < max && _this.isDark(r2, Math.floor((x - min) / cellSize))) {
+            p += ' ';
+          }
+          else {
+            p += '█';
+          }
+
+          // Output 2 characters per pixel, to create full square. 1 character per pixels gives only half width of square.
+          ascii += (margin < 1 && y+1 >= max) ? blocksLastLineNoMargin[p] : blocks[p];
+        }
+
+        ascii += '\n';
+      }
+
+      if (size % 2 && margin > 0) {
+        return ascii.substring(0, ascii.length - size - 1) + Array(size+1).join('▀');
+      }
+
+      return ascii.substring(0, ascii.length-1);
+    };
+
+    _this.createASCII = function(cellSize, margin) {
+      cellSize = cellSize || 1;
+
+      if (cellSize < 2) {
+        return _createHalfASCII(margin);
+      }
+
+      cellSize -= 1;
+      margin = (typeof margin == 'undefined')? cellSize * 2 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var min = margin;
+      var max = size - margin;
+
+      var y, x, r, p;
+
+      var white = Array(cellSize+1).join('██');
+      var black = Array(cellSize+1).join('  ');
+
+      var ascii = '';
+      var line = '';
+      for (y = 0; y < size; y += 1) {
+        r = Math.floor( (y - min) / cellSize);
+        line = '';
+        for (x = 0; x < size; x += 1) {
+          p = 1;
+
+          if (min <= x && x < max && min <= y && y < max && _this.isDark(r, Math.floor((x - min) / cellSize))) {
+            p = 0;
+          }
+
+          // Output 2 characters per pixel, to create full square. 1 character per pixels gives only half width of square.
+          line += p ? white : black;
+        }
+
+        for (r = 0; r < cellSize; r += 1) {
+          ascii += line + '\n';
+        }
+      }
+
+      return ascii.substring(0, ascii.length-1);
+    };
+
+    _this.renderTo2dContext = function(context, cellSize) {
+      cellSize = cellSize || 2;
+      var length = _this.getModuleCount();
+      for (var row = 0; row < length; row++) {
+        for (var col = 0; col < length; col++) {
+          context.fillStyle = _this.isDark(row, col) ? 'black' : 'white';
+          context.fillRect(col * cellSize, row * cellSize, cellSize, cellSize);
+        }
+      }
+    }
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrcode.stringToBytes
+  //---------------------------------------------------------------------
+
+  qrcode.stringToBytesFuncs = {
+    'default' : function(s) {
+      var bytes = [];
+      for (var i = 0; i < s.length; i += 1) {
+        var c = s.charCodeAt(i);
+        bytes.push(c & 0xff);
+      }
+      return bytes;
+    }
+  };
+
+  qrcode.stringToBytes = qrcode.stringToBytesFuncs['default'];
+
+  //---------------------------------------------------------------------
+  // qrcode.createStringToBytes
+  //---------------------------------------------------------------------
+
+  /**
+   * @param unicodeData base64 string of byte array.
+   * [16bit Unicode],[16bit Bytes], ...
+   * @param numChars
+   */
+  qrcode.createStringToBytes = function(unicodeData, numChars) {
+
+    // create conversion map.
+
+    var unicodeMap = function() {
+
+      var bin = base64DecodeInputStream(unicodeData);
+      var read = function() {
+        var b = bin.read();
+        if (b == -1) throw 'eof';
+        return b;
+      };
+
+      var count = 0;
+      var unicodeMap = {};
+      while (true) {
+        var b0 = bin.read();
+        if (b0 == -1) break;
+        var b1 = read();
+        var b2 = read();
+        var b3 = read();
+        var k = String.fromCharCode( (b0 << 8) | b1);
+        var v = (b2 << 8) | b3;
+        unicodeMap[k] = v;
+        count += 1;
+      }
+      if (count != numChars) {
+        throw count + ' != ' + numChars;
+      }
+
+      return unicodeMap;
+    }();
+
+    var unknownChar = '?'.charCodeAt(0);
+
+    return function(s) {
+      var bytes = [];
+      for (var i = 0; i < s.length; i += 1) {
+        var c = s.charCodeAt(i);
+        if (c < 128) {
+          bytes.push(c);
+        } else {
+          var b = unicodeMap[s.charAt(i)];
+          if (typeof b == 'number') {
+            if ( (b & 0xff) == b) {
+              // 1byte
+              bytes.push(b);
+            } else {
+              // 2bytes
+              bytes.push(b >>> 8);
+              bytes.push(b & 0xff);
+            }
+          } else {
+            bytes.push(unknownChar);
+          }
+        }
+      }
+      return bytes;
+    };
+  };
+
+  //---------------------------------------------------------------------
+  // QRMode
+  //---------------------------------------------------------------------
+
+  var QRMode = {
+    MODE_NUMBER :    1 << 0,
+    MODE_ALPHA_NUM : 1 << 1,
+    MODE_8BIT_BYTE : 1 << 2,
+    MODE_KANJI :     1 << 3
+  };
+
+  //---------------------------------------------------------------------
+  // QRErrorCorrectionLevel
+  //---------------------------------------------------------------------
+
+  var QRErrorCorrectionLevel = {
+    L : 1,
+    M : 0,
+    Q : 3,
+    H : 2
+  };
+
+  //---------------------------------------------------------------------
+  // QRMaskPattern
+  //---------------------------------------------------------------------
+
+  var QRMaskPattern = {
+    PATTERN000 : 0,
+    PATTERN001 : 1,
+    PATTERN010 : 2,
+    PATTERN011 : 3,
+    PATTERN100 : 4,
+    PATTERN101 : 5,
+    PATTERN110 : 6,
+    PATTERN111 : 7
+  };
+
+  //---------------------------------------------------------------------
+  // QRUtil
+  //---------------------------------------------------------------------
+
+  var QRUtil = function() {
+
+    var PATTERN_POSITION_TABLE = [
+      [],
+      [6, 18],
+      [6, 22],
+      [6, 26],
+      [6, 30],
+      [6, 34],
+      [6, 22, 38],
+      [6, 24, 42],
+      [6, 26, 46],
+      [6, 28, 50],
+      [6, 30, 54],
+      [6, 32, 58],
+      [6, 34, 62],
+      [6, 26, 46, 66],
+      [6, 26, 48, 70],
+      [6, 26, 50, 74],
+      [6, 30, 54, 78],
+      [6, 30, 56, 82],
+      [6, 30, 58, 86],
+      [6, 34, 62, 90],
+      [6, 28, 50, 72, 94],
+      [6, 26, 50, 74, 98],
+      [6, 30, 54, 78, 102],
+      [6, 28, 54, 80, 106],
+      [6, 32, 58, 84, 110],
+      [6, 30, 58, 86, 114],
+      [6, 34, 62, 90, 118],
+      [6, 26, 50, 74, 98, 122],
+      [6, 30, 54, 78, 102, 126],
+      [6, 26, 52, 78, 104, 130],
+      [6, 30, 56, 82, 108, 134],
+      [6, 34, 60, 86, 112, 138],
+      [6, 30, 58, 86, 114, 142],
+      [6, 34, 62, 90, 118, 146],
+      [6, 30, 54, 78, 102, 126, 150],
+      [6, 24, 50, 76, 102, 128, 154],
+      [6, 28, 54, 80, 106, 132, 158],
+      [6, 32, 58, 84, 110, 136, 162],
+      [6, 26, 54, 82, 110, 138, 166],
+      [6, 30, 58, 86, 114, 142, 170]
+    ];
+    var G15 = (1 << 10) | (1 << 8) | (1 << 5) | (1 << 4) | (1 << 2) | (1 << 1) | (1 << 0);
+    var G18 = (1 << 12) | (1 << 11) | (1 << 10) | (1 << 9) | (1 << 8) | (1 << 5) | (1 << 2) | (1 << 0);
+    var G15_MASK = (1 << 14) | (1 << 12) | (1 << 10) | (1 << 4) | (1 << 1);
+
+    var _this = {};
+
+    var getBCHDigit = function(data) {
+      var digit = 0;
+      while (data != 0) {
+        digit += 1;
+        data >>>= 1;
+      }
+      return digit;
+    };
+
+    _this.getBCHTypeInfo = function(data) {
+      var d = data << 10;
+      while (getBCHDigit(d) - getBCHDigit(G15) >= 0) {
+        d ^= (G15 << (getBCHDigit(d) - getBCHDigit(G15) ) );
+      }
+      return ( (data << 10) | d) ^ G15_MASK;
+    };
+
+    _this.getBCHTypeNumber = function(data) {
+      var d = data << 12;
+      while (getBCHDigit(d) - getBCHDigit(G18) >= 0) {
+        d ^= (G18 << (getBCHDigit(d) - getBCHDigit(G18) ) );
+      }
+      return (data << 12) | d;
+    };
+
+    _this.getPatternPosition = function(typeNumber) {
+      return PATTERN_POSITION_TABLE[typeNumber - 1];
+    };
+
+    _this.getMaskFunction = function(maskPattern) {
+
+      switch (maskPattern) {
+
+      case QRMaskPattern.PATTERN000 :
+        return function(i, j) { return (i + j) % 2 == 0; };
+      case QRMaskPattern.PATTERN001 :
+        return function(i, j) { return i % 2 == 0; };
+      case QRMaskPattern.PATTERN010 :
+        return function(i, j) { return j % 3 == 0; };
+      case QRMaskPattern.PATTERN011 :
+        return function(i, j) { return (i + j) % 3 == 0; };
+      case QRMaskPattern.PATTERN100 :
+        return function(i, j) { return (Math.floor(i / 2) + Math.floor(j / 3) ) % 2 == 0; };
+      case QRMaskPattern.PATTERN101 :
+        return function(i, j) { return (i * j) % 2 + (i * j) % 3 == 0; };
+      case QRMaskPattern.PATTERN110 :
+        return function(i, j) { return ( (i * j) % 2 + (i * j) % 3) % 2 == 0; };
+      case QRMaskPattern.PATTERN111 :
+        return function(i, j) { return ( (i * j) % 3 + (i + j) % 2) % 2 == 0; };
+
+      default :
+        throw 'bad maskPattern:' + maskPattern;
+      }
+    };
+
+    _this.getErrorCorrectPolynomial = function(errorCorrectLength) {
+      var a = qrPolynomial([1], 0);
+      for (var i = 0; i < errorCorrectLength; i += 1) {
+        a = a.multiply(qrPolynomial([1, QRMath.gexp(i)], 0) );
+      }
+      return a;
+    };
+
+    _this.getLengthInBits = function(mode, type) {
+
+      if (1 <= type && type < 10) {
+
+        // 1 - 9
+
+        switch(mode) {
+        case QRMode.MODE_NUMBER    : return 10;
+        case QRMode.MODE_ALPHA_NUM : return 9;
+        case QRMode.MODE_8BIT_BYTE : return 8;
+        case QRMode.MODE_KANJI     : return 8;
+        default :
+          throw 'mode:' + mode;
+        }
+
+      } else if (type < 27) {
+
+        // 10 - 26
+
+        switch(mode) {
+        case QRMode.MODE_NUMBER    : return 12;
+        case QRMode.MODE_ALPHA_NUM : return 11;
+        case QRMode.MODE_8BIT_BYTE : return 16;
+        case QRMode.MODE_KANJI     : return 10;
+        default :
+          throw 'mode:' + mode;
+        }
+
+      } else if (type < 41) {
+
+        // 27 - 40
+
+        switch(mode) {
+        case QRMode.MODE_NUMBER    : return 14;
+        case QRMode.MODE_ALPHA_NUM : return 13;
+        case QRMode.MODE_8BIT_BYTE : return 16;
+        case QRMode.MODE_KANJI     : return 12;
+        default :
+          throw 'mode:' + mode;
+        }
+
+      } else {
+        throw 'type:' + type;
+      }
+    };
+
+    _this.getLostPoint = function(qrcode) {
+
+      var moduleCount = qrcode.getModuleCount();
+
+      var lostPoint = 0;
+
+      // LEVEL1
+
+      for (var row = 0; row < moduleCount; row += 1) {
+        for (var col = 0; col < moduleCount; col += 1) {
+
+          var sameCount = 0;
+          var dark = qrcode.isDark(row, col);
+
+          for (var r = -1; r <= 1; r += 1) {
+
+            if (row + r < 0 || moduleCount <= row + r) {
+              continue;
+            }
+
+            for (var c = -1; c <= 1; c += 1) {
+
+              if (col + c < 0 || moduleCount <= col + c) {
+                continue;
+              }
+
+              if (r == 0 && c == 0) {
+                continue;
+              }
+
+              if (dark == qrcode.isDark(row + r, col + c) ) {
+                sameCount += 1;
+              }
+            }
+          }
+
+          if (sameCount > 5) {
+            lostPoint += (3 + sameCount - 5);
+          }
+        }
+      };
+
+      // LEVEL2
+
+      for (var row = 0; row < moduleCount - 1; row += 1) {
+        for (var col = 0; col < moduleCount - 1; col += 1) {
+          var count = 0;
+          if (qrcode.isDark(row, col) ) count += 1;
+          if (qrcode.isDark(row + 1, col) ) count += 1;
+          if (qrcode.isDark(row, col + 1) ) count += 1;
+          if (qrcode.isDark(row + 1, col + 1) ) count += 1;
+          if (count == 0 || count == 4) {
+            lostPoint += 3;
+          }
+        }
+      }
+
+      // LEVEL3
+
+      for (var row = 0; row < moduleCount; row += 1) {
+        for (var col = 0; col < moduleCount - 6; col += 1) {
+          if (qrcode.isDark(row, col)
+              && !qrcode.isDark(row, col + 1)
+              &&  qrcode.isDark(row, col + 2)
+              &&  qrcode.isDark(row, col + 3)
+              &&  qrcode.isDark(row, col + 4)
+              && !qrcode.isDark(row, col + 5)
+              &&  qrcode.isDark(row, col + 6) ) {
+            lostPoint += 40;
+          }
+        }
+      }
+
+      for (var col = 0; col < moduleCount; col += 1) {
+        for (var row = 0; row < moduleCount - 6; row += 1) {
+          if (qrcode.isDark(row, col)
+              && !qrcode.isDark(row + 1, col)
+              &&  qrcode.isDark(row + 2, col)
+              &&  qrcode.isDark(row + 3, col)
+              &&  qrcode.isDark(row + 4, col)
+              && !qrcode.isDark(row + 5, col)
+              &&  qrcode.isDark(row + 6, col) ) {
+            lostPoint += 40;
+          }
+        }
+      }
+
+      // LEVEL4
+
+      var darkCount = 0;
+
+      for (var col = 0; col < moduleCount; col += 1) {
+        for (var row = 0; row < moduleCount; row += 1) {
+          if (qrcode.isDark(row, col) ) {
+            darkCount += 1;
+          }
+        }
+      }
+
+      var ratio = Math.abs(100 * darkCount / moduleCount / moduleCount - 50) / 5;
+      lostPoint += ratio * 10;
+
+      return lostPoint;
+    };
+
+    return _this;
+  }();
+
+  //---------------------------------------------------------------------
+  // QRMath
+  //---------------------------------------------------------------------
+
+  var QRMath = function() {
+
+    var EXP_TABLE = new Array(256);
+    var LOG_TABLE = new Array(256);
+
+    // initialize tables
+    for (var i = 0; i < 8; i += 1) {
+      EXP_TABLE[i] = 1 << i;
+    }
+    for (var i = 8; i < 256; i += 1) {
+      EXP_TABLE[i] = EXP_TABLE[i - 4]
+        ^ EXP_TABLE[i - 5]
+        ^ EXP_TABLE[i - 6]
+        ^ EXP_TABLE[i - 8];
+    }
+    for (var i = 0; i < 255; i += 1) {
+      LOG_TABLE[EXP_TABLE[i] ] = i;
+    }
+
+    var _this = {};
+
+    _this.glog = function(n) {
+
+      if (n < 1) {
+        throw 'glog(' + n + ')';
+      }
+
+      return LOG_TABLE[n];
+    };
+
+    _this.gexp = function(n) {
+
+      while (n < 0) {
+        n += 255;
+      }
+
+      while (n >= 256) {
+        n -= 255;
+      }
+
+      return EXP_TABLE[n];
+    };
+
+    return _this;
+  }();
+
+  //---------------------------------------------------------------------
+  // qrPolynomial
+  //---------------------------------------------------------------------
+
+  function qrPolynomial(num, shift) {
+
+    if (typeof num.length == 'undefined') {
+      throw num.length + '/' + shift;
+    }
+
+    var _num = function() {
+      var offset = 0;
+      while (offset < num.length && num[offset] == 0) {
+        offset += 1;
+      }
+      var _num = new Array(num.length - offset + shift);
+      for (var i = 0; i < num.length - offset; i += 1) {
+        _num[i] = num[i + offset];
+      }
+      return _num;
+    }();
+
+    var _this = {};
+
+    _this.getAt = function(index) {
+      return _num[index];
+    };
+
+    _this.getLength = function() {
+      return _num.length;
+    };
+
+    _this.multiply = function(e) {
+
+      var num = new Array(_this.getLength() + e.getLength() - 1);
+
+      for (var i = 0; i < _this.getLength(); i += 1) {
+        for (var j = 0; j < e.getLength(); j += 1) {
+          num[i + j] ^= QRMath.gexp(QRMath.glog(_this.getAt(i) ) + QRMath.glog(e.getAt(j) ) );
+        }
+      }
+
+      return qrPolynomial(num, 0);
+    };
+
+    _this.mod = function(e) {
+
+      if (_this.getLength() - e.getLength() < 0) {
+        return _this;
+      }
+
+      var ratio = QRMath.glog(_this.getAt(0) ) - QRMath.glog(e.getAt(0) );
+
+      var num = new Array(_this.getLength() );
+      for (var i = 0; i < _this.getLength(); i += 1) {
+        num[i] = _this.getAt(i);
+      }
+
+      for (var i = 0; i < e.getLength(); i += 1) {
+        num[i] ^= QRMath.gexp(QRMath.glog(e.getAt(i) ) + ratio);
+      }
+
+      // recursive call
+      return qrPolynomial(num, 0).mod(e);
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // QRRSBlock
+  //---------------------------------------------------------------------
+
+  var QRRSBlock = function() {
+
+    var RS_BLOCK_TABLE = [
+
+      // L
+      // M
+      // Q
+      // H
+
+      // 1
+      [1, 26, 19],
+      [1, 26, 16],
+      [1, 26, 13],
+      [1, 26, 9],
+
+      // 2
+      [1, 44, 34],
+      [1, 44, 28],
+      [1, 44, 22],
+      [1, 44, 16],
+
+      // 3
+      [1, 70, 55],
+      [1, 70, 44],
+      [2, 35, 17],
+      [2, 35, 13],
+
+      // 4
+      [1, 100, 80],
+      [2, 50, 32],
+      [2, 50, 24],
+      [4, 25, 9],
+
+      // 5
+      [1, 134, 108],
+      [2, 67, 43],
+      [2, 33, 15, 2, 34, 16],
+      [2, 33, 11, 2, 34, 12],
+
+      // 6
+      [2, 86, 68],
+      [4, 43, 27],
+      [4, 43, 19],
+      [4, 43, 15],
+
+      // 7
+      [2, 98, 78],
+      [4, 49, 31],
+      [2, 32, 14, 4, 33, 15],
+      [4, 39, 13, 1, 40, 14],
+
+      // 8
+      [2, 121, 97],
+      [2, 60, 38, 2, 61, 39],
+      [4, 40, 18, 2, 41, 19],
+      [4, 40, 14, 2, 41, 15],
+
+      // 9
+      [2, 146, 116],
+      [3, 58, 36, 2, 59, 37],
+      [4, 36, 16, 4, 37, 17],
+      [4, 36, 12, 4, 37, 13],
+
+      // 10
+      [2, 86, 68, 2, 87, 69],
+      [4, 69, 43, 1, 70, 44],
+      [6, 43, 19, 2, 44, 20],
+      [6, 43, 15, 2, 44, 16],
+
+      // 11
+      [4, 101, 81],
+      [1, 80, 50, 4, 81, 51],
+      [4, 50, 22, 4, 51, 23],
+      [3, 36, 12, 8, 37, 13],
+
+      // 12
+      [2, 116, 92, 2, 117, 93],
+      [6, 58, 36, 2, 59, 37],
+      [4, 46, 20, 6, 47, 21],
+      [7, 42, 14, 4, 43, 15],
+
+      // 13
+      [4, 133, 107],
+      [8, 59, 37, 1, 60, 38],
+      [8, 44, 20, 4, 45, 21],
+      [12, 33, 11, 4, 34, 12],
+
+      // 14
+      [3, 145, 115, 1, 146, 116],
+      [4, 64, 40, 5, 65, 41],
+      [11, 36, 16, 5, 37, 17],
+      [11, 36, 12, 5, 37, 13],
+
+      // 15
+      [5, 109, 87, 1, 110, 88],
+      [5, 65, 41, 5, 66, 42],
+      [5, 54, 24, 7, 55, 25],
+      [11, 36, 12, 7, 37, 13],
+
+      // 16
+      [5, 122, 98, 1, 123, 99],
+      [7, 73, 45, 3, 74, 46],
+      [15, 43, 19, 2, 44, 20],
+      [3, 45, 15, 13, 46, 16],
+
+      // 17
+      [1, 135, 107, 5, 136, 108],
+      [10, 74, 46, 1, 75, 47],
+      [1, 50, 22, 15, 51, 23],
+      [2, 42, 14, 17, 43, 15],
+
+      // 18
+      [5, 150, 120, 1, 151, 121],
+      [9, 69, 43, 4, 70, 44],
+      [17, 50, 22, 1, 51, 23],
+      [2, 42, 14, 19, 43, 15],
+
+      // 19
+      [3, 141, 113, 4, 142, 114],
+      [3, 70, 44, 11, 71, 45],
+      [17, 47, 21, 4, 48, 22],
+      [9, 39, 13, 16, 40, 14],
+
+      // 20
+      [3, 135, 107, 5, 136, 108],
+      [3, 67, 41, 13, 68, 42],
+      [15, 54, 24, 5, 55, 25],
+      [15, 43, 15, 10, 44, 16],
+
+      // 21
+      [4, 144, 116, 4, 145, 117],
+      [17, 68, 42],
+      [17, 50, 22, 6, 51, 23],
+      [19, 46, 16, 6, 47, 17],
+
+      // 22
+      [2, 139, 111, 7, 140, 112],
+      [17, 74, 46],
+      [7, 54, 24, 16, 55, 25],
+      [34, 37, 13],
+
+      // 23
+      [4, 151, 121, 5, 152, 122],
+      [4, 75, 47, 14, 76, 48],
+      [11, 54, 24, 14, 55, 25],
+      [16, 45, 15, 14, 46, 16],
+
+      // 24
+      [6, 147, 117, 4, 148, 118],
+      [6, 73, 45, 14, 74, 46],
+      [11, 54, 24, 16, 55, 25],
+      [30, 46, 16, 2, 47, 17],
+
+      // 25
+      [8, 132, 106, 4, 133, 107],
+      [8, 75, 47, 13, 76, 48],
+      [7, 54, 24, 22, 55, 25],
+      [22, 45, 15, 13, 46, 16],
+
+      // 26
+      [10, 142, 114, 2, 143, 115],
+      [19, 74, 46, 4, 75, 47],
+      [28, 50, 22, 6, 51, 23],
+      [33, 46, 16, 4, 47, 17],
+
+      // 27
+      [8, 152, 122, 4, 153, 123],
+      [22, 73, 45, 3, 74, 46],
+      [8, 53, 23, 26, 54, 24],
+      [12, 45, 15, 28, 46, 16],
+
+      // 28
+      [3, 147, 117, 10, 148, 118],
+      [3, 73, 45, 23, 74, 46],
+      [4, 54, 24, 31, 55, 25],
+      [11, 45, 15, 31, 46, 16],
+
+      // 29
+      [7, 146, 116, 7, 147, 117],
+      [21, 73, 45, 7, 74, 46],
+      [1, 53, 23, 37, 54, 24],
+      [19, 45, 15, 26, 46, 16],
+
+      // 30
+      [5, 145, 115, 10, 146, 116],
+      [19, 75, 47, 10, 76, 48],
+      [15, 54, 24, 25, 55, 25],
+      [23, 45, 15, 25, 46, 16],
+
+      // 31
+      [13, 145, 115, 3, 146, 116],
+      [2, 74, 46, 29, 75, 47],
+      [42, 54, 24, 1, 55, 25],
+      [23, 45, 15, 28, 46, 16],
+
+      // 32
+      [17, 145, 115],
+      [10, 74, 46, 23, 75, 47],
+      [10, 54, 24, 35, 55, 25],
+      [19, 45, 15, 35, 46, 16],
+
+      // 33
+      [17, 145, 115, 1, 146, 116],
+      [14, 74, 46, 21, 75, 47],
+      [29, 54, 24, 19, 55, 25],
+      [11, 45, 15, 46, 46, 16],
+
+      // 34
+      [13, 145, 115, 6, 146, 116],
+      [14, 74, 46, 23, 75, 47],
+      [44, 54, 24, 7, 55, 25],
+      [59, 46, 16, 1, 47, 17],
+
+      // 35
+      [12, 151, 121, 7, 152, 122],
+      [12, 75, 47, 26, 76, 48],
+      [39, 54, 24, 14, 55, 25],
+      [22, 45, 15, 41, 46, 16],
+
+      // 36
+      [6, 151, 121, 14, 152, 122],
+      [6, 75, 47, 34, 76, 48],
+      [46, 54, 24, 10, 55, 25],
+      [2, 45, 15, 64, 46, 16],
+
+      // 37
+      [17, 152, 122, 4, 153, 123],
+      [29, 74, 46, 14, 75, 47],
+      [49, 54, 24, 10, 55, 25],
+      [24, 45, 15, 46, 46, 16],
+
+      // 38
+      [4, 152, 122, 18, 153, 123],
+      [13, 74, 46, 32, 75, 47],
+      [48, 54, 24, 14, 55, 25],
+      [42, 45, 15, 32, 46, 16],
+
+      // 39
+      [20, 147, 117, 4, 148, 118],
+      [40, 75, 47, 7, 76, 48],
+      [43, 54, 24, 22, 55, 25],
+      [10, 45, 15, 67, 46, 16],
+
+      // 40
+      [19, 148, 118, 6, 149, 119],
+      [18, 75, 47, 31, 76, 48],
+      [34, 54, 24, 34, 55, 25],
+      [20, 45, 15, 61, 46, 16]
+    ];
+
+    var qrRSBlock = function(totalCount, dataCount) {
+      var _this = {};
+      _this.totalCount = totalCount;
+      _this.dataCount = dataCount;
+      return _this;
+    };
+
+    var _this = {};
+
+    var getRsBlockTable = function(typeNumber, errorCorrectionLevel) {
+
+      switch(errorCorrectionLevel) {
+      case QRErrorCorrectionLevel.L :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 0];
+      case QRErrorCorrectionLevel.M :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 1];
+      case QRErrorCorrectionLevel.Q :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 2];
+      case QRErrorCorrectionLevel.H :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 3];
+      default :
+        return undefined;
+      }
+    };
+
+    _this.getRSBlocks = function(typeNumber, errorCorrectionLevel) {
+
+      var rsBlock = getRsBlockTable(typeNumber, errorCorrectionLevel);
+
+      if (typeof rsBlock == 'undefined') {
+        throw 'bad rs block @ typeNumber:' + typeNumber +
+            '/errorCorrectionLevel:' + errorCorrectionLevel;
+      }
+
+      var length = rsBlock.length / 3;
+
+      var list = [];
+
+      for (var i = 0; i < length; i += 1) {
+
+        var count = rsBlock[i * 3 + 0];
+        var totalCount = rsBlock[i * 3 + 1];
+        var dataCount = rsBlock[i * 3 + 2];
+
+        for (var j = 0; j < count; j += 1) {
+          list.push(qrRSBlock(totalCount, dataCount) );
+        }
+      }
+
+      return list;
+    };
+
+    return _this;
+  }();
+
+  //---------------------------------------------------------------------
+  // qrBitBuffer
+  //---------------------------------------------------------------------
+
+  var qrBitBuffer = function() {
+
+    var _buffer = [];
+    var _length = 0;
+
+    var _this = {};
+
+    _this.getBuffer = function() {
+      return _buffer;
+    };
+
+    _this.getAt = function(index) {
+      var bufIndex = Math.floor(index / 8);
+      return ( (_buffer[bufIndex] >>> (7 - index % 8) ) & 1) == 1;
+    };
+
+    _this.put = function(num, length) {
+      for (var i = 0; i < length; i += 1) {
+        _this.putBit( ( (num >>> (length - i - 1) ) & 1) == 1);
+      }
+    };
+
+    _this.getLengthInBits = function() {
+      return _length;
+    };
+
+    _this.putBit = function(bit) {
+
+      var bufIndex = Math.floor(_length / 8);
+      if (_buffer.length <= bufIndex) {
+        _buffer.push(0);
+      }
+
+      if (bit) {
+        _buffer[bufIndex] |= (0x80 >>> (_length % 8) );
+      }
+
+      _length += 1;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrNumber
+  //---------------------------------------------------------------------
+
+  var qrNumber = function(data) {
+
+    var _mode = QRMode.MODE_NUMBER;
+    var _data = data;
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return _data.length;
+    };
+
+    _this.write = function(buffer) {
+
+      var data = _data;
+
+      var i = 0;
+
+      while (i + 2 < data.length) {
+        buffer.put(strToNum(data.substring(i, i + 3) ), 10);
+        i += 3;
+      }
+
+      if (i < data.length) {
+        if (data.length - i == 1) {
+          buffer.put(strToNum(data.substring(i, i + 1) ), 4);
+        } else if (data.length - i == 2) {
+          buffer.put(strToNum(data.substring(i, i + 2) ), 7);
+        }
+      }
+    };
+
+    var strToNum = function(s) {
+      var num = 0;
+      for (var i = 0; i < s.length; i += 1) {
+        num = num * 10 + chatToNum(s.charAt(i) );
+      }
+      return num;
+    };
+
+    var chatToNum = function(c) {
+      if ('0' <= c && c <= '9') {
+        return c.charCodeAt(0) - '0'.charCodeAt(0);
+      }
+      throw 'illegal char :' + c;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrAlphaNum
+  //---------------------------------------------------------------------
+
+  var qrAlphaNum = function(data) {
+
+    var _mode = QRMode.MODE_ALPHA_NUM;
+    var _data = data;
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return _data.length;
+    };
+
+    _this.write = function(buffer) {
+
+      var s = _data;
+
+      var i = 0;
+
+      while (i + 1 < s.length) {
+        buffer.put(
+          getCode(s.charAt(i) ) * 45 +
+          getCode(s.charAt(i + 1) ), 11);
+        i += 2;
+      }
+
+      if (i < s.length) {
+        buffer.put(getCode(s.charAt(i) ), 6);
+      }
+    };
+
+    var getCode = function(c) {
+
+      if ('0' <= c && c <= '9') {
+        return c.charCodeAt(0) - '0'.charCodeAt(0);
+      } else if ('A' <= c && c <= 'Z') {
+        return c.charCodeAt(0) - 'A'.charCodeAt(0) + 10;
+      } else {
+        switch (c) {
+        case ' ' : return 36;
+        case '$' : return 37;
+        case '%' : return 38;
+        case '*' : return 39;
+        case '+' : return 40;
+        case '-' : return 41;
+        case '.' : return 42;
+        case '/' : return 43;
+        case ':' : return 44;
+        default :
+          throw 'illegal char :' + c;
+        }
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qr8BitByte
+  //---------------------------------------------------------------------
+
+  var qr8BitByte = function(data) {
+
+    var _mode = QRMode.MODE_8BIT_BYTE;
+    var _data = data;
+    var _bytes = qrcode.stringToBytes(data);
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return _bytes.length;
+    };
+
+    _this.write = function(buffer) {
+      for (var i = 0; i < _bytes.length; i += 1) {
+        buffer.put(_bytes[i], 8);
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrKanji
+  //---------------------------------------------------------------------
+
+  var qrKanji = function(data) {
+
+    var _mode = QRMode.MODE_KANJI;
+    var _data = data;
+
+    var stringToBytes = qrcode.stringToBytesFuncs['SJIS'];
+    if (!stringToBytes) {
+      throw 'sjis not supported.';
+    }
+    !function(c, code) {
+      // self test for sjis support.
+      var test = stringToBytes(c);
+      if (test.length != 2 || ( (test[0] << 8) | test[1]) != code) {
+        throw 'sjis not supported.';
+      }
+    }('\u53cb', 0x9746);
+
+    var _bytes = stringToBytes(data);
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return ~~(_bytes.length / 2);
+    };
+
+    _this.write = function(buffer) {
+
+      var data = _bytes;
+
+      var i = 0;
+
+      while (i + 1 < data.length) {
+
+        var c = ( (0xff & data[i]) << 8) | (0xff & data[i + 1]);
+
+        if (0x8140 <= c && c <= 0x9FFC) {
+          c -= 0x8140;
+        } else if (0xE040 <= c && c <= 0xEBBF) {
+          c -= 0xC140;
+        } else {
+          throw 'illegal char at ' + (i + 1) + '/' + c;
+        }
+
+        c = ( (c >>> 8) & 0xff) * 0xC0 + (c & 0xff);
+
+        buffer.put(c, 13);
+
+        i += 2;
+      }
+
+      if (i < data.length) {
+        throw 'illegal char at ' + (i + 1);
+      }
+    };
+
+    return _this;
+  };
+
+  //=====================================================================
+  // GIF Support etc.
+  //
+
+  //---------------------------------------------------------------------
+  // byteArrayOutputStream
+  //---------------------------------------------------------------------
+
+  var byteArrayOutputStream = function() {
+
+    var _bytes = [];
+
+    var _this = {};
+
+    _this.writeByte = function(b) {
+      _bytes.push(b & 0xff);
+    };
+
+    _this.writeShort = function(i) {
+      _this.writeByte(i);
+      _this.writeByte(i >>> 8);
+    };
+
+    _this.writeBytes = function(b, off, len) {
+      off = off || 0;
+      len = len || b.length;
+      for (var i = 0; i < len; i += 1) {
+        _this.writeByte(b[i + off]);
+      }
+    };
+
+    _this.writeString = function(s) {
+      for (var i = 0; i < s.length; i += 1) {
+        _this.writeByte(s.charCodeAt(i) );
+      }
+    };
+
+    _this.toByteArray = function() {
+      return _bytes;
+    };
+
+    _this.toString = function() {
+      var s = '';
+      s += '[';
+      for (var i = 0; i < _bytes.length; i += 1) {
+        if (i > 0) {
+          s += ',';
+        }
+        s += _bytes[i];
+      }
+      s += ']';
+      return s;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // base64EncodeOutputStream
+  //---------------------------------------------------------------------
+
+  var base64EncodeOutputStream = function() {
+
+    var _buffer = 0;
+    var _buflen = 0;
+    var _length = 0;
+    var _base64 = '';
+
+    var _this = {};
+
+    var writeEncoded = function(b) {
+      _base64 += String.fromCharCode(encode(b & 0x3f) );
+    };
+
+    var encode = function(n) {
+      if (n < 0) {
+        // error.
+      } else if (n < 26) {
+        return 0x41 + n;
+      } else if (n < 52) {
+        return 0x61 + (n - 26);
+      } else if (n < 62) {
+        return 0x30 + (n - 52);
+      } else if (n == 62) {
+        return 0x2b;
+      } else if (n == 63) {
+        return 0x2f;
+      }
+      throw 'n:' + n;
+    };
+
+    _this.writeByte = function(n) {
+
+      _buffer = (_buffer << 8) | (n & 0xff);
+      _buflen += 8;
+      _length += 1;
+
+      while (_buflen >= 6) {
+        writeEncoded(_buffer >>> (_buflen - 6) );
+        _buflen -= 6;
+      }
+    };
+
+    _this.flush = function() {
+
+      if (_buflen > 0) {
+        writeEncoded(_buffer << (6 - _buflen) );
+        _buffer = 0;
+        _buflen = 0;
+      }
+
+      if (_length % 3 != 0) {
+        // padding
+        var padlen = 3 - _length % 3;
+        for (var i = 0; i < padlen; i += 1) {
+          _base64 += '=';
+        }
+      }
+    };
+
+    _this.toString = function() {
+      return _base64;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // base64DecodeInputStream
+  //---------------------------------------------------------------------
+
+  var base64DecodeInputStream = function(str) {
+
+    var _str = str;
+    var _pos = 0;
+    var _buffer = 0;
+    var _buflen = 0;
+
+    var _this = {};
+
+    _this.read = function() {
+
+      while (_buflen < 8) {
+
+        if (_pos >= _str.length) {
+          if (_buflen == 0) {
+            return -1;
+          }
+          throw 'unexpected end of file./' + _buflen;
+        }
+
+        var c = _str.charAt(_pos);
+        _pos += 1;
+
+        if (c == '=') {
+          _buflen = 0;
+          return -1;
+        } else if (c.match(/^\s$/) ) {
+          // ignore if whitespace.
+          continue;
+        }
+
+        _buffer = (_buffer << 6) | decode(c.charCodeAt(0) );
+        _buflen += 6;
+      }
+
+      var n = (_buffer >>> (_buflen - 8) ) & 0xff;
+      _buflen -= 8;
+      return n;
+    };
+
+    var decode = function(c) {
+      if (0x41 <= c && c <= 0x5a) {
+        return c - 0x41;
+      } else if (0x61 <= c && c <= 0x7a) {
+        return c - 0x61 + 26;
+      } else if (0x30 <= c && c <= 0x39) {
+        return c - 0x30 + 52;
+      } else if (c == 0x2b) {
+        return 62;
+      } else if (c == 0x2f) {
+        return 63;
+      } else {
+        throw 'c:' + c;
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // gifImage (B/W)
+  //---------------------------------------------------------------------
+
+  var gifImage = function(width, height) {
+
+    var _width = width;
+    var _height = height;
+    var _data = new Array(width * height);
+
+    var _this = {};
+
+    _this.setPixel = function(x, y, pixel) {
+      _data[y * _width + x] = pixel;
+    };
+
+    _this.write = function(out) {
+
+      //---------------------------------
+      // GIF Signature
+
+      out.writeString('GIF87a');
+
+      //---------------------------------
+      // Screen Descriptor
+
+      out.writeShort(_width);
+      out.writeShort(_height);
+
+      out.writeByte(0x80); // 2bit
+      out.writeByte(0);
+      out.writeByte(0);
+
+      //---------------------------------
+      // Global Color Map
+
+      // black
+      out.writeByte(0x00);
+      out.writeByte(0x00);
+      out.writeByte(0x00);
+
+      // white
+      out.writeByte(0xff);
+      out.writeByte(0xff);
+      out.writeByte(0xff);
+
+      //---------------------------------
+      // Image Descriptor
+
+      out.writeString(',');
+      out.writeShort(0);
+      out.writeShort(0);
+      out.writeShort(_width);
+      out.writeShort(_height);
+      out.writeByte(0);
+
+      //---------------------------------
+      // Local Color Map
+
+      //---------------------------------
+      // Raster Data
+
+      var lzwMinCodeSize = 2;
+      var raster = getLZWRaster(lzwMinCodeSize);
+
+      out.writeByte(lzwMinCodeSize);
+
+      var offset = 0;
+
+      while (raster.length - offset > 255) {
+        out.writeByte(255);
+        out.writeBytes(raster, offset, 255);
+        offset += 255;
+      }
+
+      out.writeByte(raster.length - offset);
+      out.writeBytes(raster, offset, raster.length - offset);
+      out.writeByte(0x00);
+
+      //---------------------------------
+      // GIF Terminator
+      out.writeString(';');
+    };
+
+    var bitOutputStream = function(out) {
+
+      var _out = out;
+      var _bitLength = 0;
+      var _bitBuffer = 0;
+
+      var _this = {};
+
+      _this.write = function(data, length) {
+
+        if ( (data >>> length) != 0) {
+          throw 'length over';
+        }
+
+        while (_bitLength + length >= 8) {
+          _out.writeByte(0xff & ( (data << _bitLength) | _bitBuffer) );
+          length -= (8 - _bitLength);
+          data >>>= (8 - _bitLength);
+          _bitBuffer = 0;
+          _bitLength = 0;
+        }
+
+        _bitBuffer = (data << _bitLength) | _bitBuffer;
+        _bitLength = _bitLength + length;
+      };
+
+      _this.flush = function() {
+        if (_bitLength > 0) {
+          _out.writeByte(_bitBuffer);
+        }
+      };
+
+      return _this;
+    };
+
+    var getLZWRaster = function(lzwMinCodeSize) {
+
+      var clearCode = 1 << lzwMinCodeSize;
+      var endCode = (1 << lzwMinCodeSize) + 1;
+      var bitLength = lzwMinCodeSize + 1;
+
+      // Setup LZWTable
+      var table = lzwTable();
+
+      for (var i = 0; i < clearCode; i += 1) {
+        table.add(String.fromCharCode(i) );
+      }
+      table.add(String.fromCharCode(clearCode) );
+      table.add(String.fromCharCode(endCode) );
+
+      var byteOut = byteArrayOutputStream();
+      var bitOut = bitOutputStream(byteOut);
+
+      // clear code
+      bitOut.write(clearCode, bitLength);
+
+      var dataIndex = 0;
+
+      var s = String.fromCharCode(_data[dataIndex]);
+      dataIndex += 1;
+
+      while (dataIndex < _data.length) {
+
+        var c = String.fromCharCode(_data[dataIndex]);
+        dataIndex += 1;
+
+        if (table.contains(s + c) ) {
+
+          s = s + c;
+
+        } else {
+
+          bitOut.write(table.indexOf(s), bitLength);
+
+          if (table.size() < 0xfff) {
+
+            if (table.size() == (1 << bitLength) ) {
+              bitLength += 1;
+            }
+
+            table.add(s + c);
+          }
+
+          s = c;
+        }
+      }
+
+      bitOut.write(table.indexOf(s), bitLength);
+
+      // end code
+      bitOut.write(endCode, bitLength);
+
+      bitOut.flush();
+
+      return byteOut.toByteArray();
+    };
+
+    var lzwTable = function() {
+
+      var _map = {};
+      var _size = 0;
+
+      var _this = {};
+
+      _this.add = function(key) {
+        if (_this.contains(key) ) {
+          throw 'dup key:' + key;
+        }
+        _map[key] = _size;
+        _size += 1;
+      };
+
+      _this.size = function() {
+        return _size;
+      };
+
+      _this.indexOf = function(key) {
+        return _map[key];
+      };
+
+      _this.contains = function(key) {
+        return typeof _map[key] != 'undefined';
+      };
+
+      return _this;
+    };
+
+    return _this;
+  };
+
+  var createDataURL = function(width, height, getPixel) {
+    var gif = gifImage(width, height);
+    for (var y = 0; y < height; y += 1) {
+      for (var x = 0; x < width; x += 1) {
+        gif.setPixel(x, y, getPixel(x, y) );
+      }
+    }
+
+    var b = byteArrayOutputStream();
+    gif.write(b);
+
+    var base64 = base64EncodeOutputStream();
+    var bytes = b.toByteArray();
+    for (var i = 0; i < bytes.length; i += 1) {
+      base64.writeByte(bytes[i]);
+    }
+    base64.flush();
+
+    return 'data:image/gif;base64,' + base64;
+  };
+
+  //---------------------------------------------------------------------
+  // returns qrcode function.
+
+  return qrcode;
+}();
+
+// multibyte support
+!function() {
+
+  qrcode.stringToBytesFuncs['UTF-8'] = function(s) {
+    // http://stackoverflow.com/questions/18729405/how-to-convert-utf8-string-to-byte-array
+    function toUTF8Array(str) {
+      var utf8 = [];
+      for (var i=0; i < str.length; i++) {
+        var charcode = str.charCodeAt(i);
+        if (charcode < 0x80) utf8.push(charcode);
+        else if (charcode < 0x800) {
+          utf8.push(0xc0 | (charcode >> 6),
+              0x80 | (charcode & 0x3f));
+        }
+        else if (charcode < 0xd800 || charcode >= 0xe000) {
+          utf8.push(0xe0 | (charcode >> 12),
+              0x80 | ((charcode>>6) & 0x3f),
+              0x80 | (charcode & 0x3f));
+        }
+        // surrogate pair
+        else {
+          i++;
+          // UTF-16 encodes 0x10000-0x10FFFF by
+          // subtracting 0x10000 and splitting the
+          // 20 bits of 0x0-0xFFFFF into two halves
+          charcode = 0x10000 + (((charcode & 0x3ff)<<10)
+            | (str.charCodeAt(i) & 0x3ff));
+          utf8.push(0xf0 | (charcode >>18),
+              0x80 | ((charcode>>12) & 0x3f),
+              0x80 | ((charcode>>6) & 0x3f),
+              0x80 | (charcode & 0x3f));
+        }
+      }
+      return utf8;
+    }
+    return toUTF8Array(s);
+  };
+
+}();
+    return qrcode;
+  }
+  function profileQrSvg(payload){
+    // Raw CS1 contains ASCII only; a native pairing URL must be an exact
+    // canonical private IPv4 endpoint and a single 8-digit one-time code.
+    if(typeof payload!=='string'||payload.length>PROFILE_MAX||!/^[\x21-\x7e]+$/.test(payload))return '';
+    var url=/^(http:\/\/[^/?#]+)\/\?code=\d{8}$/.exec(payload);
+    if(!decodeProfile(payload)&&!(url&&companionAddress(url[1])===url[1]&&!/^http:\/\/127\./.test(url[1])))return '';
+    try{
+      if(!profileQrEncoder)profileQrEncoder=profileQrFactory();
+      var qr=profileQrEncoder(0,'M');
+      qr.addData(payload,'Byte');qr.make();
+      return qr.createSvgTag({cellSize:2,margin:8,scalable:true,
+        title:'QR CrabServer',alt:'Сканируйте QR-код профиля CrabServer'});
+    }catch(ignore){return '';}
+  }
+  function transferQrGeometry(offline){
+    var doc=window.document&&window.document.documentElement,w=Number(window.innerWidth)||(doc&&doc.clientWidth)||960,
+      h=Number(window.innerHeight)||(doc&&doc.clientHeight)||540;
+    w=Math.max(240,w);h=Math.max(240,h);
+    var cap=offline?300:240,ratio=offline ? .40 : .29,
+      edge=Math.floor(Math.min(cap,w*.72,h*ratio)),font=Math.max(13,Math.min(20,Math.floor(h*.027)));
+    return {edge:edge,font:font,cap:cap,vh:Math.round(ratio*100)};
+  }
+  function transferQrBox(prefix,offline){
+    var g=transferQrGeometry(offline),square='width:'+g.edge+'px;height:'+g.edge+'px;width:min('+g.cap+'px,72vw,'+g.vh+'vh);height:min('+g.cap+'px,72vw,'+g.vh+'vh);max-width:100%;margin:0 auto .25em;background:#fff;color:#000;box-sizing:border-box';
+    return window.$('<div class="cs-transfer-compact" style="text-align:center;line-height:1.18;font-size:'+g.font+'px;word-break:break-word"><div class="cs-'+prefix+'-qr" style="'+square+'"></div><div class="cs-'+prefix+'-code" style="font-size:1.35em;font-weight:bold;margin:.12em 0;white-space:normal"></div><div class="cs-'+prefix+'-address" style="margin:.12em 0;overflow-wrap:break-word;word-break:break-all"></div><div class="cs-'+prefix+'-status" style="margin:.2em 0">Открываем локальную сессию…</div><div class="cs-'+prefix+'-ttl" style="font-size:.85em;opacity:.85"></div></div>');
+  }
+  function profileRenderQr(box,payload){
+    try{
+      var svg=profileQrSvg(payload);
+      if(!svg||!box||typeof box.append!=='function'||typeof window.$!=='function')return false;
+      // Direct profile QR can be too dense for a small screen; never render
+      // fewer than two physical CSS pixels per module (4-module quiet zone kept).
+      if(decodeProfile(payload)){var units=/viewBox="0 0 (\d+) \1"/.exec(svg);if(!units||transferQrGeometry(true).edge<Number(units[1]))return false;}
+      if(typeof box.empty==='function')box.empty();
+      box.append(window.$(svg));
+      box.find('svg').css({width:'100%',height:'100%',display:'block','shape-rendering':'crispEdges'});
+      return true;
+    }catch(ignore){return false;}
+  }
+  // Direct QR fallback is independent of Android bridge / profile service.
+  // It includes only the explicitly previewed CS1 profile. A portable QR is
+  // not a one-time network session; receiver must still preview and confirm.
+  function profileShowQr(code){
+    if(!decodeProfile(code)){libraryNotice('Неверный профиль.');return;}
+    var box=transferQrBox('profile-direct',true);
+    box.find('.cs-profile-direct-code').text('Без сетевой сессии');
+    box.find('.cs-profile-direct-address').text('Короткий одноразовый код и адрес недоступны.');
+    box.find('.cs-profile-direct-status').text('Сканируйте QR профиля и скопируйте текст на другом устройстве.');
+    box.find('.cs-profile-direct-ttl').text('Не публикуйте личные адреса.');
+    if(!profileRenderQr(box.find('.cs-profile-direct-qr'),code)){libraryNotice('QR слишком плотный для этого экрана или не отобразился. Доступен текст профиля.');profileShowCode(code);return;}
+    var closed=false;
+    function close(){if(closed)return false;closed=true;Lampa.Modal.close();profileReturn();return true;}
+    Lampa.Modal.open({title:'QR профиля CrabServer',html:box,size:'medium',align:'center',onBack:close,buttons:[
+      {name:'Текст для копирования',onSelect:function(){if(close())profileShowCode(code);}},
+      {name:'Закрыть',onSelect:close}
+    ]});
+  }
+  function profileCopyText(box,code){
+    function fallback(){
+      var ok=false;
+      try{
+        var area=element(box.find('textarea'));
+        if(area){area.focus();area.select();if(area.setSelectionRange)area.setSelectionRange(0,code.length);
+          if(window.document&&window.document.execCommand)ok=window.document.execCommand('copy')===true;}
+      }catch(ignore){}
+      libraryNotice(ok?'Код скопирован. Продолжите на устройстве':'Выделите код и скопируйте вручную.');
+    }
+    try{
+      var clipboard=window.navigator&&window.navigator.clipboard;
+      if(clipboard&&typeof clipboard.writeText==='function'){
+        Promise.resolve(clipboard.writeText(code)).then(function(){libraryNotice('Код скопирован. Продолжите на устройстве');},fallback);
+        return;
+      }
+    }catch(ignore){}
+    fallback();
+  }
+  function profileShowCode(code){
+    // Local fallback (e.g. desktop without Android bridge), no remote request.
+    var box=window.$('<div style="line-height:1.55"><p>Выделите и скопируйте код. На устройстве откройте импорт через QR или по сети. В браузере по показанному локальному адресу введите одноразовый код и вставьте профиль. Также можно ввести профиль вручную.</p><textarea readonly spellcheck="false" style="width:100%;height:8em;font-size:.95em;word-break:break-all"></textarea><p>Если включили личные адреса, не публикуйте код.</p></div>');
+    box.find('textarea').val(code);
+    function close(){Lampa.Modal.close();profileReturn();}
+    Lampa.Modal.open({title:'Код профиля CrabServer',html:box,size:'medium',align:'center',onBack:close,buttons:[{name:'Копировать код',onSelect:function(){profileCopyText(box,code);}},{name:'Закрыть',onSelect:close}]});
+  }
+  function profileFinishImport(plan){
+    if(!plan.writes.length){libraryNotice('Изменений нет. Занятые или защищённые поля сохранены.');return;}
+    if(!applyProfilePlan(plan)){libraryNotice('Настройки изменились или не сохранились. Проверьте их и повторите импорт.');return;}
+    libraryNotice('Профиль сохранён: '+plan.writes.length+' изменено');
+    try{if(Lampa.Settings&&Lampa.Settings.update)Lampa.Settings.update();}catch(e){}
+  }
+  function profileManualImport(){
+    if(!Lampa.Input||typeof Lampa.Input.edit!=='function'){libraryNotice('В этой версии Lampa ручной ввод недоступен.');return;}
+    Lampa.Input.edit({title:'Код профиля CrabServer',value:'',nosave:true,nomic:true,confirmOnly:true,onCancel:profileReturn},function(raw){
+      var p=decodeProfile(typeof raw==='string'?raw.trim():'');
+      if(!p){libraryNotice('Неверный код профиля.');profileReturn();return;}
+      var plan=profileImportPlan(p,profileSnapshot()),created=profileNow();
+      profilePreview('Применить профиль?',plan.rows,'Сервер, плеер, ключи и автоматические функции не меняются. Заполняются только пустые личные поля.','Применить',function(){
+        var age=profileNow()-created;
+        if(age<0||age>300000){libraryNotice('Время подтверждения истекло.');return;}profileFinishImport(plan);
+      },function(){});
+    });
+  }
+  function profileImportFallback(reason){
+    var message=reason==='no-bridge'?'Для сетевого импорта нужен CrabServer TV на Android.':'Не удалось открыть сетевой импорт. Проверьте связь с CrabServer TV и домашнюю сеть.';
+    libraryNotice(message+' Короткий код и адрес недоступны.');
+    if(!Lampa.Select||typeof Lampa.Select.show!=='function')return;
+    var items=[{title:'Повторить подключение',subtitle:message,value:'retry'}];
+    if(Lampa.Input&&typeof Lampa.Input.edit==='function')items.push({title:'Ввести текст профиля',subtitle:'Запасной способ без сетевой сессии',value:'manual'});
+    Lampa.Select.show({title:'Сетевой импорт недоступен',items:items,onBack:profileReturn,onSelect:function(row){
+      profileReturn();if(row.value==='retry')profileBegin('import','');else if(row.value==='manual')profileManualImport();
+    }});
+  }
+  function profileBegin(mode,code){
+    if(profileBusy||remotePairBusy||!profileIdle()){libraryNotice('Завершите текущую настройку или воспроизведение.');return;}
+    if(!nativeAvailable()){
+      if(mode==='export')profileShowQr(code);
+      else profileImportFallback('no-bridge');
+      return;
+    }
+    profileBusy=true;
+    var stopped=false,transportOpen=false,previewClose=null,session=null,timer=null,failures=0,deadline=0,openedAt=0;
+    var box=transferQrBox('profile',false);
+    function closeTransport(){
+      if(transportOpen){transportOpen=false;Lampa.Modal.close();profileReturn();}
+    }
+    function finish(cancel){
+      if(stopped)return;stopped=true;profileBusy=false;clearTimeout(timer);
+      if(window.document&&window.document.removeEventListener)window.document.removeEventListener('visibilitychange',hidden);
+      if(cancel!==false&&session)profileRequest('/profile/cancel/'+session.ticket,function(){});
+      closeTransport();
+      if(previewClose){var close=previewClose;previewClose=null;close();}
+    }
+    function fail(msg){finish(true);libraryNotice(msg);}
+    function hidden(){if(window.document&&window.document.hidden)finish(true);}
+    function validTime(){var now=profileNow();return now>=openedAt&&now<deadline;}
+    function receive(raw){
+      var p=decodeProfile(raw.profile);
+      if(!p||!Number.isInteger(raw.remainingMs)||raw.remainingMs<=0||raw.remainingMs>300000)return fail('Неверный профиль или время истекло.');
+      deadline=Math.min(deadline,profileNow()+raw.remainingMs);
+      if(!validTime())return fail('Время истекло.');
+      closeTransport();
+      var plan=profileImportPlan(p,profileSnapshot());
+      try{
+        previewClose=profilePreview('Применить профиль?',plan.rows,'Ссылка сервера, плеер, ключи и автоматические функции не меняются. Адреса только в пустые поля; при включённом качестве или автовыборе они пропускаются.','Применить',function(){
+          previewClose=null;clearTimeout(timer);
+          if(stopped||!validTime()||!profileIdle()||profileSnapshot().signature!==plan.signature)return fail('Время истекло или настройки изменились. Начните заново.');
+          profileRequest('/profile/confirm/'+session.ticket,function(answer){
+            if(stopped)return;
+            if(!answer||answer.state!=='approved'||!validTime()||!profileIdle())return fail('Сессия истекла или сеть изменилась.');
+            finish(false);profileFinishImport(plan);
+          });
+        },function(){previewClose=null;finish(true);});
+        timer=setTimeout(function(){fail('Время подтверждения истекло.');},Math.max(1,deadline-profileNow()));
+      }catch(e){fail('Не удалось показать профиль.');}
+    }
+    function poll(){
+      if(stopped)return;
+      if(!validTime()||!profileIdle())return fail('Сессия истекла. Начните заново.');
+      box.find('.cs-profile-ttl').text('Осталось '+Math.ceil((deadline-profileNow())/1000)+' с · Только домашняя сеть');
+      profileRequest('/profile/poll/'+session.ticket,function(res){
+        if(stopped)return;
+        if(!res){if(++failures>=3)return fail('Нет связи с CrabServer TV.');}
+        else {
+          failures=0;
+          if(res.state==='expired')return fail('Сессия истекла или сеть изменилась.');
+          if(mode==='export'&&res.state==='sent'){finish(false);libraryNotice('Продолжите на устройстве');return;}
+          if(mode==='import'&&res.state==='received'){receive(res);return;}
+          if(res.state!=='waiting')return fail('Неверный ответ CrabServer TV.');
+        }
+        timer=setTimeout(poll,1300);
+      });
+    }
+    if(window.document&&window.document.addEventListener)window.document.addEventListener('visibilitychange',hidden);
+    try{
+      transportOpen=true;
+      var choices=[{name:'Отмена',onSelect:function(){finish(true);}}];
+      Lampa.Modal.open({title:mode==='export'?'Передать профиль':'Получить профиль',html:box,size:'medium',align:'center',onBack:function(){finish(true);},buttons:choices});
+      profileRequest(mode==='export'?'/profile/export/'+code:'/profile/start',function(raw){
+        var candidate=profileSession(raw,mode);
+        if(stopped){if(candidate)profileRequest('/profile/cancel/'+candidate.ticket,function(){});return;}
+        if(!candidate){
+          finish(true);
+          if(mode==='export')profileShowQr(code);
+          else profileImportFallback('response');
+          return;
+        }
+        session=candidate;openedAt=profileNow();deadline=openedAt+300000;
+        box.find('.cs-profile-address').text('Адрес для браузера: '+session.url);
+        box.find('.cs-profile-code').text('Одноразовый код: '+session.code);
+        box.find('.cs-profile-status').text(mode==='export'?'Сканируйте QR или откройте адрес в браузере телефона/ПК. Введите код и скопируйте профиль.':'Сканируйте QR или откройте адрес в браузере телефона/ПК. Введите код, вставьте профиль и подтвердите.');
+        box.find('.cs-profile-ttl').text('5 минут · Без паролей и ключей');
+        if(!profileRenderQr(box.find('.cs-profile-qr'),session.url+'?code='+session.code)){
+          box.find('.cs-profile-status').text('QR не отобразился. Откройте показанный локальный адрес вручную и введите одноразовый код.');
+        }
+        timer=setTimeout(poll,1000);
+      });
+    }catch(e){fail('Не удалось открыть сессию.');}
+  }
+  function profileExportPreview(snapshot,selected){
+    var p=profileFromSnapshot(snapshot,selected),code=encodeProfile(p);
+    if(!code){libraryNotice('Не удалось создать профиль.');return;}
+    profilePreview('Передать профиль?',profileRows(p),'Только указанные настройки. При передаче по домашней сети данные не шифруются; не включайте секретные домены. Ключи, пути, сервер и плеер не передаются.','Продолжить',function(){
+      if(profileSnapshot().signature!==snapshot.signature){libraryNotice('Настройки изменились. Повторите экспорт.');return;}
+      profileBegin('export',code);
+    },function(){});
+  }
+  function profileChooseOrigins(snapshot,selected){
+    var seen=Object.create(null),rows=[];
+    snapshot.parsers.forEach(function(v,i){
+      var o=profileStoredOrigin(v);
+      if(!o||seen[o])return;seen[o]=true;
+      rows.push({title:(selected[i]?'✓ ':'□ ')+'Мой парсер '+(i+1),subtitle:escapeText(o),value:i});
+    });
+    if(!rows.length){libraryNotice('Нет открытых базовых адресов без путей и параметров.');profileExportPreview(snapshot,selected);return;}
+    rows.push({title:'Готово → предпросмотр',subtitle:'Выберите только несекретные адреса; логины, ключи и пути исключены.',value:'go'});
+    Lampa.Select.show({title:'Какие адреса передать?',items:rows,onBack:profileReturn,onSelect:function(row){
+      profileReturn();
+      if(row.value==='go'){profileExportPreview(snapshot,selected);return;}
+      if(Number.isInteger(row.value)&&row.value>=0&&row.value<4){selected[row.value]=!selected[row.value];profileChooseOrigins(snapshot,selected);}
+    }});
+  }
+  function profileTransferMenu(){
+    if(profileBusy||remotePairBusy||!profileIdle()){libraryNotice('Завершите текущую настройку или воспроизведение.');return;}
+    if(!Lampa.Select||typeof Lampa.Select.show!=='function'||!Lampa.Modal||typeof Lampa.Modal.open!=='function'||typeof window.$!=='function'){
+      libraryNotice('Перенос профиля недоступен в этом клиенте Lampa.');return;
+    }
+    var items=[
+      {title:'Экспорт оформления',subtitle:'Без адресов и ключей',value:'export'},
+      {title:'Экспорт с выбранными адресами',subtitle:'Отдельно выберите открытые базовые адреса парсеров',value:'origins'},
+      {title:'Импорт через QR или по сети',subtitle:'Сканируйте QR или откройте адрес в браузере и введите 8 цифр',value:'import'}
+    ];
+    if(!nativeAvailable())items.push({title:'Ввести текст профиля',subtitle:'Запасной способ без сетевой сессии',value:'manual'});
+    Lampa.Select.show({title:'Перенос настроек CrabServer',items:items,onBack:profileReturn,onSelect:function(row){
+      profileReturn();if(!profileIdle())return;
+      if(row.value==='import')profileBegin('import','');
+      else if(row.value==='manual')profileManualImport();
+      else if(row.value==='export')profileExportPreview(profileSnapshot(),[false,false,false,false]);
+      else if(row.value==='origins')profileChooseOrigins(profileSnapshot(),[false,false,false,false]);
+    }});
   }
   function parserProblem() {
     if (window.lampa_settings && window.lampa_settings.torrents_use === false || !Lampa.Component || typeof Lampa.Component.get !== 'function' || !Lampa.Component.get('torrents') || !Lampa.Activity || typeof Lampa.Activity.push !== 'function') return 'В этой версии Lampa поиск раздач недоступен.';
@@ -2640,8 +6349,17 @@
       crabserver_merged: !!merged
     });
   }
-  function parserMenu(movie, card, fromList) {
+  function parserMenu(movie, card, fromList, presenceChecked) {
     if (!Lampa.Select || typeof Lampa.Select.show !== 'function' || !requireInternalClient()) return;
+    if(!fromList && !presenceChecked && libraryPresenceScope()) {
+      var requestTicket=++parserMenuSequence;
+      refreshLibraryPresence().then(function(){
+        if(requestTicket===parserMenuSequence && (!card || Lampa.Activity.active()===card) &&
+           !(window.document&&window.document.hidden) &&
+           !(Lampa.Player&&Lampa.Player.opened&&Lampa.Player.opened()))parserMenu(movie,card,false,true);
+      });
+      return;
+    }
     var profiles = visibleParserProfiles(), items = parserRows(profiles), ticket=++parserMenuSequence;
     if (mergeEnabled() && userParserProfiles().length && installMergedAdapter()) items.unshift({
       title: 'Все мои парсеры',
@@ -2658,7 +6376,7 @@
       subtitle: 'Проверить сохранённые адреса без API-ключей и выбрать быстрый доступный Jackett',
       value: 'auto'
     });
-    if (!fromList) items.push({
+    if (!fromList && libraryPresenceKnown()) items.push({
       title: 'Моя библиотека CrabServer',
       subtitle: 'Уже добавленные файлы',
       value: 'library'
@@ -2740,6 +6458,23 @@
   // Manual switching remains in the list. Never select a provider not configured by the user.
   var directTicket = 0;
   function openDirectCard(movie, card) {
+    if(!smartServerRequested()) {openDirectCardSelected(movie,card);return;}
+    if(!requireInternalClient())return;
+    var ticket=++smartServerCardTicket, activity=card||Lampa.Activity.active();
+    // Do not allow the startup task to commit while this card is opening its
+    // original route. An older card callback is invalidated before aborting.
+    if(smartServerTask)smartServerStop('replaced');
+    smartServerRun(activity,function(reason){
+      // A skipped check (e.g. status scan busy, no bridge) must not suppress
+      // the original card action. Suppress only stale/playing/hidden contexts.
+      try {
+        if(reason!=='playback' && reason!=='hidden' && ticket===smartServerCardTicket && Lampa.Activity.active()===activity &&
+           !(window.document&&window.document.hidden) &&
+           !(Lampa.Player&&Lampa.Player.opened&&Lampa.Player.opened()))openDirectCardSelected(movie,card);
+      } catch(ignore) {}
+    });
+  }
+  function openDirectCardSelected(movie, card) {
     if (!requireInternalClient()) return;
     var ticket = ++directTicket;
     function stillActive() {
@@ -3181,23 +6916,34 @@
   }
   // Poster resolution from user-approved release metadata. No media downloads,
   // no third-party defaults, no Parser.get monkey patch and no native setting writes.
-  var QUALITY_KEY = 'crabserver_card_quality', qualityRunning = false, qualityObserver, qualityMutation, qualityTimer, qualitySweepTimer, qualityJob,
+  var QUALITY_KEY = 'crabserver_card_quality', qualityRunning = false, qualityObserver, qualityMutation, qualityTimer, qualitySweepTimer, qualityJobs = [],
     qualityCards = [], qualityQueue = [], qualityCache = Object.create(null), qualityOrder = [], qualityRequests = [], qualityDetail = null, qualityScope = '', qualityLast = 0;
   var QUALITY_LIMIT = 12, QUALITY_INTERVAL = 1200, QUALITY_TTL = 30 * 60 * 1000, QUALITY_NEGATIVE = 3 * 60 * 1000, QUALITY_BYTES = 524288;
+  function qualityParallelism() {
+    var n=window.navigator||{}, ua=String(n.userAgent||''), android=/Android\s+([0-9]+)/i.exec(ua);
+    if (/Android/i.test(ua)&&(!android||Number(android[1])<=8) || isBrowserTV() || Number(n.deviceMemory)>0&&Number(n.deviceMemory)<=2 || Number(n.hardwareConcurrency)>0&&Number(n.hardwareConcurrency)<=2) return 1;
+    return 2;
+  }
+  function qualityBusy(){ return qualityJobs.length>0; }
+  function qualityCancelAll(){ qualityJobs.slice().forEach(function(j){j.cancel();}); }
   function qualityEnabled() { return String(Lampa.Storage.get(QUALITY_KEY, false)) === 'true'; }
   function qualityWords(v) {
     var s = String(v || '').slice(0, 512).toLowerCase().replace(/ё/g, 'е');
     return s.replace(/[^0-9a-z\u00c0-\u024f\u0400-\u052f\u0370-\u03ff\u3040-\u30ff\u3400-\u9fff]+/g, ' ').trim().replace(/\s+/g, ' ');
   }
   function qualityMovie(m) {
-    if (!m || m.adult || m.blocked || m.lgbt || m.media_type === 'person' || m.media_type === 'tv' || m.original_name || m.first_air_date || Number(m.number_of_seasons) > 0 || typeof m.gender !== 'undefined') return null;
-    var id = String(m.id || ''), year = String(m.release_date || m.release_year || '').slice(0, 4), title = String(m.title || m.original_title || '').trim().slice(0, 160), names = [];
-    if (!/^[a-z0-9_-]{1,60}$/i.test(id) || !/^(?:19|20)\d{2}$/.test(year) || !title) return null;
-    [m.title, m.original_title].forEach(function (v) { var n = qualityWords(v); if (n && names.indexOf(n) < 0) names.push(n); });
-    if (!names.length) return null;
-    names.sort(function (a,b) { return b.length-a.length; });
-    var imdb = /^tt\d{5,12}$/.test(String(m.imdb_id || '')) ? String(m.imdb_id) : '';
-    return { key: String(m.source || 'tmdb').replace(/[^a-z0-9_-]/gi,'').slice(0,24) + ':' + id + ':' + year, title:title, original:String(m.original_title || title).slice(0,160), names:names, year:year, imdb:imdb };
+    if (!m || m.adult || m.blocked || m.lgbt || m.media_type === 'person' || m.media_type==='collection' || typeof m.gender !== 'undefined') return null;
+    var serial=m.media_type==='tv'||!!m.original_name||!!m.first_air_date||Number(m.number_of_seasons)>0;
+    var id = String(m.id || ''), year = String(serial?m.first_air_date||m.release_year||'':m.release_date||m.release_year||'').slice(0,4),
+      title=String(serial?m.name||m.original_name||'':m.title||m.original_title||'').trim().slice(0,160), names=[];
+    var source=String(m.source||'tmdb');
+    if (!/^[a-z0-9_-]{1,60}$/i.test(id)||!/^[a-z0-9_-]{1,24}$/i.test(source)||!/^(?:19|20)\d{2}$/.test(year)||!title) return null;
+    var original=serial?m.original_name:m.original_title;
+    [title,original].forEach(function(v){var n=qualityWords(v);if(n&&names.indexOf(n)<0)names.push(n);});
+    if(!names.length)return null;
+    names.sort(function(a,b){return b.length-a.length;});
+    var imdb=/^tt\d{5,12}$/.test(String(m.imdb_id||''))?String(m.imdb_id):'';
+    return {key:source+':'+(serial?'tv:':'')+id+':'+year,title:title,original:String(original||title).slice(0,160),names:names,year:year,imdb:imdb,serial:serial};
   }
   function qualityReleaseTail(movie, title) {
     if (!movie || typeof title !== 'string' || title.length > 512) return null;
@@ -3285,10 +7031,10 @@
     return null;
   }
   function qualityTrackScope() {
-    var profile = qualityProfile(), scope = profile ? profile.url : '';
+    var profile=qualityProfile(),scope=profile?profile.slot+'|'+profile.url:'';
     if (scope !== qualityScope) {
       qualityScope=scope; qualityCache=Object.create(null);qualityOrder=[];qualityQueue=[];
-      if (qualityJob) qualityJob.controller.abort();
+      qualityCancelAll();
       qualityCards.forEach(function (c) {qualityRender(c.node,c.movie,false);});
       if (qualityDetail) qualityRender(qualityDetail.node,qualityDetail.movie,true);
     }
@@ -3336,13 +7082,13 @@
     var poster=qualityPoster(root,detail);if(!poster)return;
     var badge=poster.querySelector('.cs-quality-badge');
     if (!qualityRunning) {if(badge)badge.remove();qualitySuppress(poster,false);return;}
-    qualitySuppress(poster,true);
     var cached=qualityLookup(movie), result=cached&&cached.best;
+    qualitySuppress(poster,!movie.serial||!!result);
     if(!result){if(badge)badge.remove();return;}
     if(!badge){badge=window.document.createElement('div');badge.className='cs-quality-badge';poster.appendChild(badge);}
-    var text=result.label+(result.verified?' ✓':'');if(badge.textContent!==text)badge.textContent=text;
+    var text=result.label+(result.verified?' ✓':'')+(result.episode?' · '+result.episode:'');if(badge.textContent!==text)badge.textContent=text;
     badge.setAttribute('data-cs-quality-tone',result.camera?'camera':result.label==='4K'||result.label==='8K'?'high':'normal');
-    var hint='Найдена версия: '+result.label+(result.type && result.type!==result.label?' · '+result.type:'')+' · '+(result.verified?'разрешение подтверждено MediaInfo':'по маркировке раздачи');
+    var hint=(result.episode?'Проверен отдельный эпизод '+result.episode+': ':'Найдена версия: ')+result.label+(result.type && result.type!==result.label?' · '+result.type:'')+' · '+(result.verified?'разрешение подтверждено MediaInfo':'по маркировке раздачи');
     badge.setAttribute('title',hint);badge.setAttribute('aria-label',hint);
   }
   function qualityAllowed() {
@@ -3351,22 +7097,38 @@
     return true;
   }
   function qualityConnected(node){return !!(node&&(typeof node.isConnected==='boolean'?node.isConnected:window.document&&window.document.body&&window.document.body.contains(node)));}
-  function qualityVisible(c) {
-    if (!c || !qualityConnected(c.node)) return false;
-    if (c.detail) return true;
-    if (qualityObserver) return !!c.visible;
-    var r=c.node.getBoundingClientRect&&c.node.getBoundingClientRect();return !!(r&&r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.top<window.innerHeight&&r.left<window.innerWidth);
+  function qualityPriority(c) {
+    if(!c||!qualityConnected(c.node))return 0;
+    if(c.detail)return 3;
+    var r=c.node.getBoundingClientRect&&c.node.getBoundingClientRect(), near=qualityParallelism()===2?160:0;
+    if(r&&r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.top<window.innerHeight&&r.left<window.innerWidth)return 2;
+    if(!r&&qualityObserver&&c.visible)return 2;
+    if(near&&r&&r.width>0&&r.height>0&&r.bottom>-near&&r.right>-near&&r.top<window.innerHeight+near&&r.left<window.innerWidth+near)return 1;
+    return 0;
   }
-  function qualityRelevant(movie) {return qualityCards.some(function(c){return c.movie.key===movie.key&&qualityVisible(c);}) || !!(qualityDetail&&qualityDetail.movie.key===movie.key&&qualityVisible(qualityDetail));}
-  function qualityEnqueue(c) {
-    if(!qualityRunning||!qualityVisible(c)||qualityLookup(c.movie)||!qualityScope||qualityJob&&qualityJob.movie.key===c.movie.key||qualityQueue.some(function(m){return m.key===c.movie.key;}))return;
-    if(qualityQueue.length>=12){if(!c.detail)return;qualityQueue.pop();}if(c.detail)qualityQueue.unshift(c.movie);else qualityQueue.push(c.movie);qualitySchedule();
+  function qualityVisible(c){return qualityPriority(c)>0;}
+  function qualityMoviePriority(movie){
+    var p=0;qualityCards.forEach(function(c){if(c.movie.key===movie.key)p=Math.max(p,qualityPriority(c));});
+    if(qualityDetail&&qualityDetail.movie.key===movie.key)p=Math.max(p,qualityPriority(qualityDetail));
+    return p;
   }
-  function qualitySchedule() {
-    if(qualityTimer||qualityJob||cardInfoJob||!qualityRunning||!qualityQueue.length)return;
+  function qualityRelevant(movie){return qualityMoviePriority(movie)>0;}
+  function qualityEnqueue(c){
+    if(!qualityRunning||c.movie.serial||!qualityVisible(c)||qualityLookup(c.movie)||!qualityScope||qualityJobs.some(function(j){return j.movie.key===c.movie.key;})||qualityQueue.some(function(m){return m.key===c.movie.key;}))return;
+    if(qualityQueue.length>=12){
+      var worst=0;
+      for(var i=1;i<qualityQueue.length;i++)if(qualityMoviePriority(qualityQueue[i])<qualityMoviePriority(qualityQueue[worst]))worst=i;
+      if(qualityPriority(c)<=qualityMoviePriority(qualityQueue[worst]))return;
+      qualityQueue.splice(worst,1);
+    }
+    qualityQueue.push(c.movie);qualitySchedule();
+  }
+  function qualitySchedule(){
+    if(qualityTimer||qualityJobs.length>=qualityParallelism()||cardInfoJob||!qualityRunning||!qualityQueue.length)return;
+    if(!qualityAllowed())return;
     qualityRequests=qualityRequests.filter(function(t){return Date.now()-t<60000;});
     var wait=Math.max(0,qualityLast+QUALITY_INTERVAL-Date.now());if(qualityRequests.length>=QUALITY_LIMIT)wait=Math.max(wait,qualityRequests[0]+60000-Date.now()+10);
-    qualityTimer=setTimeout(function(){qualityTimer=null;qualityPump();},Math.max(100,wait));
+    qualityTimer=setTimeout(function(){qualityTimer=null;qualityPump();},wait);
   }
   function qualityReadResponse(r) {
     if(!r||r.status!==200||r.redirected) return Promise.reject(new Error('invalid response'));
@@ -3381,21 +7143,27 @@
     return next();
   }
   function qualityPump() {
-    if(!qualityAllowed()||qualityJob||cardInfoJob)return;
+    if(!qualityAllowed()||qualityJobs.length>=qualityParallelism()||cardInfoJob)return;
     var profile=qualityTrackScope();if(!profile||typeof fetch!=='function'||typeof AbortController!=='function')return;
-    while(qualityQueue.length && (!qualityRelevant(qualityQueue[0])||qualityLookup(qualityQueue[0])))qualityQueue.shift();
+    qualityQueue=qualityQueue.filter(function(m){return !m.serial&&qualityRelevant(m)&&!qualityLookup(m)&&!qualityJobs.some(function(j){return j.movie.key===m.key;});});
     if(!qualityQueue.length)return;
     qualityRequests=qualityRequests.filter(function(t){return Date.now()-t<60000;});if(qualityRequests.length>=QUALITY_LIMIT||Date.now()-qualityLast<QUALITY_INTERVAL){qualitySchedule();return;}
-    var m=qualityQueue.shift(), controller=new AbortController(), job={movie:m,controller:controller,scope:qualityScope};qualityJob=job;qualityLast=Date.now();qualityRequests.push(qualityLast);
-    var timeout=setTimeout(function(){controller.abort();finish(null,false,true);},4000), finished=false;
-    function finish(v,ok,timedOut){if(finished)return;finished=true;clearTimeout(timeout);if(qualityJob===job)qualityJob=null;if(qualityRunning&&qualityEnabled()&&job.scope===qualityScope&&(!controller.signal.aborted||timedOut)&&qualityRelevant(m))qualityStore(m,v,ok&&v?QUALITY_TTL:ok?QUALITY_NEGATIVE:60000,true);cardInfoSchedule();qualitySchedule();qualityDeferSweep();}
-    // The movie catalog supplies identity/title only; the resolution comes solely from the release list.
+    var selected=0;for(var i=1;i<qualityQueue.length;i++)if(qualityMoviePriority(qualityQueue[i])>qualityMoviePriority(qualityQueue[selected]))selected=i;
+    var m=qualityQueue.splice(selected,1)[0],controller=new AbortController(),job={movie:m,controller:controller,scope:qualityScope,cancel:function(){controller.abort();finish(null,false);}};
+    qualityJobs.push(job);qualityLast=Date.now();qualityRequests.push(qualityLast);
+    var timeout=setTimeout(function(){controller.abort();finish(null,false,true);},4000),finished=false;
+    function finish(v,ok,timedOut){
+      if(finished)return;finished=true;clearTimeout(timeout);qualityJobs=qualityJobs.filter(function(j){return j!==job;});
+      if(qualityRunning&&qualityEnabled()&&job.scope===qualityScope&&(!controller.signal.aborted||timedOut))qualityStore(m,v,ok&&v?QUALITY_TTL:ok?QUALITY_NEGATIVE:60000,true);
+      cardInfoSchedule();qualitySchedule();qualityDeferSweep();
+    }
     var endpoint=profile.url+'/api/v2.0/indexers/all/results?apikey=&Query='+encodeURIComponent(m.title+' '+m.year)+'&title='+encodeURIComponent(m.title)+'&title_original='+encodeURIComponent(m.original)+'&year='+m.year+'&is_serial=1&Category%5B%5D=2000';
     try{fetch(endpoint,{method:'GET',credentials:'omit',redirect:'error',cache:'no-store',signal:controller.signal}).then(qualityReadResponse).then(function(data){if(!data||!Array.isArray(data.Results))return finish(null,false);finish(qualityBest(m,data.Results),true);},function(){finish(null,false);});}catch(ignore){finish(null,false);}
+    qualitySchedule();
   }
   function qualityInspect(node) {
     if(!node||!node.classList)return;
-    var c=node.__csQualityCard, unsupported=node.classList.contains('card--collection')||node.classList.contains('card--category')||node.classList.contains('card--tv');
+    var c=node.__csQualityCard, unsupported=node.classList.contains('card--collection')||node.classList.contains('card--category')||node.classList.contains('card-episode');
     var m=unsupported?null:qualityMovie(node.card_data);
     if(!m||!qualityPoster(node,false)){
       if(c){if(qualityObserver)qualityObserver.unobserve(node);qualityCards=qualityCards.filter(function(x){return x!==c;});delete node.__csQualityCard;var poster=qualityPoster(node,false);if(poster){var badge=poster.querySelector('.cs-quality-badge');if(badge)badge.remove();qualitySuppress(poster,false);}}
@@ -3409,25 +7177,53 @@
     if(!qualityRunning)return;qualityTrackScope();
     qualityCards=qualityCards.filter(function(c){if(qualityConnected(c.node))return true;if(qualityObserver)qualityObserver.unobserve(c.node);delete c.node.__csQualityCard;return false;});
     var doc=window.document,nodes=doc.querySelectorAll('.card');for(var i=0;i<nodes.length;i++)qualityInspect(nodes[i]);
-    if(qualityJob&&!qualityRelevant(qualityJob.movie))qualityJob.controller.abort();
+    qualityQueue=qualityQueue.filter(function(m){return qualityRelevant(m)&&!qualityLookup(m);});
+    qualityJobs.slice().forEach(function(j){if(!qualityRelevant(j.movie))j.cancel();});
     if(qualityDetail&&qualityVisible(qualityDetail)){qualityRender(qualityDetail.node,qualityDetail.movie,true);qualityEnqueue(qualityDetail);}
     qualitySchedule();
   }
-  function qualityDeferSweep(){if(!qualityRunning||qualitySweepTimer)return;qualitySweepTimer=setTimeout(function(){qualitySweepTimer=null;qualitySweep();},180);}
+  function qualityDeferSweep(){if(!qualityRunning||qualitySweepTimer)return;qualitySweepTimer=setTimeout(function(){qualitySweepTimer=null;qualitySweep();},qualityParallelism()===1?180:65);}
   function qualityFull(e){if(!qualityRunning||!e||e.type!=='complite'||!e.data||!e.data.movie)return;var m=qualityMovie(e.data.movie),root=element(e.body);qualityDetail=m&&root?{movie:m,node:root,detail:true}:null;qualityDeferSweep();}
   function qualityObserveRelease(e){
     if(!qualityRunning||!e||e.type!=='render'||!e.element)return;
-    try{var a=Lampa.Activity.active(),m=a&&a.component==='torrents'&&!a.from_search&&qualityMovie(a.movie); if(!m)return;
+    try{var a=Lampa.Activity.active(),m=a&&a.component==='torrents'&&!a.from_search&&qualityMovie(a.movie); if(!m||m.serial)return;qualityTrackScope();
     if(e.element.Seeders!==undefined&&e.element.Seeders!==null&&e.element.Seeders!==''&&isFinite(Number(e.element.Seeders))&&Number(e.element.Seeders)<=0)return;
     var best=qualityClassify(m,e.element.Title,null);if(best)qualityStore(m,best,QUALITY_TTL,true);}catch(ignore){}
   }
+  function qualityLocalFile(el){
+    try{
+      var slot=String(Lampa.Storage.get('torrserver_use_link','one')),configured=normalize(Lampa.Storage.get(slot==='two'?'torrserver_url_two':'torrserver_url',''));
+      if(!configured||typeof URL!=='function'||typeof el.url!=='string')return false;
+      var base=new URL(configured),stream=new URL(el.url);
+      if(base.username||base.password||base.search||base.hash||stream.username||stream.password||stream.hash||base.origin!==stream.origin||base.pathname!=='/'||!/^\/stream(?:\/[^/]+)?$/.test(stream.pathname))return false;
+      var hash=String(el.torrent_hash||''),id=Number(el.id);
+      if(!/^[a-f0-9]{40}$/i.test(hash)||!isFinite(id)||Math.floor(id)!==id||id<1||id>2147483647||stream.searchParams.getAll('link').length!==1||stream.searchParams.get('link')!==hash||stream.searchParams.getAll('index').length!==1||stream.searchParams.get('index')!==String(id))return false;
+      var h=base.hostname;if(h==='localhost'||h==='127.0.0.1'||h==='[::1]')return true;
+      return !!privateTvAddress(base.origin.replace(/^https:/,'http:'));
+    }catch(ignore){return false;}
+  }
+  function qualityEpisode(movie,path,el){
+    if(!movie.serial||!qualityLocalFile(el))return '';
+    var tail=qualityReleaseTail(movie,path);
+    if(tail===null)return '';
+    var hit=/(?:^| )s(\d{1,2})e(\d{1,3})(?: |$)/.exec(tail);
+    if(!hit||(tail.match(/s\d{1,2}e\d{1,3}/g)||[]).length!==1||/s\d{1,2}e\d{1,3}e\d|s\d{1,2}e\d{1,3} (?:e\d|s\d)|s\d{1,2}e\d{1,3}\s+\d{1,3}(?: |$)/.test(tail))return '';
+    var season=Number(hit[1]),episode=Number(hit[2]);
+    if(season<1||episode<1||season!==Number(el.season)||episode!==Number(el.episode))return '';
+    return 'S'+('0'+season).slice(-2)+'E'+(episode<10?'0':'')+episode;
+  }
   function qualityObserveFile(e){
     if(!qualityRunning||!e||e.type!=='render'||!e.element||!Array.isArray(e.items)||e.items.length!==1)return;
-    try{var a=Lampa.Activity.active(),m=a&&a.component==='torrents'&&qualityMovie(a.movie);if(!m)return;var path=String(e.element.path||e.element.path_human||'').split(/[\\/]/).pop();var x=qualityClassify(m,path,e.element.ffprobe);if(x&&x.verified)qualityStore(m,x,QUALITY_TTL,true);}catch(ignore){}
+    try{var a=Lampa.Activity.active(),m=a&&a.component==='torrents'&&qualityMovie(a.movie);if(!m)return;
+    qualityTrackScope();
+    var path=String(e.element.path||e.element.path_human||'').split(/[\\/]/).pop(),x=qualityClassify(m,path,e.element.ffprobe);
+    if(!x||!x.verified)return;
+    if(m.serial){x.episode=qualityEpisode(m,path,e.element);if(!x.episode)return;}
+    qualityStore(m,x,QUALITY_TTL,true);}catch(ignore){}
   }
   function qualityStop(){
     qualityRunning=false;clearTimeout(qualityTimer);qualityTimer=null;clearTimeout(qualitySweepTimer);qualitySweepTimer=null;qualityQueue=[];
-    if(qualityJob){qualityJob.controller.abort();qualityJob=null;cardInfoSchedule();}
+    qualityCancelAll();cardInfoSchedule();
     if(qualityObserver){qualityObserver.disconnect();qualityObserver=null;}if(qualityMutation){qualityMutation.disconnect();qualityMutation=null;}
     qualityCards.forEach(function(c){qualityRender(c.node,c.movie,false);delete c.node.__csQualityCard;});qualityCards=[];
     if(qualityDetail){qualityRender(qualityDetail.node,qualityDetail.movie,true);qualityDetail=null;}
@@ -3438,17 +7234,17 @@
     var doc=window.document;if(!doc||!doc.body||!doc.querySelectorAll)return;
     qualityRunning=true;
     if(!doc.getElementById('cs-quality-style')){var style=doc.createElement('style');style.id='cs-quality-style';style.textContent='[data-cs-quality-hidden="1"]{display:none!important}.cs-quality-badge{box-sizing:border-box;position:absolute;top:.42em;right:.42em;z-index:4;pointer-events:none;border-radius:.5em;padding:.31em .49em;font-size:.92em;line-height:1.15;font-weight:800;letter-spacing:.035em;text-shadow:0 1px 2px #0008;color:#b8e4ff;background:rgba(13,20,33,.90);border:1px solid #a6d9ff99;box-shadow:0 2px 6px #0009;white-space:nowrap}.cs-quality-badge[data-cs-quality-tone="high"]{border-color:#83edb4b5;color:#98f7bf}.cs-quality-badge[data-cs-quality-tone="camera"]{border-color:#ff7f8ab5;color:#ff9ea6}';(doc.head||doc.body).appendChild(style);}
-    if(typeof window.IntersectionObserver==='function')qualityObserver=new window.IntersectionObserver(function(entries){entries.forEach(function(e){var c=e.target.__csQualityCard;if(!c)return;c.visible=e.isIntersecting&&e.intersectionRatio>=.2;if(c.visible){qualityRender(c.node,c.movie,false);qualityEnqueue(c);}});},{threshold:[.2]});
+    if(typeof window.IntersectionObserver==='function')qualityObserver=new window.IntersectionObserver(function(entries){entries.forEach(function(e){var c=e.target.__csQualityCard;if(!c)return;c.visible=e.isIntersecting&&e.intersectionRatio>=.2;if(e.isIntersecting){qualityRender(c.node,c.movie,false);qualityEnqueue(c);}});qualitySchedule();},{threshold:[0,.2],rootMargin:qualityParallelism()===2?'160px':'0px'});
     if(typeof window.MutationObserver==='function'){qualityMutation=new window.MutationObserver(function(records){var relevant=false;records.forEach(function(r){var target=r.target;if(target&&target.closest&&target.closest('.cs-quality-badge'))return;var posterTarget=target&&target.closest&&target.closest('.card__view,.full-start-new__poster,.full-start__poster');for(var i=0;i<r.addedNodes.length;i++){var n=r.addedNodes[i];if(n.nodeType!==1){if(posterTarget)relevant=true;continue;}if(n.classList&&n.classList.contains('cs-quality-badge'))continue;if(n.matches&&n.matches('.card,[class*="quality"]')||n.querySelector&&n.querySelector('.card,[class*="quality"]')||target&&target.closest&&target.closest('.card__view,.full-start-new__poster,.full-start__poster'))relevant=true;}if(r.removedNodes.length)for(var j=0;j<r.removedNodes.length;j++){var x=r.removedNodes[j];if(x.nodeType===1&&(x.matches&&x.matches('.card')||x.querySelector&&x.querySelector('.card')))relevant=true;}});if(relevant)qualityDeferSweep();});qualityMutation.observe(doc.body,{childList:true,subtree:true});}
-    qualityDeferSweep();
+    qualitySweep();
   }
   function qualityChanged(){if(qualityEnabled()){qualityStart();qualityDeferSweep();}else qualityStop();}
   function qualitySettings(){
-    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:QUALITY_KEY,type:'trigger',default:false},field:{name:'Отображать качество на карточках',description:'По маркировке доступных раздач из выбранного личного парсера. CAMRip/TS красным; штатные и распознанные дубли скрываются. Проверяются только видимые карточки.'},onChange:qualityChanged});
+    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:QUALITY_KEY,type:'trigger',default:false},field:{name:'Отображать качество на карточках',description:'По маркировке доступных раздач из выбранного личного парсера. CAMRip/TS красным; штатные и распознанные дубли скрываются. Видимые карточки в приоритете. Для сериалов только проверенный отдельный локальный эпизод.'},onChange:qualityChanged});
     if(Lampa.Storage.listener&&Lampa.Storage.listener.follow)Lampa.Storage.listener.follow('change',function(e){if(!e)return;var name=String(e.name||'');if(name===QUALITY_KEY)qualityChanged();else if(/^crabserver_parser_url_[1-4]$|^parser_use_link$|^parser_use$|^parser_torrent_type$|^jackett_url(?:_two)?$|^jackett_key(?:_two)?$/.test(name)&&qualityRunning){qualityTrackScope();qualityDeferSweep();}});
     if(Lampa.Listener&&Lampa.Listener.follow){Lampa.Listener.follow('full',qualityFull);Lampa.Listener.follow('torrent',qualityObserveRelease);Lampa.Listener.follow('torrent_file',qualityObserveFile);Lampa.Listener.follow('activity',function(){qualityDeferSweep();});}
     if(Lampa.Settings&&Lampa.Settings.listener)Lampa.Settings.listener.follow('close',qualityDeferSweep);
-    if(window.document&&window.document.addEventListener)window.document.addEventListener('visibilitychange',function(){if(!qualityRunning)return;if(window.document.hidden){if(qualityJob)qualityJob.controller.abort();qualityQueue=[];clearTimeout(qualityTimer);qualityTimer=null;}else qualityDeferSweep();});
+    if(window.document&&window.document.addEventListener)window.document.addEventListener('visibilitychange',function(){if(!qualityRunning)return;if(window.document.hidden){qualityQueue=[];qualityCancelAll();clearTimeout(qualityTimer);qualityTimer=null;}else qualityDeferSweep();});
     qualityStart();
   }
 
@@ -3543,7 +7339,7 @@
   function cardInfoEnqueue(c){if(!cardInfoRunning||!cardInfoVisible(c)||!cardInfoMayFetch(c.movie)||cardInfoJob&&cardInfoJob.movie.key===c.movie.key||cardInfoQueue.some(function(m){return m.key===c.movie.key;}))return;var phase=cardInfoPhase(c.movie);if(!phase)return;if(cardInfoQueue.length>=12){if(!c.detail)return;cardInfoQueue.pop();}if(c.detail)cardInfoQueue.unshift(c.movie);else cardInfoQueue.push(c.movie);cardInfoSchedule();}
   function cardInfoSchedule(){if(cardInfoTimer||cardInfoJob||!cardInfoRunning||!cardInfoQueue.length)return;qualityRequests=qualityRequests.filter(function(t){return Date.now()-t<60000;});var wait=Math.max(0,qualityLast+QUALITY_INTERVAL-Date.now());if(qualityRequests.length>=QUALITY_LIMIT)wait=Math.max(wait,qualityRequests[0]+60000-Date.now()+10);cardInfoTimer=setTimeout(function(){cardInfoTimer=null;cardInfoPump();},Math.max(100,wait));}
   function cardInfoPump(){
-    if(!cardInfoAllowed()||cardInfoJob||qualityJob)return;
+    if(!cardInfoAllowed()||cardInfoJob||qualityBusy())return;
     while(cardInfoQueue.length&&(!cardInfoRelevant(cardInfoQueue[0])||!cardInfoMayFetch(cardInfoQueue[0])||!cardInfoPhase(cardInfoQueue[0])))cardInfoQueue.shift();if(!cardInfoQueue.length)return;
     qualityRequests=qualityRequests.filter(function(t){return Date.now()-t<60000;});if(qualityRequests.length>=QUALITY_LIMIT||Date.now()-qualityLast<QUALITY_INTERVAL){cardInfoSchedule();return;}
     var m=cardInfoQueue.shift(),phase=cardInfoPhase(m),entry=cardInfoCacheRead(m),info=entry?entry.info:cardInfoSummary(m.raw),controller=new AbortController(),job={movie:m,controller:controller};if(!phase)return;
@@ -4796,7 +8592,7 @@
     }
     var controller = createPlaybackDiagnostics({
       Lampa:Lampa,document:window.document,element:element,canonical:canonical,
-      enabled:function(){return String(Lampa.Storage.get(key,false))==='true';},
+      enabled:function(){return String(Lampa.Storage.get(key,false))==='true'&&torrentPlayerInner();},
       authEnabled:function(){return String(Lampa.Storage.get('torrserver_auth',false))==='true';},
       addresses:function(){return ['torrserver_url','torrserver_url_two'].map(function(k){
         return canonical(normalize(Lampa.Storage.get(k,'')));
@@ -4807,6 +8603,7 @@
     });
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:key,type:'trigger',default:false},
       field:{name:'Диагностика воспроизведения',description:'Дополнительные показатели кэша и буфера в информационной панели встроенного плеера Lampa. Не изменяет настройки сервера.'},
+      onRender:function(item){diagnosticsRow=element(item);setOwnRowVisible(diagnosticsRow,torrentPlayerInner());},
       onChange:function(){controller.stop();controller.refresh();}});
     controller.bind();
   }
@@ -5036,21 +8833,7 @@
     });
     Lampa.SettingsApi.addParam({
       component: COMPONENT,
-      param: {
-        name: 'crabserver_lampa_origin',
-        type: 'button'
-      },
-      field: {
-        name: 'Адрес сайта Lampa',
-        description: escapeText(currentWebOrigin() || 'Не определён') + ' · для настройки доступа в CrabServer TV'
-      },
-      onChange: function () {
-        if (Lampa.Noty && Lampa.Noty.show) Lampa.Noty.show(escapeText(currentWebOrigin() || 'Адрес сайта не определён'));
-      }
-    });
-    Lampa.SettingsApi.addParam({
-      component: COMPONENT,
-      param: {name: PLUGIN_LINK_AUTO, type: 'trigger', default: false},
+      param: {name: PLUGIN_LINK_AUTO, type: 'trigger', default: true},
       field: {
         name: 'Автообновление ссылки плагина',
         description: 'При запуске проверяет стабильный выпуск и при необходимости обновляет только эту установленную ссылку. Новый код загрузится при следующем запуске Lampa.'
@@ -5060,38 +8843,18 @@
     Lampa.SettingsApi.addParam({
       component: COMPONENT,
       param: {
-        name: AUTO,
-        type: 'trigger',
-        default: false
-      },
-      field: {
-        name: 'Автопоиск при запуске',
-        description: 'Один поиск, если сохранённые адреса не отвечают'
-      },
-      onChange: function () {
-        if (autoEnabled()) {
-          check(true);
-        } else {
-          scopeRevision++;
-          if (scanCancel) scanCancel();
-        }
-      }
-    });
-    Lampa.SettingsApi.addParam({
-      component: COMPONENT,
-      param: {
         name: 'crabserver_discovery_run',
         type: 'button'
       },
       field: {
-        name: 'Найти сервер сейчас',
+        name: 'Повторить поиск',
         description: isBrowserTV() ? 'Поиск доступных серверов домашней сети' : 'Проверить сохранённые адреса и домашнюю сеть через CrabServer TV'
       },
       onRender: function (item) {
         searchRow = element(item);
         renderSearchControl();
       },
-      onChange: manualFind
+      onChange: function(){if(!statusAvailable())manualFind();}
     });
     Lampa.SettingsApi.addParam({
       component: COMPONENT,
@@ -5107,7 +8870,7 @@
         applyRow = element(item);
         render();
       },
-      onChange: useFound
+      onChange: function(){if(!smartChooserHidden())useFound();}
     });
     Lampa.SettingsApi.addParam({
       component: COMPONENT,
@@ -5117,10 +8880,11 @@
       },
       field: {
         name: 'Моя библиотека CrabServer',
-        description: 'Открыть уже добавленные файлы локального сервера.'
+        description: 'Открыть уже добавленные файлы выбранного сервера.'
       },
+      onRender:function(item){libraryRow=element(item);render();refreshLibraryPresence();},
       onChange: function () {
-        openLibrary(null);
+        if(libraryPresenceKnown())openLibrary(null);
       }
     });
     Lampa.SettingsApi.addParam({
@@ -5197,10 +8961,15 @@
         type: 'button'
       },
       field: {
-        name: 'Ввести с ПК или телефона',
-        description: 'Одна QR-форма для всех четырёх адресов. Пустые поля не меняются. В CrabServer TV 1.0.2 — 5 минут.'
+        name: 'Настроить парсеры с ПК или телефона',
+        description: 'Одна QR-форма для четырёх адресов. Пустые поля не меняются. Одноразовый код и адрес на экране.'
       },
       onChange: remoteParserMenu
+    });
+    Lampa.SettingsApi.addParam({
+      component: COMPONENT,param:{name:'crabserver_profile_transfer',type:'button'},
+      field:{name:'Перенос настроек через QR',description:'Передача оформления и выбранных открытых базовых адресов между устройствами. Без ключей, серверов и плеера.'},
+      onChange:profileTransferMenu
     });
     Lampa.SettingsApi.addParam({
       component: 'parser',
@@ -5224,6 +8993,11 @@
       onChange: settingsParserMenu
     });
     if (Lampa.Storage.listener && Lampa.Storage.listener.follow) Lampa.Storage.listener.follow('change',function(e){
+      if(e&&/^(torrserver_url|torrserver_url_two|torrserver_use_link|torrserver_auth|internal_torrclient|crabserver_library_button)$/.test(String(e.name||''))){
+        invalidateLibraryPresence();render();
+        if(libraryRow)refreshLibraryPresence();
+      }
+      if(e&&e.name==='player_torrent')render();
       if(e && /^(parser_use|parser_torrent_type|internal_torrclient|crabserver_parser_url_[1-4])$/.test(String(e.name||''))){
         parserAutoRevision++;parserAutoLast='';
         if(autoParserRequested())scheduleAutoParser();
@@ -5237,7 +9011,7 @@
           setTimeout(function () {
             runBandwidthTest(false);
           }, 5000);
-          setTimeout(syncAppSelection, 500);
+          scheduleSelectionRecovery(500);
         }
       });
       Lampa.Listener.follow('activity', updateLibraryEmpty);
@@ -5256,14 +9030,16 @@
     if (Lampa.Settings && Lampa.Settings.listener) {
       Lampa.Settings.listener.follow('open', function (e) {
         var root = element(e.body);
+        if(e.name!==COMPONENT){libraryRow=null;diagnosticsRow=null;nativeSmartRow=null;searchRow=null;settingsBody=null;}
         if (e.name === 'main') {
           detailRow = null;
           applyRow = null;
+          placeOwnSettingsRow(root);
           mainRow = root && root.querySelector('[data-component="' + COMPONENT + '"]');
           render();
           check(false);
         } else if (e.name === COMPONENT) {
-          render();
+          settingsBody=root;render();refreshOwnSettingsFocus();refreshLibraryPresence();
         } else {
           detailRow = null;
           applyRow = null;
@@ -5275,6 +9051,8 @@
         applyRow = null;
         searchRow = null;
         speedRow = null;
+        libraryRow = null;diagnosticsRow = null;nativeSmartRow=null;settingsBody=null;
+        if(settingsFocusTimer!==null){clearTimeout(settingsFocusTimer);settingsFocusTimer=null;}
         if (searchTimer) {
           clearTimeout(searchTimer);
           searchTimer = null;
@@ -5283,16 +9061,20 @@
     }
     try { qualitySettings(); } catch (ignore) {}
     try { cardInfoSettings(); } catch (ignore) {}
+    try { installSmartServer(); } catch(ignore) {}
     installR27Failover();
     try { installPlaybackDiagnostics(); } catch (ignore) {}
     try { installPreloadVisual(); } catch (ignore) {}
-    // Check saved endpoints at startup, then opt-in discovery if needed; no background polling.
+    // Check saved endpoints at startup; one bounded discovery only if none responds.
     check(true, false, true);
-    setTimeout(syncAppSelection, 1200);
+    scheduleSelectionRecovery(1200);
+    startForegroundSelectionPoll();
+    setTimeout(brandInstalledPlugin, 1000);
     setTimeout(checkPluginVersion, 1500);
     if (window.document && window.document.addEventListener) window.document.addEventListener('visibilitychange', function () {
-      if (!window.document.hidden) setTimeout(syncAppSelection, 500);
+      if (window.document.hidden) {cancelSelectionRecovery();invalidateLibraryPresence();}else {scheduleSelectionRecovery(500);if(libraryRow)refreshLibraryPresence();}
     });
+    if (window.addEventListener) window.addEventListener('online', function () {scheduleSelectionRecovery(500);});
     reportLampaOrigin(function (ok) {
       if (!ok && nativeAvailable() && currentWebOrigin()) setTimeout(function () {
         reportLampaOrigin();
