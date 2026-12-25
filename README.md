@@ -8,7 +8,7 @@
 | 🦀 **CrabServer TV** | 🎬 **Lampa Plugin** |
 | --- | --- |
 | Приложение-медиасервер для Android TV, планшетов и смартфонов. Установщик для Windows. | Отдельное расширение Lampa: поиск серверов, карточки, автопереключение и диагностика. |
-| **Версия приложения: 1.0.4** · ядро 0.4.4 | **Версия плагина: R31** |
+| **Версия приложения: 1.0.4** · ядро 0.4.4 | **Версия плагина: R32** |
 | [Скачать APK](https://github.com/phariqueee/lampa-plugins/releases/latest) · [Windows](windows/README.md) | [Установка и возможности плагина](https://github.com/phariqueee/lampa-plugins/tree/lampa-plugin) |
 | [Ветка crabserver-tv](https://github.com/phariqueee/lampa-plugins/tree/crabserver-tv) | [Ветка lampa-plugin](https://github.com/phariqueee/lampa-plugins/tree/lampa-plugin) |
 
@@ -17,7 +17,7 @@
 **На Android TV / планшете / телефоне (Android 7+):**
 
 1. Установите [CrabServer TV](https://github.com/phariqueee/lampa-plugins/releases/latest) и [Lampa](https://github.com/lampa-app/LAMPA/releases/tag/v1.14.1).
-2. В CrabServer TV откройте **Плагин → Скопировать и открыть Lampa**. Добавьте расширение по ссылке ниже и перезапустите Lampa.
+2. В CrabServer TV откройте **Плагин → Скопировать и открыть Lampa**. В Lampa при первом подключении добавьте расширение по ссылке ниже, подтвердите и перезапустите Lampa.
 3. В CrabServer TV укажите доверенный сайт Lampa и запустите сервер либо выберите сервер домашней сети. В Lampa проверьте выбранный адрес и **Встроенный клиент** в настройках TorrServer.
 
 **На Windows или с компьютером в качестве сервера для ТВ:**
@@ -32,7 +32,9 @@
 https://phariqueee.github.io/lampa-plugins/c.js
 ```
 
-[Резервная ссылка CDN](https://cdn.jsdelivr.net/gh/phariqueee/lampa-plugins@cs/c.js). Установка: **Настройки → Расширения → Добавить плагин**. При обновлении меняйте существующую ссылку, не добавляйте вторую копию.
+[Резервная ссылка именно на R32](https://cdn.jsdelivr.net/gh/phariqueee/lampa-plugins@r32/c.js). Установка: **Настройки → Расширения → Добавить плагин**. Если постоянная ссылка уже установлена, перезапустите Lampa. Старый адрес меняйте у существующего расширения, не добавляйте вторую копию. С R32 можно включить **Автообновление ссылки плагина** (по умолчанию выключено).
+
+[Быстрый гайд](QUICK-GUIDE.md). Новый экран предзагрузки использует фактические показатели CrabServer; включите **Настройки Lampa → TorrServer → Использовать буфер пред.загрузки**.
 
 Для своих разрешённых источников: **Настройки Lampa → Парсер → Использовать парсер → Да**, подтвердите предупреждение. В настройках CrabServer добавьте адреса вручную или через QR, затем выберите парсер вручную либо автоматически.
 
