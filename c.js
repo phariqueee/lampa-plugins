@@ -818,7 +818,7 @@
       chooseArtifact:chooseArtifact};
   }
 
-  var PLUGIN_RELEASE_CODE = 33,
+  var PLUGIN_RELEASE_CODE = 34,
     PLUGIN_LINK_AUTO = 'crabserver_plugin_auto_link';
   var pluginVersionBusy = false;
   function pluginLinkApproved() {
@@ -1160,7 +1160,7 @@
   function detailStatus(status) {
     return {
       name: (status.kind || 'CrabServer') + ': ' + (status.state === 'online' || status.state === 'found' ? 'доступен' : status.state === 'offline' ? 'недоступен' : status.state === 'auth' ? 'нужна авторизация' : 'проверка…'),
-      description: (status.url ? status.url : '') + (status.state === 'found' ? ' · ещё не выбран' : '') + (status.state === 'offline' && status.detail ? ' · ' + status.detail : '')
+      description: (status.url ? status.url : '') + (status.state === 'found' ? ' · ещё не выбран' : '') + (status.state === 'offline' && status.detail ? ' · ' + status.detail : '') + smartServerExplanation(status)
     };
   }
   function render() {
@@ -1837,7 +1837,7 @@
     SMART_NATIVE_GUARD='crabserver_smart_native_guard',SMART_MODE_TTL=30000;
   var smartServerTask = null, smartServerLast = -1, smartServerOwnedWrite = false,
     smartServerSamples = {}, smartServerStartupDone = false, smartServerCardTicket = 0,
-    smartServerVerifiedSig='',smartServerVerifiedAt=0,smartStartupPending=null;
+    smartServerVerifiedSig='',smartServerVerifiedAt=0,smartStartupPending=null,smartServerDecision=null;
   var nativeSmartMode=null,nativeSmartModeAt=-1,nativeModeRead=null,nativeSmartRow=null,
     nativeManualPending=false,nativeLegacyBlocked=false;
   function smartModeAndroid(){
@@ -2000,7 +2000,7 @@
   }
   function smartServerDisable() {
     smartServerStop();
-    smartServerLast = -1; smartServerVerifiedSig='';
+    smartServerLast = -1; smartServerVerifiedSig=''; smartServerDecision=null;
     if(smartModeAndroid()){
       var mode=nativeModeFresh(),guard=smartGuardRead();
       if(mode&&mode.configured){
@@ -2075,18 +2075,18 @@
     });
   }
   function smartServerSample(candidate, signal) {
-    var samples=[], detail='', failedIdentity=false;
+    var samples=[], detail='', failedIdentity=false,lastSampleAt=null;
     function ping() {
       return smartServerRequest(candidate.url+'/echo',false,signal).then(function(result) {
         if (!result) return;
         var identity=identify(result.text.trim());
         if (!identity || identity.kind!=='CrabServer' || detail && identity.detail!==detail) {failedIdentity=true;return;}
-        detail=identity.detail;samples.push(result.ms);
+        detail=identity.detail;samples.push(result.ms);lastSampleAt=Date.now();
       });
     }
     // Three serial samples per candidate; at most four candidates in parallel.
     return ping().then(ping).then(ping).then(function() {
-      var result={url:candidate.url,slot:candidate.slot,detail:detail,successes:samples.length,compatible:false,median:null,score:null};
+      var result={url:candidate.url,slot:candidate.slot,detail:detail,successes:samples.length,compatible:false,median:null,score:null,lastMs:samples.length?samples[samples.length-1]:null,lastAt:lastSampleAt};
       if(failedIdentity || signal.aborted || samples.length<2)return result;
       samples.sort(function(a,b){return a-b;});
       result.median=samples.length===3?samples[1]:Math.round((samples[0]+samples[1])/2);
@@ -2169,6 +2169,63 @@
     // unless the alternative beats its median+jitter score by 15ms and 25%.
     if(currentResult && (currentResult.score-best.score<15 || best.score>currentResult.score*.75))return null;
     return best;
+  }
+  // R34 display-only explanation: never launch a probe or change a choice.
+  // Record only the decision already made by R33 and measured echo durations;
+  // retain no addresses, measurements or reasons in persistent storage.
+  function smartServerDecisionReason(results,active,winner){
+    var viable=results.filter(function(r){return r.compatible&&r.successes===3&&Number.isFinite(r.score);}),
+      current=viable.filter(function(r){return r.url===active;})[0];
+    if(winner)return current?'better':active?'previous-unverified':'first-verified';
+    if(!current)return 'none-verified';
+    if(viable.length===1)return 'only-verified';
+    return viable.some(function(r){return r.url!==active&&r.score<current.score;})?'small-gain':'current-best';
+  }
+  function smartRememberDecision(reason,results,active,lastVerificationMs,lastVerificationAt){
+    try{
+    var config=smartServerConfig(),url=normalize(config[config.slot]);
+    var sample=results.filter(function(r){return r.url===url;})[0],last=sample&&sample.lastMs,lastAt=sample&&sample.lastAt;
+    if(Number.isFinite(lastVerificationMs)&&lastVerificationMs>=0){last=lastVerificationMs;lastAt=lastVerificationAt;}
+    smartServerDecision={reason:reason,url:url,signature:JSON.stringify(config),scope:scopeRevision,
+      mode:smartModeAndroid()?smartModeToken(nativeModeFresh()):'',time:Date.now(),
+      lastMs:Number.isFinite(last)&&last>=0?last:null,lastAt:Number.isFinite(lastAt)?lastAt:null,
+      median:sample&&Number.isFinite(sample.median)&&sample.median>=0?sample.median:null,
+      successes:sample?sample.successes:0,compatible:!!(sample&&sample.compatible)};
+    }catch(ignore){smartServerDecision=null;}
+  }
+  function smartServerExplanation(status){
+    try{
+    if(!status||status.state!=='online'||status.kind!=='CrabServer'||status.url!==activeLibraryServer()||
+       !smartServerEnabled()||!smartServerConsent())return '';
+    if(smartServerLocal(status.url))return ' · Локальный сервер в приоритете, отклик не измерялся';
+    var d=smartServerDecision, age=d?Date.now()-d.time:-1;
+    if(!d||d.url!==status.url||d.signature!==JSON.stringify(smartServerConfig())||d.scope!==scopeRevision||age<0||
+       (smartModeAndroid()&&d.mode!==smartModeToken(nativeModeFresh())))return '';
+    var reason={better:'Выбран по отклику и стабильности',
+      'previous-unverified':'Предыдущий сервер не прошёл проверку',
+      'first-verified':'Выбран подтверждённый сервер',
+      'none-verified':'Сравнение не подтвердило смену',
+      'only-verified':'Единственный подтверждённый сервер',
+      'small-gain':'Разница мала, сервер сохранён',
+      'current-best':'Текущий сервер не уступает альтернативам',
+      'recheck-failed':'Повторная проверка не подтвердила смену',
+      'local-priority':'Локальный сервер в приоритете, текущий адрес сохранён'}[d.reason];
+    if(!reason)return '';
+    // Older results are historical, never a current network measurement.
+    var tag=age>=SMART_SERVER_COOLDOWN?' · Предыдущий выбор: ':' · Умный выбор: ';
+    var suffix='';
+    if(d.lastMs!==null){
+      suffix=' · Последний отклик '+d.lastMs+' мс';
+      if(d.median!==null)suffix+=' (медиана '+d.median+' мс, '+d.successes+'/3)';
+      else suffix+=' ('+d.successes+'/3)';
+      if(!d.compatible)suffix+=' · совместимость не подтверждена';
+    }else suffix=' · Отклик не измерен';
+    // No refresh timer: the age is computed at the existing render points.
+    var measuredAge=d.lastAt!==null?Date.now()-d.lastAt:age;
+    if(!Number.isFinite(measuredAge)||measuredAge<0)return '';
+    var when=measuredAge<60000?Math.floor(measuredAge/1000)+' с назад':Math.floor(measuredAge/60000)+' мин назад';
+    return tag+reason+suffix+' · '+when;
+    }catch(ignore){return '';}
   }
   function smartServerNativeState(signal, reason) {
     reason=reason||function(){};
@@ -2285,7 +2342,7 @@
     if(startupOnly && Lampa.Platform&&Lampa.Platform.is('android')&&!nativeAvailable())return finishWithoutRun('bridge-not-ready');
     smartServerVerifiedSig=''; render();
     var controller=new AbortController(), rev=scopeRevision, task={controller:controller}, signature=JSON.stringify(config),
-      outcome='native-unavailable', sampled=false;
+      outcome='native-unavailable', sampled=false, measured=null, pendingWinner=null, decisionRecorded=false;
     smartServerTask=task;
     function valid() {
       return !controller.signal.aborted && smartServerTask===task && rev===scopeRevision && smartServerConsent() &&
@@ -2297,6 +2354,10 @@
     var deadline=setTimeout(function(){controller.abort();},6500), ended=false;
     function finish() {
       if(ended)return;ended=true;clearTimeout(deadline);controller.signal.removeEventListener('abort',finish);
+      try{if(!decisionRecorded&&valid()){
+        if(measured&&pendingWinner){smartRememberDecision('recheck-failed',measured,active);render();}
+        else if(!sampled&&outcome==='local-priority'){smartRememberDecision('local-priority',[],active);render();}
+      }}catch(ignore){}
       if(smartServerTask===task)smartServerTask=null;
       if(done)done(task.cancelReason||(sampled?'sampled':outcome));
     }
@@ -2316,7 +2377,7 @@
       if(!candidates.length){outcome='no-candidates';return null;}
       // At most one actual probe batch on startup. A later automatic retry is
       // only allowed for temporary pre-probe readiness, not after measuring.
-      sampled=true;smartServerLast=Date.now();
+      sampled=true;smartServerLast=Date.now();smartServerDecision=null;
       return Promise.all(candidates.map(function(c){return smartServerSample(c,controller.signal).then(function(r){r.discovered=c.discovered;r.managed=c.managed;return r;});})).then(function(results) {
         if(!valid())return null;
         smartServerSamples={};
@@ -2328,16 +2389,17 @@
             source:r.discovered?(nativeAvailable()?'companion':'tv-browser'):''});
         });
         render();
-        var winner=smartServerWinner(results,active);
+        var winner=smartServerWinner(results,active);measured=results;pendingWinner=winner;
         if(!winner){
+          smartRememberDecision(smartServerDecisionReason(results,active,null),results,active);decisionRecorded=true;
           if(results.some(function(r){return r.url===active&&r.compatible&&r.successes===3&&Number.isFinite(r.score);})) {
-            smartServerVerifiedSig=smartServerSignature(config);smartServerVerifiedAt=Date.now();render();
+            smartServerVerifiedSig=smartServerSignature(config);smartServerVerifiedAt=Date.now();
           }
-          return null;
+          render();return null;
         }
         // Verify identity and native selection again immediately before write.
         return smartServerRequest(winner.url+'/echo',false,controller.signal).then(function(response){
-          var identity=response&&identify(response.text.trim());
+          var identity=response&&identify(response.text.trim()),verificationAt=Date.now();
           if(!valid()||!identity||identity.kind!=='CrabServer'||identity.detail!==winner.detail)return;
           return smartServerNativeState(controller.signal).then(function(finalState){
             if(!valid() || !smartServerSameNative(state,finalState,winner) ||
@@ -2348,6 +2410,7 @@
                 if(!valid())return;
                 if(smartServerCommit(winner,config,valid)) {
                   smartServerVerifiedSig=smartServerSignature(smartServerConfig());smartServerVerifiedAt=Date.now();
+                  smartRememberDecision(smartServerDecisionReason(results,active,winner),results,active,response.ms,verificationAt);decisionRecorded=true;
                   recordServer({url:winner.url,kind:'CrabServer',detail:winner.detail});
                   show('online','CrabServer',winner.url,winner.detail);
                   libraryNotice('CrabServer: выбран '+winner.url+' · отклик '+winner.median+' мс (3/3)');
@@ -2388,7 +2451,7 @@
   }
   function smartServerSettingChange(value) {
     if(smartModeAndroid())return;
-    smartServerStop();smartServerLast=-1;smartServerVerifiedSig='';render();
+    smartServerStop();smartServerLast=-1;smartServerVerifiedSig='';smartServerDecision=null;render();
     if(String(value)!=='true' || !smartServerEnabled()) {smartServerDisable();return;}
     Lampa.Storage.set(SMART_SERVER_EXPECTED,smartServerSignature(smartServerConfig()));
     smartServerStartupDone=false;
@@ -2397,7 +2460,7 @@
   function smartServerSubtitle(item) {
     var r=smartServerSamples[item.url], age=r?Date.now()-r.time:-1;
     if(!r||r.scope!==scopeRevision||age<0||age>=SMART_SERVER_COOLDOWN)return '';
-    return r.compatible&&r.median!==null?'Отклик '+r.median+' мс · '+r.successes+'/3 ответов':'Отклик не подтверждён';
+    return r.compatible&&r.median!==null?'Замер отклика: медиана '+r.median+' мс · '+r.successes+'/3 ответов':'Отклик не подтверждён';
   }
   function installSmartServer() {
     if(smartModeAndroid()){
@@ -6917,7 +6980,7 @@ var qrcode = function() {
   // Poster resolution from user-approved release metadata. No media downloads,
   // no third-party defaults, no Parser.get monkey patch and no native setting writes.
   var QUALITY_KEY = 'crabserver_card_quality', qualityRunning = false, qualityObserver, qualityMutation, qualityTimer, qualitySweepTimer, qualityJobs = [],
-    qualityCards = [], qualityQueue = [], qualityCache = Object.create(null), qualityOrder = [], qualityRequests = [], qualityDetail = null, qualityScope = '', qualityLast = 0;
+    qualityCards = [], qualityQueue = [], qualityCache = Object.create(null), qualityOrder = [], qualityRequests = [], qualityDetail = null, qualityScope = '', qualityLast = 0, qualityPriorityPass = null, qualityPrioritySerial = 0;
   var QUALITY_LIMIT = 12, QUALITY_INTERVAL = 1200, QUALITY_TTL = 30 * 60 * 1000, QUALITY_NEGATIVE = 3 * 60 * 1000, QUALITY_BYTES = 524288;
   function qualityParallelism() {
     var n=window.navigator||{}, ua=String(n.userAgent||''), android=/Android\s+([0-9]+)/i.exec(ua);
@@ -7041,17 +7104,43 @@ var qrcode = function() {
     return profile;
   }
   function qualityLookup(movie) {
-    var old = qualityCache[movie.key];
-    return old && old.until > Date.now() ? old : null;
+    var old = qualityCache[movie.key], now=Date.now();
+    if(!old||old.until<=now)return null;
+    if(movie.serial&&old.episodes){
+      var e=old.episodes[old.latestEpisode];
+      if(!e||e.latestUntil<=now)return null;
+      old.best=e.bestUntil>now?e.best:e.latest;
+    }
+    return old;
+  }
+  function qualityRenderStored(movie){
+    qualityCards.forEach(function(c){if(c.movie.key===movie.key)qualityRender(c.node,c.movie,false);});
+    if (qualityDetail && qualityDetail.movie.key===movie.key) qualityRender(qualityDetail.node,movie,true);
+  }
+  function qualityStoreEpisode(movie,best,ttl){
+    // Only the most recently actually verified episode is displayed, never the
+    // highest-numbered or highest-quality episode across the series. Within one
+    // episode retain a stronger still-fresh observation without extending its TTL.
+    if(!best||!best.verified||!/^S\d{2}E\d{2,3}$/.test(String(best.episode||'')))return;
+    var now=Date.now(),entry=qualityLookup(movie),ep=best.episode;
+    if(!entry||!entry.episodes)entry={episodes:Object.create(null),episodeOrder:[]};
+    var prior=entry.episodes[ep], keep=prior&&prior.bestUntil>now&&prior.best.score>best.score;
+    entry.episodes[ep]={best:keep?prior.best:best,bestUntil:keep?prior.bestUntil:now+ttl,latest:best,latestUntil:now+ttl};
+    entry.episodeOrder=entry.episodeOrder.filter(function(k){var e=entry.episodes[k];if(k===ep)return false;if(!e||e.latestUntil<=now){delete entry.episodes[k];return false;}return true;});
+    entry.episodeOrder.push(ep);while(entry.episodeOrder.length>12)delete entry.episodes[entry.episodeOrder.shift()];
+    entry.latestEpisode=ep;entry.best=entry.episodes[ep].best;entry.until=now+ttl;
+    if(!Object.prototype.hasOwnProperty.call(qualityCache,movie.key))qualityOrder.push(movie.key);
+    qualityCache[movie.key]=entry;while(qualityOrder.length>250)delete qualityCache[qualityOrder.shift()];
+    qualityRenderStored(movie);
   }
   function qualityStore(movie, best, ttl, merge) {
+    if(movie.serial){qualityStoreEpisode(movie,best,ttl);return;}
     var old=qualityLookup(movie);
     if (merge && old && old.best && (!best || old.best.score>=best.score)) return;
     if (!Object.prototype.hasOwnProperty.call(qualityCache,movie.key)) qualityOrder.push(movie.key);
     qualityCache[movie.key]={best:best,until:Date.now()+ttl};
     while (qualityOrder.length>250) delete qualityCache[qualityOrder.shift()];
-    qualityCards.forEach(function(c){if(c.movie.key===movie.key)qualityRender(c.node,c.movie,false);});
-    if (qualityDetail && qualityDetail.movie.key===movie.key) qualityRender(qualityDetail.node,movie,true);
+    qualityRenderStored(movie);
   }
   function qualityBadgeText(s) {
     var t=String(s||'').trim().replace(/^[≈~✓ ]+|[≈~✓ ]+$/g,'');
@@ -7073,23 +7162,32 @@ var qrcode = function() {
       if (n.matches && n.matches('button,a,input,select,.selector,.card__view,.full-start-new__poster,.full-start__poster')) continue;
       if (n.querySelector && n.querySelector('button,a,input,select,.selector')) continue;
       var known=n.matches&&n.matches('.card__quality,.card__quality-badge,.card-quality,.quality-badge,.quality,[data-quality-badge],[class*="quality"],.badge');
-      var floating=false;try{floating=window.getComputedStyle&&window.getComputedStyle(n).position==='absolute';}catch(ignore){}
-      if(n.classList&&n.classList.contains('card__quality') || (known||floating)&&qualityBadgeText(n.textContent))n.setAttribute('data-cs-quality-hidden','1');
+      // Only a quality-shaped label needs a style lookup. Most poster descendants
+      // are images, placeholders or unrelated metadata; never force layout for them.
+      var nativeQuality=n.classList&&n.classList.contains('card__quality'), isQuality=nativeQuality||qualityBadgeText(n.textContent);
+      if(!isQuality)continue;
+      var floating=false;if(!known&&!nativeQuality)try{floating=window.getComputedStyle&&window.getComputedStyle(n).position==='absolute';}catch(ignore){}
+      if((nativeQuality||known||floating)&&(!n.getAttribute||n.getAttribute('data-cs-quality-hidden')!=='1'))n.setAttribute('data-cs-quality-hidden','1');
     }
   }
   function qualityPoster(root, detail) {return root && root.querySelector && root.querySelector(detail ? '.full-start-new__poster,.full-start__poster' : '.card__view');}
   function qualityRender(root,movie,detail) {
     var poster=qualityPoster(root,detail);if(!poster)return;
     var badge=poster.querySelector('.cs-quality-badge');
-    if (!qualityRunning) {if(badge)badge.remove();qualitySuppress(poster,false);return;}
-    var cached=qualityLookup(movie), result=cached&&cached.best;
-    qualitySuppress(poster,!movie.serial||!!result);
+    if (!qualityRunning) {if(badge)badge.remove();qualitySuppress(poster,false);delete poster.__csQualityRenderState;delete poster.__csQualityDirty;return;}
+    var cached=qualityLookup(movie), result=cached&&cached.best,hide=!movie.serial||!!result,previous=poster.__csQualityRenderState;
+    // Re-scan foreign badges when the rendered identity/hide policy changes or
+    // the poster actually gained foreign content. Without MutationObserver, retain
+    // the previous every-sweep fallback. The own badge is independently repaired.
+    if(!qualityMutation||!previous||previous.key!==movie.key||previous.hide!==hide||poster.__csQualityDirty){qualitySuppress(poster,hide);poster.__csQualityRenderState={key:movie.key,hide:hide};delete poster.__csQualityDirty;}
     if(!result){if(badge)badge.remove();return;}
     if(!badge){badge=window.document.createElement('div');badge.className='cs-quality-badge';poster.appendChild(badge);}
     var text=result.label+(result.verified?' ✓':'')+(result.episode?' · '+result.episode:'');if(badge.textContent!==text)badge.textContent=text;
-    badge.setAttribute('data-cs-quality-tone',result.camera?'camera':result.label==='4K'||result.label==='8K'?'high':'normal');
+    var tone=result.camera?'camera':result.label==='4K'||result.label==='8K'?'high':'normal';
+    if(!badge.getAttribute||badge.getAttribute('data-cs-quality-tone')!==tone)badge.setAttribute('data-cs-quality-tone',tone);
     var hint=(result.episode?'Проверен отдельный эпизод '+result.episode+': ':'Найдена версия: ')+result.label+(result.type && result.type!==result.label?' · '+result.type:'')+' · '+(result.verified?'разрешение подтверждено MediaInfo':'по маркировке раздачи');
-    badge.setAttribute('title',hint);badge.setAttribute('aria-label',hint);
+    if(!badge.getAttribute||badge.getAttribute('title')!==hint)badge.setAttribute('title',hint);
+    if(!badge.getAttribute||badge.getAttribute('aria-label')!==hint)badge.setAttribute('aria-label',hint);
   }
   function qualityAllowed() {
     if(!qualityRunning||!qualityEnabled()||!parserEnabled()||!window.document||window.document.hidden)return false;
@@ -7097,8 +7195,21 @@ var qrcode = function() {
     return true;
   }
   function qualityConnected(node){return !!(node&&(typeof node.isConnected==='boolean'?node.isConnected:window.document&&window.document.body&&window.document.body.contains(node)));}
+  // Visibility/geometry is stable inside one synchronous sweep or pump only.
+  // Discard the memo before yielding, so scroll/activity changes always recheck.
+  function qualityPriorityBatch(run){
+    if(qualityPriorityPass)return run();
+    qualityPriorityPass={id:++qualityPrioritySerial,movies:Object.create(null)};
+    try{return run();}finally{qualityPriorityPass=null;}
+  }
   function qualityPriority(c) {
-    if(!c||!qualityConnected(c.node))return 0;
+    if(!c)return 0;
+    if(!qualityPriorityPass)return qualityPriorityNow(c);
+    if(c.__csQualityPriorityStamp!==qualityPriorityPass.id){c.__csQualityPriorityStamp=qualityPriorityPass.id;c.__csQualityPriorityValue=qualityPriorityNow(c);}
+    return c.__csQualityPriorityValue;
+  }
+  function qualityPriorityNow(c) {
+    if(!qualityConnected(c.node))return 0;
     if(c.detail)return 3;
     var r=c.node.getBoundingClientRect&&c.node.getBoundingClientRect(), near=qualityParallelism()===2?160:0;
     if(r&&r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.top<window.innerHeight&&r.left<window.innerWidth)return 2;
@@ -7108,13 +7219,16 @@ var qrcode = function() {
   }
   function qualityVisible(c){return qualityPriority(c)>0;}
   function qualityMoviePriority(movie){
+    var memo=qualityPriorityPass&&qualityPriorityPass.movies;
+    if(memo&&Object.prototype.hasOwnProperty.call(memo,movie.key))return memo[movie.key];
     var p=0;qualityCards.forEach(function(c){if(c.movie.key===movie.key)p=Math.max(p,qualityPriority(c));});
     if(qualityDetail&&qualityDetail.movie.key===movie.key)p=Math.max(p,qualityPriority(qualityDetail));
+    if(memo)memo[movie.key]=p;
     return p;
   }
   function qualityRelevant(movie){return qualityMoviePriority(movie)>0;}
   function qualityEnqueue(c){
-    if(!qualityRunning||c.movie.serial||!qualityVisible(c)||qualityLookup(c.movie)||!qualityScope||qualityJobs.some(function(j){return j.movie.key===c.movie.key;})||qualityQueue.some(function(m){return m.key===c.movie.key;}))return;
+    if(!qualityRunning||c.movie.serial||qualityLookup(c.movie)||!qualityScope||qualityJobs.some(function(j){return j.movie.key===c.movie.key;})||qualityQueue.some(function(m){return m.key===c.movie.key;})||!qualityVisible(c))return;
     if(qualityQueue.length>=12){
       var worst=0;
       for(var i=1;i<qualityQueue.length;i++)if(qualityMoviePriority(qualityQueue[i])<qualityMoviePriority(qualityQueue[worst]))worst=i;
@@ -7142,7 +7256,8 @@ var qrcode = function() {
     function next(){return reader.read().then(function(part){if(part.done)return JSON.parse(s+decoder.decode());total+=part.value.byteLength;if(total>QUALITY_BYTES){reader.cancel();throw new Error('large response');}s+=decoder.decode(part.value,{stream:true});return next();});}
     return next();
   }
-  function qualityPump() {
+  function qualityPump() {return qualityPriorityBatch(qualityPumpNow);}
+  function qualityPumpNow() {
     if(!qualityAllowed()||qualityJobs.length>=qualityParallelism()||cardInfoJob)return;
     var profile=qualityTrackScope();if(!profile||typeof fetch!=='function'||typeof AbortController!=='function')return;
     qualityQueue=qualityQueue.filter(function(m){return !m.serial&&qualityRelevant(m)&&!qualityLookup(m)&&!qualityJobs.some(function(j){return j.movie.key===m.key;});});
@@ -7166,17 +7281,21 @@ var qrcode = function() {
     var c=node.__csQualityCard, unsupported=node.classList.contains('card--collection')||node.classList.contains('card--category')||node.classList.contains('card-episode');
     var m=unsupported?null:qualityMovie(node.card_data);
     if(!m||!qualityPoster(node,false)){
-      if(c){if(qualityObserver)qualityObserver.unobserve(node);qualityCards=qualityCards.filter(function(x){return x!==c;});delete node.__csQualityCard;var poster=qualityPoster(node,false);if(poster){var badge=poster.querySelector('.cs-quality-badge');if(badge)badge.remove();qualitySuppress(poster,false);}}
+      if(c){if(qualityObserver)qualityObserver.unobserve(node);qualityCards=qualityCards.filter(function(x){return x!==c;});delete node.__csQualityCard;var poster=qualityPoster(node,false);if(poster){var badge=poster.querySelector('.cs-quality-badge');if(badge)badge.remove();qualitySuppress(poster,false);delete poster.__csQualityRenderState;delete poster.__csQualityDirty;}}
       return;
     }
     if(c&&c.movie.key!==m.key){if(qualityObserver)qualityObserver.unobserve(node);qualityCards=qualityCards.filter(function(x){return x!==c;});c=null;}
-    if(!c){c={node:node,movie:m,visible:false};node.__csQualityCard=c;qualityCards.push(c);if(qualityObserver)qualityObserver.observe(node);}
-    qualityRender(node,m,false);if(qualityVisible(c))qualityEnqueue(c);
+    if(!c){c={node:node,movie:m,visible:false};node.__csQualityCard=c;qualityCards.push(c);var poster=qualityPoster(node,false);if(poster)poster.__csQualityDirty=true;if(qualityObserver)qualityObserver.observe(node);}
+    qualityRender(node,m,false);
   }
-  function qualitySweep() {
+  function qualitySweep() {return qualityPriorityBatch(qualitySweepNow);}
+  function qualitySweepNow() {
     if(!qualityRunning)return;qualityTrackScope();
-    qualityCards=qualityCards.filter(function(c){if(qualityConnected(c.node))return true;if(qualityObserver)qualityObserver.unobserve(c.node);delete c.node.__csQualityCard;return false;});
+    qualityCards=qualityCards.filter(function(c){if(qualityConnected(c.node))return true;if(qualityObserver)qualityObserver.unobserve(c.node);var poster=qualityPoster(c.node,false);if(poster){var badge=poster.querySelector('.cs-quality-badge');if(badge)badge.remove();qualitySuppress(poster,false);delete poster.__csQualityRenderState;delete poster.__csQualityDirty;}delete c.node.__csQualityCard;return false;});
     var doc=window.document,nodes=doc.querySelectorAll('.card');for(var i=0;i<nodes.length;i++)qualityInspect(nodes[i]);
+    // Register the whole card set before building per-pass key priorities, so a
+    // newly recycled duplicate cannot make the key's priority artificially low.
+    qualityCards.forEach(qualityEnqueue);
     qualityQueue=qualityQueue.filter(function(m){return qualityRelevant(m)&&!qualityLookup(m);});
     qualityJobs.slice().forEach(function(j){if(!qualityRelevant(j.movie))j.cancel();});
     if(qualityDetail&&qualityVisible(qualityDetail)){qualityRender(qualityDetail.node,qualityDetail.movie,true);qualityEnqueue(qualityDetail);}
@@ -7234,13 +7353,13 @@ var qrcode = function() {
     var doc=window.document;if(!doc||!doc.body||!doc.querySelectorAll)return;
     qualityRunning=true;
     if(!doc.getElementById('cs-quality-style')){var style=doc.createElement('style');style.id='cs-quality-style';style.textContent='[data-cs-quality-hidden="1"]{display:none!important}.cs-quality-badge{box-sizing:border-box;position:absolute;top:.42em;right:.42em;z-index:4;pointer-events:none;border-radius:.5em;padding:.31em .49em;font-size:.92em;line-height:1.15;font-weight:800;letter-spacing:.035em;text-shadow:0 1px 2px #0008;color:#b8e4ff;background:rgba(13,20,33,.90);border:1px solid #a6d9ff99;box-shadow:0 2px 6px #0009;white-space:nowrap}.cs-quality-badge[data-cs-quality-tone="high"]{border-color:#83edb4b5;color:#98f7bf}.cs-quality-badge[data-cs-quality-tone="camera"]{border-color:#ff7f8ab5;color:#ff9ea6}';(doc.head||doc.body).appendChild(style);}
-    if(typeof window.IntersectionObserver==='function')qualityObserver=new window.IntersectionObserver(function(entries){entries.forEach(function(e){var c=e.target.__csQualityCard;if(!c)return;c.visible=e.isIntersecting&&e.intersectionRatio>=.2;if(e.isIntersecting){qualityRender(c.node,c.movie,false);qualityEnqueue(c);}});qualitySchedule();},{threshold:[0,.2],rootMargin:qualityParallelism()===2?'160px':'0px'});
-    if(typeof window.MutationObserver==='function'){qualityMutation=new window.MutationObserver(function(records){var relevant=false;records.forEach(function(r){var target=r.target;if(target&&target.closest&&target.closest('.cs-quality-badge'))return;var posterTarget=target&&target.closest&&target.closest('.card__view,.full-start-new__poster,.full-start__poster');for(var i=0;i<r.addedNodes.length;i++){var n=r.addedNodes[i];if(n.nodeType!==1){if(posterTarget)relevant=true;continue;}if(n.classList&&n.classList.contains('cs-quality-badge'))continue;if(n.matches&&n.matches('.card,[class*="quality"]')||n.querySelector&&n.querySelector('.card,[class*="quality"]')||target&&target.closest&&target.closest('.card__view,.full-start-new__poster,.full-start__poster'))relevant=true;}if(r.removedNodes.length)for(var j=0;j<r.removedNodes.length;j++){var x=r.removedNodes[j];if(x.nodeType===1&&(x.matches&&x.matches('.card')||x.querySelector&&x.querySelector('.card')))relevant=true;}});if(relevant)qualityDeferSweep();});qualityMutation.observe(doc.body,{childList:true,subtree:true});}
+    if(typeof window.IntersectionObserver==='function')qualityObserver=new window.IntersectionObserver(function(entries){entries.forEach(function(e){var c=e.target.__csQualityCard;if(!c)return;c.visible=e.isIntersecting&&e.intersectionRatio>=.2;if(e.isIntersecting){qualityRender(c.node,c.movie,false);qualityPriorityBatch(function(){qualityEnqueue(c);});}});qualitySchedule();},{threshold:[0,.2],rootMargin:qualityParallelism()===2?'160px':'0px'});
+    if(typeof window.MutationObserver==='function'){qualityMutation=new window.MutationObserver(function(records){var relevant=false;records.forEach(function(r){var target=r.target;if(target&&target.closest&&target.closest('.cs-quality-badge'))return;var posterTarget=target&&target.closest&&target.closest('.card__view,.full-start-new__poster,.full-start__poster');for(var i=0;i<r.addedNodes.length;i++){var n=r.addedNodes[i];if(n.nodeType!==1){if(posterTarget){relevant=true;posterTarget.__csQualityDirty=true;}continue;}if(n.classList&&n.classList.contains('cs-quality-badge'))continue;if(n.matches&&n.matches('.card,[class*="quality"]')||n.querySelector&&n.querySelector('.card,[class*="quality"]')||posterTarget){relevant=true;if(posterTarget)posterTarget.__csQualityDirty=true;}}if(r.removedNodes.length)for(var j=0;j<r.removedNodes.length;j++){var x=r.removedNodes[j];if(x.nodeType===1&&(x.matches&&x.matches('.card')||x.querySelector&&x.querySelector('.card')))relevant=true;}});if(relevant)qualityDeferSweep();});qualityMutation.observe(doc.body,{childList:true,subtree:true});}
     qualitySweep();
   }
   function qualityChanged(){if(qualityEnabled()){qualityStart();qualityDeferSweep();}else qualityStop();}
   function qualitySettings(){
-    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:QUALITY_KEY,type:'trigger',default:false},field:{name:'Отображать качество на карточках',description:'По маркировке доступных раздач из выбранного личного парсера. CAMRip/TS красным; штатные и распознанные дубли скрываются. Видимые карточки в приоритете. Для сериалов только проверенный отдельный локальный эпизод.'},onChange:qualityChanged});
+    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:QUALITY_KEY,type:'trigger',default:false},field:{name:'Отображать качество на карточках',description:'По маркировке доступных раздач из выбранного личного парсера. CAMRip/TS красным; штатные и распознанные дубли скрываются. Видимые карточки в приоритете. Для сериалов — последняя проверенная локальная серия (SxxExx), не качество всего сериала.'},onChange:qualityChanged});
     if(Lampa.Storage.listener&&Lampa.Storage.listener.follow)Lampa.Storage.listener.follow('change',function(e){if(!e)return;var name=String(e.name||'');if(name===QUALITY_KEY)qualityChanged();else if(/^crabserver_parser_url_[1-4]$|^parser_use_link$|^parser_use$|^parser_torrent_type$|^jackett_url(?:_two)?$|^jackett_key(?:_two)?$/.test(name)&&qualityRunning){qualityTrackScope();qualityDeferSweep();}});
     if(Lampa.Listener&&Lampa.Listener.follow){Lampa.Listener.follow('full',qualityFull);Lampa.Listener.follow('torrent',qualityObserveRelease);Lampa.Listener.follow('torrent_file',qualityObserveFile);Lampa.Listener.follow('activity',function(){qualityDeferSweep();});}
     if(Lampa.Settings&&Lampa.Settings.listener)Lampa.Settings.listener.follow('close',qualityDeferSweep);
@@ -8487,17 +8606,63 @@ var qrcode = function() {
       } catch (_) { return null; }
     }
     function mib(v) { if(v > 0 && v < 104858) return v < 1024 ? v + ' Б' : (v/1024).toFixed(1).replace('.', ',') + ' КиБ'; return (v/1048576).toFixed(v < 10485760 ? 1 : 0).replace('.', ',') + ' МиБ'; }
-    function describe(video, stats, loading) {
+    // A missing /cache response cannot distinguish server, transport or browser policy.
+    function responseEvidence(result, q) {
+      var stats=cacheStats(result,q);
+      if(stats)return {kind:'verified',stats:stats};
+      if(result&&result.kind==='no-response')return {kind:'no-response'};
+      if(result&&result.kind==='response'&&result.url===q.url+'/cache'&&result.redirected===false&&integer(result.status)&&result.status>=100&&result.status<=599){
+        return result.status===200?{kind:'invalid-response'}:{kind:'http',status:result.status};
+      }
+      return {kind:'unknown'};
+    }
+    function recordEvidence(a,result,now) {
+      var e=responseEvidence(result,a);
+      a.stats=e.stats||null;a.updated=now;a.evidence=e;
+      a.noResponses=e.kind==='no-response'?Math.min(9,a.noResponses+1):0;
+    }
+    function playbackSample(a,now) {
+      var v=a.video,seconds=bufferedSeconds(v),t=v.currentTime;
+      var low=!v.error&&!v.paused&&!v.seeking&&!v.ended&&v.readyState<3&&seconds===0&&typeof t==='number'&&Number.isFinite(t);
+      // A seek/start transition, hidden panel or delayed timer is not a sustained starvation sample.
+      if(!low||a.lastSample===null||now-a.lastSample>2500||now<a.lastSample||a.lastTime!==null&&Math.abs(t-a.lastTime)>.5)a.lowSince=null;
+      if(low&&a.lowSince===null)a.lowSince=now;
+      a.lastSample=now;a.lastTime=typeof t==='number'&&Number.isFinite(t)?t:null;
+      a.starved=low&&a.lowSince!==null&&now-a.lowSince>=2000;
+    }
+    function onlineState(){
+      try{var online=d.networkOnline&&d.networkOnline();return typeof online==='boolean'?online:null;}catch(_){return null;}
+    }
+    function describe(video, stats, loading, diagnosis) {
       var seconds = bufferedSeconds(video);
       var state = video.error ? 'Ошибка плеера' : video.seeking ? 'Перемотка' :
         video.paused ? 'Пауза' : video.readyState < 3 ? 'Буферизация' : 'Воспроизведение';
-      var values = [state];
+      var values = [state], ev=diagnosis&&diagnosis.evidence, waiting=state==='Буферизация'||state==='Ошибка плеера';
       if (seconds !== null) values.push('Буфер видео: ' + seconds + ' с');
       if (stats) {
         values.push('Кэш раздачи: ' + mib(stats.filled) + ' / ' + mib(stats.capacity));
         if (stats.ahead !== null) values.push('Запас сервера: ' + mib(stats.ahead));
-        if (state === 'Буферизация' && stats.speed === 0) values.push('Сервер сейчас не загружает данные');
-      } else values.push(loading ? 'Кэш: проверка…' : 'Статистика сервера недоступна');
+        if (state === 'Буферизация' && stats.speed === 0) values.push('Сервер сейчас не загружает данные (по замеру)');
+      } else {
+        values.push(loading ? 'Кэш: проверка…' : 'Статистика сервера недоступна');
+        if(ev&&ev.kind==='no-response'){
+          values.push(diagnosis.noResponses>=2?'Нет ответа на проверку сервера ('+diagnosis.noResponses+' подряд); проверьте CrabServer и локальную сеть, причина не установлена':'Нет ответа на проверку; причина пока неизвестна');
+        }else if(ev&&ev.kind==='http'){
+          var hint=ev.status>=500?'проверьте CrabServer':ev.status===401||ev.status===403?'проверьте доступ к серверу':ev.status===404?'проверьте адрес и версию сервера':'проверьте ответ сервера';
+          values.push('Сервер ответил HTTP '+ev.status+'; '+hint);
+        }else if(ev&&ev.kind==='invalid-response')values.push('Ответ HTTP 200 не подтверждает статистику этого файла; проверьте версию сервера');
+      }
+      if(waiting&&diagnosis){
+        if(diagnosis.online===false)values.push('Браузер сообщает, что он не в сети; проверьте подключение к локальной сети');
+        if(video.error&&Number(video.error.code)===2)values.push('Плеер сообщил об ошибке получения данных (код 2); проверьте связь с выбранным сервером');
+        if(state==='Буферизация'&&diagnosis.starved){
+          if(stats&&stats.ahead===0)values.push('Буфер видео менее 1 с не менее 2 с; запас сервера 0 по замеру; проверьте, растёт ли запас в CrabServer');
+          else if(stats&&stats.ahead>0)values.push('Буфер видео менее 1 с не менее 2 с, хотя сервер сообщает запас; проверьте встроенный плеер и поток');
+          else values.push('Буфер видео менее 1 с не менее 2 с; проверьте статистику CrabServer');
+        }
+        // Every warning is evidence, never attribution to the router, peers or internet.
+        values.push('Точная причина не установлена');
+      }
       return values.join(' · ');
     }
     function clear() {
@@ -8515,7 +8680,7 @@ var qrcode = function() {
         row.style.cssText = 'flex-basis:100%;font-size:1.13em;opacity:.92;line-height:1.55;pointer-events:none;overflow-wrap:anywhere;white-space:normal;margin-top:.25em;';
         a.parent.appendChild(row);
       }
-      var label = describe(a.video, a.stats, a.loading);
+      var label = describe(a.video,a.stats,a.loading,{evidence:a.evidence,noResponses:a.noResponses,starved:a.starved,online:onlineState()});
       if (row.textContent !== label) row.textContent = label;
     }
     function refresh() {
@@ -8524,11 +8689,12 @@ var qrcode = function() {
       if (!same(active, q)) {
         clear();
         active = q; active.stats = null; active.loading = true; active.pending = false;
-        active.next = 0;
+        active.next = 0; active.evidence=null;active.noResponses=0;active.lowSince=null;active.lastSample=null;active.lastTime=null;active.starved=false;
       }
       var a = active;
       var now = d.now();
-      if (a.stats && now - a.updated > 12000) a.stats = null;
+      if (a.evidence && now-a.updated>12000){a.stats=null;a.evidence=null;a.noResponses=0;}
+      playbackSample(a,now);
       paint(a);
       if (!a.pending && now >= a.next) {
         a.pending = true; a.abort = new AbortController();
@@ -8536,9 +8702,9 @@ var qrcode = function() {
         Promise.resolve(d.request(a.url + '/cache', 'POST',
           {action:'get',hash:a.hash,playback_file:a.file},65536,abort.signal)).then(function(result) {
           if (active !== a || abort.signal.aborted || !same(a,snapshot())) return;
-          a.stats = cacheStats(result,a); a.updated=d.now();
+          recordEvidence(a,result,d.now());
         }, function () {
-          if (active === a) a.stats=null;
+          if(active===a&&!abort.signal.aborted&&same(a,snapshot()))recordEvidence(a,null,d.now());
         }).then(function () {
           if (active !== a) return;
           a.pending=false; a.abort=null; a.loading=false; a.next=d.now()+5000;
@@ -8577,7 +8743,7 @@ var qrcode = function() {
       wake();
     }
     return {bind:bind,refresh:refresh,stop:stop,describe:describe,bufferedSeconds:bufferedSeconds,
-      parseStream:parseStream,cacheStats:cacheStats,dispose:function(){disposed=true;stop();}};
+      parseStream:parseStream,cacheStats:cacheStats,responseEvidence:responseEvidence,dispose:function(){disposed=true;stop();}};
   }
   function installPlaybackDiagnostics() {
     var key = 'crabserver_playback_diagnostics';
@@ -8598,6 +8764,7 @@ var qrcode = function() {
         return canonical(normalize(Lampa.Storage.get(k,'')));
       }).filter(Boolean);},
       request:boundedRequest,now:function(){return Date.now();},
+      networkOnline:function(){return window.navigator&&typeof window.navigator.onLine==='boolean'?window.navigator.onLine:null;},
       setTimeout:function(fn,ms){return window.setTimeout(fn,ms);},
       clearTimeout:function(id){window.clearTimeout(id);}
     });
