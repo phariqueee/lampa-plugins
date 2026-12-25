@@ -67,3 +67,4 @@ for(const [name,bad] of Object.entries({negative:{Filled:-1},oversize:{Filled:1e
 check(()=>assert.equal(c.cacheStats({kind:'response',url:server+'/cache',status:200,redirected:true,body:JSON.stringify(stats)},{url:server,hash,file:1,length:work.length}),null));
 console.log(n+' diagnostic checks passed');
 })().catch(e=>{console.error(e);process.exit(1)});
+assert.fail('INTENTIONAL_MAIN_GATE_TEST: required regression must block merge');
