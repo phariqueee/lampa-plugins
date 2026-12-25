@@ -65,7 +65,6 @@ enabled=true;opened=true;c.refresh();await flush();controls['player:close']();ch
 check(()=>assert.equal(timers.size,0));
 for(const [name,bad] of Object.entries({negative:{Filled:-1},oversize:{Filled:1e12},wrongFile:{FileId:2},wrongLength:{FileLength:1},wrongHash:{Hash:'c'.repeat(40)},bogusVersion:{Server:'TorrServer'},noCapacity:{Capacity:0}}))check(()=>assert.equal(c.cacheStats({kind:'response',url:server+'/cache',status:200,redirected:false,body:JSON.stringify({...stats,...bad})},{url:server,hash,file:1,length:work.length}),null,name));
 check(()=>assert.equal(c.cacheStats({kind:'response',url:server+'/cache',status:200,redirected:true,body:JSON.stringify(stats)},{url:server,hash,file:1,length:work.length}),null));
+assert.ok(n > 0, 'Expected diagnostic checks');
 console.log(n+' diagnostic checks passed');
 })().catch(e=>{console.error(e);process.exit(1)});
-
-assert.fail('INTENTIONAL_DUAL_FAILURE');
