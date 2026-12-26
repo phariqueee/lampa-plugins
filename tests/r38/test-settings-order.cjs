@@ -1,5 +1,5 @@
 const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('assert/strict');
-const root=__dirname, base=fs.readFileSync(path.join(root,'baseline-r37.js'),'utf8'), cand=fs.readFileSync(path.join(root,'../../c.js'),'utf8');
+const root=__dirname, base=fs.readFileSync(path.join(root,'baseline-r37.js'),'utf8'), cand=fs.readFileSync(path.join(root,'../r39/baseline-r38.js'),'utf8');
 let fixtureCode=fs.readFileSync(path.join(root,'test-settings-ui.cjs'),'utf8').split('let done=0;')[0];
 fixtureCode=fixtureCode.replace("fs.readFileSync(__dirname+'/simplified.js','utf8')","process.env.CS_ORDER_SOURCE").replace('window.api={init,','window.api={order:typeof orderOwnSettings==="function"?orderOwnSettings:null,patchNative:()=>nativeAvailable=()=>true,init,');
 fixtureCode=fixtureCode.replace('api.init();','if(opts.beforeInit)opts.beforeInit(Lampa);if(opts.native)api.patchNative();api.init();');
