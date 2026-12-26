@@ -1061,7 +1061,7 @@
       chooseArtifact:chooseArtifact};
   }
 
-  var PLUGIN_RELEASE_CODE = 39,
+  var PLUGIN_RELEASE_CODE = 40,
     PLUGIN_LINK_AUTO = 'crabserver_plugin_auto_link';
   var pluginVersionBusy = false;
   function pluginLinkApproved() {
@@ -9750,9 +9750,9 @@ notice: libraryNotice
           heading=doc.createElement('div');heading.className='settings-param-title';
           heading._csSettingsHeading=true;heading.setAttribute('data-cs-settings-heading',String(j));
           heading.setAttribute('role','heading');heading.setAttribute('aria-level','2');
-          heading.style.padding='1em 2em .45em';
+          heading.style.cssText='padding:.35em 2em .6em;margin:1.35em 0 .4em;border-bottom:1px solid rgba(127,127,127,.8)';
           var span=doc.createElement('span');span.textContent=groups[j][0];
-          span.style.color='inherit';span.style.fontWeight='600';heading.appendChild(span);
+          span.style.cssText='color:inherit;font-weight:700;font-size:1.3em;letter-spacing:.075em;text-transform:uppercase';heading.appendChild(span);
         }
         if(heading.nextSibling!==list[0])parent.insertBefore(heading,list[0]);
         heading.hidden=!visible;heading.style.display=visible?'':'none';
