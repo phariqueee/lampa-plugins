@@ -1,0 +1,29 @@
+  // Single native file chooser only; preserve native row, size, focus and handlers.
+  var oneFileList=null,oneFileRow=null,oneFileModal=null,oneFileStyle=null,ONE_FILE_CLASS='crab-r38-file-dialog';
+  function oneFileReset(){
+    if(oneFileModal&&oneFileModal.classList)oneFileModal.classList.remove(ONE_FILE_CLASS);
+    if(oneFileStyle&&oneFileStyle.parentNode)oneFileStyle.parentNode.removeChild(oneFileStyle);
+    oneFileList=oneFileRow=oneFileModal=oneFileStyle=null;
+  }
+  function oneFileHas(n,c){return !!(n&&n.classList&&n.classList.contains(c));}
+  function oneFileCompact(e,row,path){
+    var p=e.params,el=e.element,f=p&&p.files,items=e.items,list=row.parentNode;
+    if(!Array.isArray(items)||items.length!==1||items[0]!==el||!Array.isArray(f)||f.length!==1||!f[0]||f[0].path!==path||el.id==null||f[0].id!==el.id||!isFinite(Number(el.length))||Number(el.length)<=0||p.seasons||p.movie&&p.movie.name||el.episode||!oneFileHas(list,'torrent-files')||!oneFileHas(row,'selector'))return null;
+    var file=oneFileHas(row,'torrent-file'),serial=oneFileHas(row,'torrent-serial');
+    if(file===serial)return null;
+    var body=row.querySelector(file?'.torrent-file__title':'.torrent-serial__body'),size=row.querySelector(file?'.torrent-file__size':'.torrent-serial__size');
+    if(!body||!size||!String(size.textContent||'').trim())return null;
+    if(list.children.length===1&&list.children[0]===row){oneFileList=list;oneFileRow=row;}
+    return body;
+  }
+  function oneFileUpdate(e){
+    var list=oneFileList,row=oneFileRow,root=e&&element(e.html),updated=e&&element(e.new_html);
+    oneFileReset();
+    if(!list||list!==updated||!oneFileHas(root,'modal')||!oneFileHas(root,'modal--large')||oneFileHas(root,ONE_FILE_CLASS)||!root.contains(list)||list.children.length!==1||list.children[0]!==row)return;
+    var n=list.parentNode;
+    if(!oneFileHas(n,'scroll__body')||!oneFileHas(n=n.parentNode,'scroll__content')||!oneFileHas(n=n.parentNode,'scroll')||!oneFileHas(n=n.parentNode,'modal__body')||!oneFileHas(n=n.parentNode,'modal__content')||n.parentNode!==root)return;
+    var doc=window.document;if(!doc||!doc.head||!doc.createElement||doc.getElementById(ONE_FILE_CLASS))return;
+    var style=doc.createElement('style');style.id=ONE_FILE_CLASS;
+    style.textContent='@media(min-width:481px){.modal.'+ONE_FILE_CLASS+'>.modal__content{width:86%;max-width:48em;box-sizing:border-box;height:auto;min-height:0}}@media(min-width:481px) and (max-width:900px){.modal.'+ONE_FILE_CLASS+'>.modal__content{width:98%}}';
+    doc.head.appendChild(style);oneFileList=list;oneFileRow=row;oneFileStyle=style;oneFileModal=root;root.classList.add(ONE_FILE_CLASS);
+  }

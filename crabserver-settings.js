@@ -1021,7 +1021,7 @@
       chooseArtifact:chooseArtifact};
   }
 
-  var PLUGIN_RELEASE_CODE = 37,
+  var PLUGIN_RELEASE_CODE = 38,
     PLUGIN_LINK_AUTO = 'crabserver_plugin_auto_link';
   var pluginVersionBusy = false;
   function pluginLinkApproved() {
@@ -7304,6 +7304,35 @@ var qrcode = function() {
       chip.style.setProperty('border-color', '#75e8a4', 'important');
     }
   }
+  // Single native file chooser only; preserve native row, size, focus and handlers.
+  var oneFileList=null,oneFileRow=null,oneFileModal=null,oneFileStyle=null,ONE_FILE_CLASS='crab-r38-file-dialog';
+  function oneFileReset(){
+    if(oneFileModal&&oneFileModal.classList)oneFileModal.classList.remove(ONE_FILE_CLASS);
+    if(oneFileStyle&&oneFileStyle.parentNode)oneFileStyle.parentNode.removeChild(oneFileStyle);
+    oneFileList=oneFileRow=oneFileModal=oneFileStyle=null;
+  }
+  function oneFileHas(n,c){return !!(n&&n.classList&&n.classList.contains(c));}
+  function oneFileCompact(e,row,path){
+    var p=e.params,el=e.element,f=p&&p.files,items=e.items,list=row.parentNode;
+    if(!Array.isArray(items)||items.length!==1||items[0]!==el||!Array.isArray(f)||f.length!==1||!f[0]||f[0].path!==path||el.id==null||f[0].id!==el.id||!isFinite(Number(el.length))||Number(el.length)<=0||p.seasons||p.movie&&p.movie.name||el.episode||!oneFileHas(list,'torrent-files')||!oneFileHas(row,'selector'))return null;
+    var file=oneFileHas(row,'torrent-file'),serial=oneFileHas(row,'torrent-serial');
+    if(file===serial)return null;
+    var body=row.querySelector(file?'.torrent-file__title':'.torrent-serial__body'),size=row.querySelector(file?'.torrent-file__size':'.torrent-serial__size');
+    if(!body||!size||!String(size.textContent||'').trim())return null;
+    if(list.children.length===1&&list.children[0]===row){oneFileList=list;oneFileRow=row;}
+    return body;
+  }
+  function oneFileUpdate(e){
+    var list=oneFileList,row=oneFileRow,root=e&&element(e.html),updated=e&&element(e.new_html);
+    oneFileReset();
+    if(!list||list!==updated||!oneFileHas(root,'modal')||!oneFileHas(root,'modal--large')||oneFileHas(root,ONE_FILE_CLASS)||!root.contains(list)||list.children.length!==1||list.children[0]!==row)return;
+    var n=list.parentNode;
+    if(!oneFileHas(n,'scroll__body')||!oneFileHas(n=n.parentNode,'scroll__content')||!oneFileHas(n=n.parentNode,'scroll')||!oneFileHas(n=n.parentNode,'modal__body')||!oneFileHas(n=n.parentNode,'modal__content')||n.parentNode!==root)return;
+    var doc=window.document;if(!doc||!doc.head||!doc.createElement||doc.getElementById(ONE_FILE_CLASS))return;
+    var style=doc.createElement('style');style.id=ONE_FILE_CLASS;
+    style.textContent='@media(min-width:481px){.modal.'+ONE_FILE_CLASS+'>.modal__content{width:86%;max-width:48em;box-sizing:border-box;height:auto;min-height:0}}@media(min-width:481px) and (max-width:900px){.modal.'+ONE_FILE_CLASS+'>.modal__content{width:98%}}';
+    doc.head.appendChild(style);oneFileList=list;oneFileRow=row;oneFileStyle=style;oneFileModal=root;root.classList.add(ONE_FILE_CLASS);
+  }
   function localMediaInfo(event) {
     if (String(Lampa.Storage.get('crabserver_local_mediainfo', true)) === 'false' || !event || event.type !== 'render' || !event.element || !event.item) return;
     var el = event.element,
@@ -7311,13 +7340,15 @@ var qrcode = function() {
     if (typeof path !== 'string' || !/\.(mkv|mp4|webm|mov|avi|m4v|ts|m2ts|mpeg|mpg|wmv)$/i.test(path)) return;
     var row = element(event.item);
     if (!row || !row.querySelector || !row.appendChild || row.querySelector('.crab-local-mediainfo')) return;
-    var name = path.slice(-512).replace(/_/g, ' '),
+    var compact=oneFileCompact(event,row,path);
+    var name = (compact?path.split(/[\\\/]/).pop():path).slice(-512).replace(/_/g, ' '),
       inferred = [],
       observed = [];
     var hints = [[/\b(?:2160p|4k|uhd)\b/i, '2160p/4K'], [/\b1080[pi]\b/i, '1080p/i'], [/\b720p\b/i, '720p'], [/\b(?:hevc|[xh][. ]?265)\b/i, 'HEVC'], [/\b(?:avc|[xh][. ]?264)\b/i, 'AVC'], [/\bav1\b/i, 'AV1'], [/\b(?:hdr10\+?|hdr|hlg)\b/i, 'HDR'], [/\b(?:dolby[ ._-]*vision|dovi|dv)\b/i, 'Dolby Vision']];
     hints.forEach(function (pair) {
       if (pair[0].test(name)) inferred.push(pair[1]);
     });
+    if(compact){var res=inferred.filter(function(x){return /^(2160p|1080p|720p)/.test(x);}),codec=inferred.filter(function(x){return /^(HEVC|AVC|AV1)$/.test(x);});inferred=inferred.filter(function(x){return !(res.length>1&&res.indexOf(x)>=0||codec.length>1&&codec.indexOf(x)>=0);});}
     function number(value, limit) {
       var n = Number(value);
       return isFinite(n) && n > 0 && n <= limit ? Math.round(n) : 0;
@@ -7343,12 +7374,12 @@ var qrcode = function() {
         } else if (st.codec_type === 'subtitle' && (codec || lang)) observed.push('Субтитры: ' + [codec, lang].filter(Boolean).join(' · '));
       });
     }
-    if (!observed.length && !inferred.length) return;
+    if (!observed.length && !inferred.length && !compact) return;
     var wrap = window.document.createElement('div');
     wrap.className = 'crab-local-mediainfo';
-    wrap.style.cssText = 'font-size:.76em;line-height:1.45;margin-top:.35em;opacity:.85;white-space:normal;overflow-wrap:anywhere';
-    wrap.textContent = observed.length ? 'MediaInfo: ' + observed.join(' | ') : 'По имени файла: ' + inferred.join(' · ');
-    (row.querySelector('.torrent-serial__content') || row).appendChild(wrap);
+    wrap.style.cssText = 'font-size:.76em;line-height:1.45;margin-top:.35em;opacity:.85;white-space:normal;overflow-wrap:anywhere'+(compact?';word-wrap:break-word;max-width:100%':'');
+    wrap.textContent = observed.length ? 'MediaInfo: ' + observed.join(' | ') : inferred.length ? 'По имени файла: ' + inferred.join(' · ') : 'Качество и кодек не определены';
+    (compact || row.querySelector('.torrent-serial__content') || row).appendChild(wrap);
   }
   // Poster resolution from user-approved release metadata. No media downloads,
   // no third-party defaults, no Parser.get monkey patch and no native setting writes.
@@ -7962,176 +7993,176 @@ var qrcode = function() {
       var s = null, next = 0;
       var finite = function (v) { return typeof v === "number" && Number.isFinite(v); };
       function canonical(value) {
-          var m = /^http:\/\/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}):(\d{1,5})$/.exec(value || "");
-          if (!m)
-            return "";
-          var _a = __read(m.slice(1).map(Number), 5), a = _a[0], b = _a[1], c = _a[2], d = _a[3], p = _a[4];
-          if (value !== "http://".concat(a, ".").concat(b, ".").concat(c, ".").concat(d, ":").concat(p) || [a, b, c, d].some(function (x) { return x > 255; }) || p < 1 || p > 65535 || p === 8091)
-            return "";
-          return a === 127 && b === 0 && c === 0 && d === 1 || d >= 1 && d <= 254 && (a === 10 || a === 172 && b >= 16 && b <= 31 || a === 192 && b === 168) ? value : "";
+        var m = /^http:\/\/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}):(\d{1,5})$/.exec(value || "");
+        if (!m)
+        return "";
+        var _a = __read(m.slice(1).map(Number), 5), a = _a[0], b = _a[1], c = _a[2], d = _a[3], p = _a[4];
+        if (value !== "http://".concat(a, ".").concat(b, ".").concat(c, ".").concat(d, ":").concat(p) || [a, b, c, d].some(function (x) { return x > 255; }) || p < 1 || p > 65535 || p === 8091)
+        return "";
+        return a === 127 && b === 0 && c === 0 && d === 1 || d >= 1 && d <= 254 && (a === 10 || a === 172 && b >= 16 && b <= 31 || a === 192 && b === 168) ? value : "";
       }
       function validSession(a) {
-          return !!a && a.authorizedLocalFile === true && a.internal === true && a.direct === true && a.visible === true && a.playing === true && !a.switching && !!canonical(a.primary) && !!canonical(a.reserve) && a.primary !== a.reserve && a.reserveApproved === true && /^[a-f0-9]{40}$/.test(a.hash || "") && Number.isSafeInteger(a.fileId) && a.fileId > 0 && Number.isSafeInteger(a.length) && a.length > 0 && finite(a.duration) && a.duration > 0;
+        return !!a && a.authorizedLocalFile === true && a.internal === true && a.direct === true && a.visible === true && a.playing === true && !a.switching && !!canonical(a.primary) && !!canonical(a.reserve) && a.primary !== a.reserve && a.reserveApproved === true && /^[a-f0-9]{40}$/.test(a.hash || "") && Number.isSafeInteger(a.fileId) && a.fileId > 0 && Number.isSafeInteger(a.length) && a.length > 0 && finite(a.duration) && a.duration > 0;
       }
       function same(a) {
-          if (!s || !validSession(a))
-            return false;
-          return a.token === s.token && a.primary === s.primary && a.reserve === s.reserve && a.hash === s.hash && a.fileId === s.fileId && a.length === s.length;
+        if (!s || !validSession(a))
+        return false;
+        return a.token === s.token && a.primary === s.primary && a.reserve === s.reserve && a.hash === s.hash && a.fileId === s.fileId && a.length === s.length;
       }
       function timeOkay(a, now) {
-          return finite(now) && now >= 0 && finite(a.position) && a.position >= 0 && a.position < a.duration;
+        return finite(now) && now >= 0 && finite(a.position) && a.position >= 0 && a.position < a.duration;
       }
       function reset() {
-          s.firstFailure = null;
-          s.lastFailure = null;
-          s.count = 0;
-          s.plan = null;
+        s.firstFailure = null;
+        s.lastFailure = null;
+        s.count = 0;
+        s.plan = null;
       }
       function begin(a, now, health) {
-          cancel();
-          if (!validSession(a) || !timeOkay(a, now) || health !== "healthy")
-            return false;
-          s = {
-            token: a.token,
-            primary: a.primary,
-            reserve: a.reserve,
-            hash: a.hash,
-            fileId: a.fileId,
-            length: a.length,
-            lastNow: now,
-            lastPosition: a.position,
-            lastProgress: now,
-            handled: false,
-            plan: null,
-            firstFailure: null,
-            lastFailure: null,
-            count: 0
-          };
-          return true;
+        cancel();
+        if (!validSession(a) || !timeOkay(a, now) || health !== "healthy")
+        return false;
+        s = {
+        token: a.token,
+        primary: a.primary,
+        reserve: a.reserve,
+        hash: a.hash,
+        fileId: a.fileId,
+        length: a.length,
+        lastNow: now,
+        lastPosition: a.position,
+        lastProgress: now,
+        handled: false,
+        plan: null,
+        firstFailure: null,
+        lastFailure: null,
+        count: 0
+        };
+        return true;
       }
       function cancel() {
-          s = null;
-          next++;
+        s = null;
+        next++;
       }
       // `health` values from an independently verified exact endpoint:
       // down = explicit 502/503/504 or native no-response confirmation; *never* raw CORS/fetch errors.
       function sample(a, now, health) {
-          if (!same(a) || !timeOkay(a, now) || now < s.lastNow) {
-            cancel();
-            return null;
-          }
-          if (s.handled)
-            return null;
-          if (Math.abs(a.position - s.lastPosition) > 0.25) {
-            s.lastProgress = now;
-            s.lastPosition = a.position;
-            s.plan = null;
-          }
-          s.lastNow = now;
-          if (health !== "down") {
-            reset();
-            return null;
-          }
-          if (s.lastFailure === null || now - s.lastFailure > MAX_GAP) {
-            reset();
-            s.firstFailure = now;
-          }
-          if (s.lastFailure !== now)
-            s.count++;
-          s.lastFailure = now;
-          if (now - s.firstFailure < WAIT || s.count < MIN_FAILURES || !a.fatal && now - s.lastProgress < STALL)
-            return null;
-          if (s.plan)
-            return s.plan;
-          s.plan = Object.freeze({
-            attempt: ++next,
-            primary: s.primary,
-            reserve: s.reserve,
-            hash: s.hash,
-            fileId: s.fileId,
-            length: s.length,
-            position: a.position,
-            createdAt: now
-          });
-          return s.plan;
+        if (!same(a) || !timeOkay(a, now) || now < s.lastNow) {
+        cancel();
+        return null;
+        }
+        if (s.handled)
+        return null;
+        if (Math.abs(a.position - s.lastPosition) > 0.25) {
+        s.lastProgress = now;
+        s.lastPosition = a.position;
+        s.plan = null;
+        }
+        s.lastNow = now;
+        if (health !== "down") {
+        reset();
+        return null;
+        }
+        if (s.lastFailure === null || now - s.lastFailure > MAX_GAP) {
+        reset();
+        s.firstFailure = now;
+        }
+        if (s.lastFailure !== now)
+        s.count++;
+        s.lastFailure = now;
+        if (now - s.firstFailure < WAIT || s.count < MIN_FAILURES || !a.fatal && now - s.lastProgress < STALL)
+        return null;
+        if (s.plan)
+        return s.plan;
+        s.plan = Object.freeze({
+        attempt: ++next,
+        primary: s.primary,
+        reserve: s.reserve,
+        hash: s.hash,
+        fileId: s.fileId,
+        length: s.length,
+        position: a.position,
+        createdAt: now
+        });
+        return s.plan;
       }
       function fullCoverage(ranges, length, truncated) {
-          var e_1, _a;
-          if (truncated !== false || !Array.isArray(ranges) || ranges.length === 0 || ranges.length > 256)
-            return false;
-          var end = 0;
-          try {
-            for (var ranges_1 = __values(ranges), ranges_1_1 = ranges_1.next(); !ranges_1_1.done; ranges_1_1 = ranges_1.next()) {
-            var interval = ranges_1_1.value;
-            if (!Array.isArray(interval) || interval.length !== 2 || !interval.every(Number.isSafeInteger) || interval[0] !== end || interval[1] <= end || interval[1] > length)
-            return false;
-            end = interval[1];
-            }
-          }
-          catch (e_1_1) { e_1 = { error: e_1_1 }; }
-          finally {
-            try {
-            if (ranges_1_1 && !ranges_1_1.done && (_a = ranges_1.return)) _a.call(ranges_1);
-            }
-            finally { if (e_1) throw e_1.error; }
-          }
-          return end === length;
+        var e_1, _a;
+        if (truncated !== false || !Array.isArray(ranges) || ranges.length === 0 || ranges.length > 256)
+        return false;
+        var end = 0;
+        try {
+        for (var ranges_1 = __values(ranges), ranges_1_1 = ranges_1.next(); !ranges_1_1.done; ranges_1_1 = ranges_1.next()) {
+        var interval = ranges_1_1.value;
+        if (!Array.isArray(interval) || interval.length !== 2 || !interval.every(Number.isSafeInteger) || interval[0] !== end || interval[1] <= end || interval[1] > length)
+        return false;
+        end = interval[1];
+        }
+        }
+        catch (e_1_1) { e_1 = { error: e_1_1 }; }
+        finally {
+        try {
+        if (ranges_1_1 && !ranges_1_1.done && (_a = ranges_1.return)) _a.call(ranges_1);
+        }
+        finally { if (e_1) throw e_1.error; }
+        }
+        return end === length;
       }
       function finish(a, now, plan, primaryHealth, reserveResult, actions) {
-          if (!same(a) || !timeOkay(a, now) || now < s.lastNow) {
-            cancel();
-            return false;
-          }
-          if (primaryHealth !== "down") {
-            reset();
-            return false;
-          }
-          if (!s.plan || s.plan !== plan || s.handled || now - plan.createdAt > MAX_PLAN_AGE || Math.abs(a.position - plan.position) > 0.25 || !a.fatal && now - s.lastProgress < STALL) {
-            s.plan = null;
-            return false;
-          }
-          var response = reserveResult && reserveResult.body;
-          var valid = reserveResult && finite(reserveResult.observedAt) && reserveResult.observedAt >= plan.createdAt && now - reserveResult.observedAt >= 0 && now - reserveResult.observedAt <= CACHE_AGE && reserveResult.url === s.reserve && reserveResult.responseUrl === s.reserve + "/cache" && reserveResult.leaseVerified === true && reserveResult.kind === "CrabServer" && reserveResult.status === 200 && reserveResult.redirected === false && response && response.Hash === s.hash && response.FileId === s.fileId && response.FileLength === s.length && fullCoverage(response.Ranges, s.length, response.Truncated);
-          s.handled = true;
-          try {
-            actions.savePosition({
-            token: s.token,
-            hash: s.hash,
-            fileId: s.fileId,
-            position: plan.position
-            });
-          }
-          catch (e) {
-            actions.notice("Не удалось сохранить позицию. Переключение отменено.");
-            return false;
-          }
-          if (!valid) {
-            actions.notice("Резервный сервер не подтвердил полностью доступный тот же файл. Позиция сохранена.");
-            return false;
-          }
-          // No implicit add, no process/server switch. Adapter may resume exact already-cached authorized test file.
-          try {
-            if (actions.resumeCached({
-            token: s.token,
-            reserve: s.reserve,
-            hash: s.hash,
-            fileId: s.fileId,
-            length: s.length,
-            position: plan.position
-            }) === true)
-            return true;
-          }
-          catch (e) { }
-          actions.notice("Не удалось продолжить воспроизведение. Позиция сохранена.");
-          return false;
+        if (!same(a) || !timeOkay(a, now) || now < s.lastNow) {
+        cancel();
+        return false;
+        }
+        if (primaryHealth !== "down") {
+        reset();
+        return false;
+        }
+        if (!s.plan || s.plan !== plan || s.handled || now - plan.createdAt > MAX_PLAN_AGE || Math.abs(a.position - plan.position) > 0.25 || !a.fatal && now - s.lastProgress < STALL) {
+        s.plan = null;
+        return false;
+        }
+        var response = reserveResult && reserveResult.body;
+        var valid = reserveResult && finite(reserveResult.observedAt) && reserveResult.observedAt >= plan.createdAt && now - reserveResult.observedAt >= 0 && now - reserveResult.observedAt <= CACHE_AGE && reserveResult.url === s.reserve && reserveResult.responseUrl === s.reserve + "/cache" && reserveResult.leaseVerified === true && reserveResult.kind === "CrabServer" && reserveResult.status === 200 && reserveResult.redirected === false && response && response.Hash === s.hash && response.FileId === s.fileId && response.FileLength === s.length && fullCoverage(response.Ranges, s.length, response.Truncated);
+        s.handled = true;
+        try {
+        actions.savePosition({
+        token: s.token,
+        hash: s.hash,
+        fileId: s.fileId,
+        position: plan.position
+        });
+        }
+        catch (e) {
+        actions.notice("Не удалось сохранить позицию. Переключение отменено.");
+        return false;
+        }
+        if (!valid) {
+        actions.notice("Резервный сервер не подтвердил полностью доступный тот же файл. Позиция сохранена.");
+        return false;
+        }
+        // No implicit add, no process/server switch. Adapter may resume exact already-cached authorized test file.
+        try {
+        if (actions.resumeCached({
+        token: s.token,
+        reserve: s.reserve,
+        hash: s.hash,
+        fileId: s.fileId,
+        length: s.length,
+        position: plan.position
+        }) === true)
+        return true;
+        }
+        catch (e) { }
+        actions.notice("Не удалось продолжить воспроизведение. Позиция сохранена.");
+        return false;
       }
       return {
-          begin: begin,
-          cancel: cancel,
-          sample: sample,
-          finish: finish,
-          fullCoverage: fullCoverage,
-          canonical: canonical
+        begin: begin,
+        cancel: cancel,
+        sample: sample,
+        finish: finish,
+        fullCoverage: fullCoverage,
+        canonical: canonical
       };
   }
   // Review-only adapter: deliberately not loaded or enabled by the R26 plugin.
@@ -8142,231 +8173,231 @@ var qrcode = function() {
       var canonical = createFailoverGate().canonical;
       var HEALTH_URL = 'http://127.0.0.1:8091/health';
       function parseNativeLease(response, expectedUrl, expectedRevision) {
-          if (!response || response.currentUrl !== HEALTH_URL || typeof response.body !== 'string' || response.body.length > 2048)
-            return null;
-          try {
-            var o = JSON.parse(response.body), h = o.health;
-            if (o.protocol !== 1 || !h || h.url !== expectedUrl || canonical(h.url) !== expectedUrl || !Number.isSafeInteger(h.revision) || h.revision !== expectedRevision || !number(h.ageMs) || h.ageMs < 0 || h.ageMs > 5000 || !['up', 'down', 'unknown'].includes(h.state))
-            return null;
-            return h.state;
-          }
-          catch (_unused) {
-            return null;
-          }
+        if (!response || response.currentUrl !== HEALTH_URL || typeof response.body !== 'string' || response.body.length > 2048)
+        return null;
+        try {
+        var o = JSON.parse(response.body), h = o.health;
+        if (o.protocol !== 1 || !h || h.url !== expectedUrl || canonical(h.url) !== expectedUrl || !Number.isSafeInteger(h.revision) || h.revision !== expectedRevision || !number(h.ageMs) || h.ageMs < 0 || h.ageMs > 5000 || !['up', 'down', 'unknown'].includes(h.state))
+        return null;
+        return h.state;
+        }
+        catch (_unused) {
+        return null;
+        }
       }
       function parseNativeHealth(response, expectedUrl, expectedRevision) {
-          return parseNativeLease(response, expectedUrl, expectedRevision) || 'unknown';
+        return parseNativeLease(response, expectedUrl, expectedRevision) || 'unknown';
       }
       function healthSignal(web, native, expectedUrl) {
-          // A verified, direct response always overrides stale speculation.
-          if (web && web.kind === 'response') {
-            if (web.url !== expectedUrl + '/echo' || web.redirected !== false)
-            return 'unknown';
-            if (web.status === 200 && typeof web.body === 'string' && /^(?:1\.2\s+)?CrabServer[\s.:_-]+v?\d+(?:\.\d+)*(?:[-+][\w.-]+)?$/i.test(web.body.trim()))
-            return 'healthy';
-            if ([502, 503, 504].includes(web.status) && native !== 'up')
-            return 'down';
-            return 'unknown';
-          }
-          // CORS errors and network errors in fetch alone are ambiguous.
-          if (web && web.kind === 'no-response' && native === 'down')
-            return 'down';
-          return 'unknown';
+        // A verified, direct response always overrides stale speculation.
+        if (web && web.kind === 'response') {
+        if (web.url !== expectedUrl + '/echo' || web.redirected !== false)
+        return 'unknown';
+        if (web.status === 200 && typeof web.body === 'string' && /^(?:1\.2\s+)?CrabServer[\s.:_-]+v?\d+(?:\.\d+)*(?:[-+][\w.-]+)?$/i.test(web.body.trim()))
+        return 'healthy';
+        if ([502, 503, 504].includes(web.status) && native !== 'up')
+        return 'down';
+        return 'unknown';
+        }
+        // CORS errors and network errors in fetch alone are ambiguous.
+        if (web && web.kind === 'no-response' && native === 'down')
+        return 'down';
+        return 'unknown';
       }
       function parseReserveCache(response, expectedUrl, leaseVerified) {
-          if (!response || response.url !== expectedUrl + '/cache' || response.redirected !== false || response.status !== 200 || typeof response.body !== 'string' || response.body.length > 65536 || leaseVerified !== true)
-            return null;
-          try {
-            return {
-            url: expectedUrl,
-            responseUrl: response.url,
-            kind: 'CrabServer',
-            redirected: false,
-            status: 200,
-            leaseVerified: true,
-            body: JSON.parse(response.body)
-            };
-          }
-          catch (_unused2) {
-            return null;
-          }
+        if (!response || response.url !== expectedUrl + '/cache' || response.redirected !== false || response.status !== 200 || typeof response.body !== 'string' || response.body.length > 65536 || leaseVerified !== true)
+        return null;
+        try {
+        return {
+        url: expectedUrl,
+        responseUrl: response.url,
+        kind: 'CrabServer',
+        redirected: false,
+        status: 200,
+        leaseVerified: true,
+        body: JSON.parse(response.body)
+        };
+        }
+        catch (_unused2) {
+        return null;
+        }
       }
       function directStream(value, server, hash, id, allowPreload) {
-          if (typeof value !== 'string' || !canonical(server) || !validHash(hash) || !Number.isSafeInteger(id) || id < 1)
-            return false;
-          try {
-            var u = new URL(value);
-            if (u.origin !== server || u.username || u.password || u.hash || !/^\/stream(?:\/[^/]+)?$/.test(u.pathname))
-            return false;
-            var params = Array.from(u.searchParams.keys());
-            return params.length === 3 && u.searchParams.getAll('link').length === 1 && u.searchParams.get('link') === hash && u.searchParams.getAll('index').length === 1 && u.searchParams.get('index') === String(id) && (u.searchParams.has('play') && u.searchParams.get('play') === '' || allowPreload && u.searchParams.has('preload') && u.searchParams.get('preload') === '');
-          }
-          catch (_unused3) {
-            return false;
-          }
+        if (typeof value !== 'string' || !canonical(server) || !validHash(hash) || !Number.isSafeInteger(id) || id < 1)
+        return false;
+        try {
+        var u = new URL(value);
+        if (u.origin !== server || u.username || u.password || u.hash || !/^\/stream(?:\/[^/]+)?$/.test(u.pathname))
+        return false;
+        var params = Array.from(u.searchParams.keys());
+        return params.length === 3 && u.searchParams.getAll('link').length === 1 && u.searchParams.get('link') === hash && u.searchParams.getAll('index').length === 1 && u.searchParams.get('index') === String(id) && (u.searchParams.has('play') && u.searchParams.get('play') === '' || allowPreload && u.searchParams.has('preload') && u.searchParams.get('preload') === '');
+        }
+        catch (_unused3) {
+        return false;
+        }
       }
       function begin(Lampa, auth, document) {
-          try {
-            if (!auth || auth.authorizedLocalFile !== true || auth.reserveApproved !== true || !validHash(auth.hash) || !canonical(auth.primary) || !canonical(auth.reserve) || auth.primary === auth.reserve || !Number.isSafeInteger(auth.revision) || auth.revision < 1 || !Number.isSafeInteger(auth.fileId) || auth.fileId < 1 || !Number.isSafeInteger(auth.length) || auth.length < 1 || !Lampa.Player.opened() || document.hidden || String(Lampa.Storage.field('internal_torrclient')) !== 'true')
-            return null;
-            var work = Lampa.Player.playdata(), video = Lampa.PlayerVideo.video();
-            if (!work || !video || video.tagName !== 'VIDEO' || video.paused || video.ended || video.seeking || document.pictureInPictureElement || !number(video.duration) || video.duration <= 0 || work.torrent_hash !== auth.hash || work.id !== auth.fileId || work.length !== auth.length || !directStream(work.url, auth.primary, auth.hash, auth.fileId, true) || !directStream(video.currentSrc, auth.primary, auth.hash, auth.fileId, false) || work.iptv || work.tv || work.url_reserve || work.error || work.quality || work.translate || Array.isArray(work.subtitles) && work.subtitles.length > 0 || Array.isArray(work.playlist) && work.playlist.length > 1 || !work.timeline || work.timeline.stop_recording || work.timeline.waiting_for_user || typeof work.timeline.handler !== 'function')
-            return null;
-            return {
-            Lampa: Lampa,
-            document: document,
-            auth: Object.freeze(__assign({}, auth)),
-            work: work,
-            video: video,
-            oldWorkUrl: work.url,
-            oldSrc: video.currentSrc,
-            duration: video.duration
-            };
-          }
-          catch (_unused4) {
-            return null;
-          }
+        try {
+        if (!auth || auth.authorizedLocalFile !== true || auth.reserveApproved !== true || !validHash(auth.hash) || !canonical(auth.primary) || !canonical(auth.reserve) || auth.primary === auth.reserve || !Number.isSafeInteger(auth.revision) || auth.revision < 1 || !Number.isSafeInteger(auth.fileId) || auth.fileId < 1 || !Number.isSafeInteger(auth.length) || auth.length < 1 || !Lampa.Player.opened() || document.hidden || String(Lampa.Storage.field('internal_torrclient')) !== 'true')
+        return null;
+        var work = Lampa.Player.playdata(), video = Lampa.PlayerVideo.video();
+        if (!work || !video || video.tagName !== 'VIDEO' || video.paused || video.ended || video.seeking || document.pictureInPictureElement || !number(video.duration) || video.duration <= 0 || work.torrent_hash !== auth.hash || work.id !== auth.fileId || work.length !== auth.length || !directStream(work.url, auth.primary, auth.hash, auth.fileId, true) || !directStream(video.currentSrc, auth.primary, auth.hash, auth.fileId, false) || work.iptv || work.tv || work.url_reserve || work.error || work.quality || work.translate || Array.isArray(work.subtitles) && work.subtitles.length > 0 || Array.isArray(work.playlist) && work.playlist.length > 1 || !work.timeline || work.timeline.stop_recording || work.timeline.waiting_for_user || typeof work.timeline.handler !== 'function')
+        return null;
+        return {
+        Lampa: Lampa,
+        document: document,
+        auth: Object.freeze(__assign({}, auth)),
+        work: work,
+        video: video,
+        oldWorkUrl: work.url,
+        oldSrc: video.currentSrc,
+        duration: video.duration
+        };
+        }
+        catch (_unused4) {
+        return null;
+        }
       }
       function same(session, signal) {
-          return !!session && !(signal !== null && signal !== void 0 && signal.aborted) && session.Lampa.Player.opened() && session.Lampa.Player.playdata() === session.work && session.Lampa.PlayerVideo.video() === session.video && !session.document.hidden && !session.document.pictureInPictureElement && session.work.url === session.oldWorkUrl && session.work.torrent_hash === session.auth.hash && session.work.id === session.auth.fileId && session.work.length === session.auth.length;
+        return !!session && !(signal !== null && signal !== void 0 && signal.aborted) && session.Lampa.Player.opened() && session.Lampa.Player.playdata() === session.work && session.Lampa.PlayerVideo.video() === session.video && !session.document.hidden && !session.document.pictureInPictureElement && session.work.url === session.oldWorkUrl && session.work.torrent_hash === session.auth.hash && session.work.id === session.auth.fileId && session.work.length === session.auth.length;
       }
       function savePosition(session, position) {
-          if (!session || !number(position) || position < 0 || position >= session.duration || session.work.timeline.stop_recording)
-            throw Error('timeline unavailable');
-          var t = session.work.timeline;
-          t.time = position;
-          t.duration = session.duration;
-          t.percent = Math.min(100, Math.round(position / session.duration * 100));
-          // The existing Lampa timeline save handler, only for recording already enabled by the user.
-          t.handler(t.percent, t.time, t.duration);
-          session.lastSavedPosition = position;
+        if (!session || !number(position) || position < 0 || position >= session.duration || session.work.timeline.stop_recording)
+        throw Error('timeline unavailable');
+        var t = session.work.timeline;
+        t.time = position;
+        t.duration = session.duration;
+        t.percent = Math.min(100, Math.round(position / session.duration * 100));
+        // The existing Lampa timeline save handler, only for recording already enabled by the user.
+        t.handler(t.percent, t.time, t.duration);
+        session.lastSavedPosition = position;
       }
       function waitEvent(element, name, signal, timeout) {
-          if (timeout === void 0) { timeout = 5000; }
-          return new Promise(function (resolve, reject) {
-            var done = false;
-            var cleanup = function () {
-            clearTimeout(timer);
-            element.removeEventListener(name, ok);
-            element.removeEventListener('error', bad);
-            signal === null || signal === void 0 || signal.removeEventListener('abort', cancel);
-            };
-            var finish = function (error) {
-            if (done)
-            return;
-            done = true;
-            cleanup();
-            error ? reject(error) : resolve();
-            };
-            var ok = function () { return finish(); }, bad = function () { return finish(Error('video error')); }, cancel = function () { return finish(Error('cancelled')); };
-            var timer = setTimeout(function () { return finish(Error(name + ' timeout')); }, timeout);
-            element.addEventListener(name, ok, {
-            once: true
-            });
-            element.addEventListener('error', bad, {
-            once: true
-            });
-            if (signal) {
-            signal.addEventListener('abort', cancel, {
-            once: true
-            });
-            if (signal.aborted)
-            cancel();
-            }
-          });
+        if (timeout === void 0) { timeout = 5000; }
+        return new Promise(function (resolve, reject) {
+        var done = false;
+        var cleanup = function () {
+        clearTimeout(timer);
+        element.removeEventListener(name, ok);
+        element.removeEventListener('error', bad);
+        signal === null || signal === void 0 || signal.removeEventListener('abort', cancel);
+        };
+        var finish = function (error) {
+        if (done)
+        return;
+        done = true;
+        cleanup();
+        error ? reject(error) : resolve();
+        };
+        var ok = function () { return finish(); }, bad = function () { return finish(Error('video error')); }, cancel = function () { return finish(Error('cancelled')); };
+        var timer = setTimeout(function () { return finish(Error(name + ' timeout')); }, timeout);
+        element.addEventListener(name, ok, {
+        once: true
+        });
+        element.addEventListener('error', bad, {
+        once: true
+        });
+        if (signal) {
+        signal.addEventListener('abort', cancel, {
+        once: true
+        });
+        if (signal.aborted)
+        cancel();
+        }
+        });
       }
       function resumeCached(session, plan, signal) {
-          return __awaiter(this, void 0, void 0, function () {
-            var v, t, url, touched, changedRecording, pauseOnAbort, metadata, seek, _unused5_1;
-            return __generator(this, function (_a) {
-            switch (_a.label) {
-            case 0:
-            // Isolated direct-HTML5 path; leave Torserver global selection unchanged
-            // because native Torrent.close()/viewed callbacks use it to address the source.
-            if (!same(session, signal) || !plan || plan.hash !== session.auth.hash || plan.fileId !== session.auth.fileId || plan.length !== session.auth.length || plan.reserve !== session.auth.reserve || !number(plan.position) || plan.position < 0 || plan.position >= session.duration)
-            return [2 /*return*/, false];
-            v = session.video, t = session.work.timeline;
-            if (t.stop_recording || t.waiting_for_user || v.currentSrc !== session.oldSrc || v.paused || v.ended || v.seeking || Math.abs(v.currentTime - plan.position) > .25)
-            return [2 /*return*/, false];
-            url = plan.reserve + '/stream?link=' + plan.hash + '&index=' + plan.fileId + '&play';
-            touched = false, changedRecording = false;
-            pauseOnAbort = function () {
-            if (touched && session.Lampa.Player.playdata() === session.work && session.Lampa.PlayerVideo.video() === v && v.currentSrc === url)
-            v.pause();
-            };
-            signal === null || signal === void 0 || signal.addEventListener('abort', pauseOnAbort);
-            _a.label = 1;
-            case 1:
-            _a.trys.push([1, 6, 7, 8]);
-            // Freeze local timeline during load, so a timeupdate at zero cannot overwrite our saved position.
-            if (session.lastSavedPosition !== plan.position)
-            savePosition(session, plan.position);
-            t.stop_recording = true;
-            changedRecording = true;
-            metadata = waitEvent(v, 'loadedmetadata', signal);
-            v.pause();
-            v.src = url;
-            touched = true;
-            v.load();
-            return [4 /*yield*/, metadata];
-            case 2:
-            _a.sent();
-            if (!same(session, signal) || v.currentSrc !== url || !number(v.duration) || Math.abs(v.duration - session.duration) > 1)
-            throw Error('different or cancelled media');
-            if (!(Math.abs(v.currentTime - plan.position) > .15)) return [3 /*break*/, 4];
-            seek = waitEvent(v, 'seeked', signal);
-            v.currentTime = plan.position;
-            return [4 /*yield*/, seek];
-            case 3:
-            _a.sent();
-            _a.label = 4;
-            case 4:
-            if (!same(session, signal) || v.currentSrc !== url || v.seeking || Math.abs(v.currentTime - plan.position) > .75)
-            throw Error('seek failed');
-            t.continued = true;
-            t.time = plan.position;
-            t.duration = session.duration;
-            t.percent = Math.min(100, Math.round(plan.position / session.duration * 100));
-            // Keep old player data URL until seek succeeded; no global storage changes.
-            session.work.url = url;
-            t.stop_recording = false;
-            changedRecording = false;
-            t.handler(t.percent, t.time, t.duration);
-            if (signal !== null && signal !== void 0 && signal.aborted || !session.Lampa.Player.opened() || session.Lampa.Player.playdata() !== session.work || session.Lampa.PlayerVideo.video() !== v || v.currentSrc !== url)
-            return [2 /*return*/, false];
-            return [4 /*yield*/, v.play()];
-            case 5:
-            _a.sent();
-            if (signal !== null && signal !== void 0 && signal.aborted)
-            pauseOnAbort();
-            return [2 /*return*/, !(signal !== null && signal !== void 0 && signal.aborted) && session.Lampa.Player.opened() && session.Lampa.Player.playdata() === session.work && session.Lampa.PlayerVideo.video() === v && v.currentSrc === url && !v.paused];
-            case 6:
-            _unused5_1 = _a.sent();
-            // Never re-open the old server or play a guessed fallback. If the user
-            // already changed player/source, don't interfere.
-            if (touched && session.Lampa.Player.playdata() === session.work && session.Lampa.PlayerVideo.video() === v && v.currentSrc === url)
-            v.pause();
-            return [2 /*return*/, false];
-            case 7:
-            signal === null || signal === void 0 || signal.removeEventListener('abort', pauseOnAbort);
-            if (changedRecording && session.work.timeline === t)
-            t.stop_recording = false;
-            return [7 /*endfinally*/];
-            case 8: return [2 /*return*/];
-            }
-            });
-          });
+        return __awaiter(this, void 0, void 0, function () {
+        var v, t, url, touched, changedRecording, pauseOnAbort, metadata, seek, _unused5_1;
+        return __generator(this, function (_a) {
+        switch (_a.label) {
+        case 0:
+        // Isolated direct-HTML5 path; leave Torserver global selection unchanged
+        // because native Torrent.close()/viewed callbacks use it to address the source.
+        if (!same(session, signal) || !plan || plan.hash !== session.auth.hash || plan.fileId !== session.auth.fileId || plan.length !== session.auth.length || plan.reserve !== session.auth.reserve || !number(plan.position) || plan.position < 0 || plan.position >= session.duration)
+        return [2 /*return*/, false];
+        v = session.video, t = session.work.timeline;
+        if (t.stop_recording || t.waiting_for_user || v.currentSrc !== session.oldSrc || v.paused || v.ended || v.seeking || Math.abs(v.currentTime - plan.position) > .25)
+        return [2 /*return*/, false];
+        url = plan.reserve + '/stream?link=' + plan.hash + '&index=' + plan.fileId + '&play';
+        touched = false, changedRecording = false;
+        pauseOnAbort = function () {
+        if (touched && session.Lampa.Player.playdata() === session.work && session.Lampa.PlayerVideo.video() === v && v.currentSrc === url)
+        v.pause();
+        };
+        signal === null || signal === void 0 || signal.addEventListener('abort', pauseOnAbort);
+        _a.label = 1;
+        case 1:
+        _a.trys.push([1, 6, 7, 8]);
+        // Freeze local timeline during load, so a timeupdate at zero cannot overwrite our saved position.
+        if (session.lastSavedPosition !== plan.position)
+        savePosition(session, plan.position);
+        t.stop_recording = true;
+        changedRecording = true;
+        metadata = waitEvent(v, 'loadedmetadata', signal);
+        v.pause();
+        v.src = url;
+        touched = true;
+        v.load();
+        return [4 /*yield*/, metadata];
+        case 2:
+        _a.sent();
+        if (!same(session, signal) || v.currentSrc !== url || !number(v.duration) || Math.abs(v.duration - session.duration) > 1)
+        throw Error('different or cancelled media');
+        if (!(Math.abs(v.currentTime - plan.position) > .15)) return [3 /*break*/, 4];
+        seek = waitEvent(v, 'seeked', signal);
+        v.currentTime = plan.position;
+        return [4 /*yield*/, seek];
+        case 3:
+        _a.sent();
+        _a.label = 4;
+        case 4:
+        if (!same(session, signal) || v.currentSrc !== url || v.seeking || Math.abs(v.currentTime - plan.position) > .75)
+        throw Error('seek failed');
+        t.continued = true;
+        t.time = plan.position;
+        t.duration = session.duration;
+        t.percent = Math.min(100, Math.round(plan.position / session.duration * 100));
+        // Keep old player data URL until seek succeeded; no global storage changes.
+        session.work.url = url;
+        t.stop_recording = false;
+        changedRecording = false;
+        t.handler(t.percent, t.time, t.duration);
+        if (signal !== null && signal !== void 0 && signal.aborted || !session.Lampa.Player.opened() || session.Lampa.Player.playdata() !== session.work || session.Lampa.PlayerVideo.video() !== v || v.currentSrc !== url)
+        return [2 /*return*/, false];
+        return [4 /*yield*/, v.play()];
+        case 5:
+        _a.sent();
+        if (signal !== null && signal !== void 0 && signal.aborted)
+        pauseOnAbort();
+        return [2 /*return*/, !(signal !== null && signal !== void 0 && signal.aborted) && session.Lampa.Player.opened() && session.Lampa.Player.playdata() === session.work && session.Lampa.PlayerVideo.video() === v && v.currentSrc === url && !v.paused];
+        case 6:
+        _unused5_1 = _a.sent();
+        // Never re-open the old server or play a guessed fallback. If the user
+        // already changed player/source, don't interfere.
+        if (touched && session.Lampa.Player.playdata() === session.work && session.Lampa.PlayerVideo.video() === v && v.currentSrc === url)
+        v.pause();
+        return [2 /*return*/, false];
+        case 7:
+        signal === null || signal === void 0 || signal.removeEventListener('abort', pauseOnAbort);
+        if (changedRecording && session.work.timeline === t)
+        t.stop_recording = false;
+        return [7 /*endfinally*/];
+        case 8: return [2 /*return*/];
+        }
+        });
+        });
       }
       return {
-          parseNativeLease: parseNativeLease,
-          parseNativeHealth: parseNativeHealth,
-          healthSignal: healthSignal,
-          parseReserveCache: parseReserveCache,
-          directStream: directStream,
-          begin: begin,
-          same: same,
-          savePosition: savePosition,
-          resumeCached: resumeCached
+        parseNativeLease: parseNativeLease,
+        parseNativeHealth: parseNativeHealth,
+        healthSignal: healthSignal,
+        parseReserveCache: parseReserveCache,
+        directStream: directStream,
+        begin: begin,
+        same: same,
+        savePosition: savePosition,
+        resumeCached: resumeCached
       };
   }
   // Review-only scheduler. All I/O is dependency-injected. Explicit authorization
@@ -8375,228 +8406,228 @@ var qrcode = function() {
       var gate = gateFactory(), adapter = adapterFactory(gateFactory);
       var current = null;
       function cancel() {
-          var c = current;
-          current = null;
-          gate.cancel();
-          if (c) {
-            d.clearTimeout(c.timer);
-            c.abort.abort();
-          }
+        var c = current;
+        current = null;
+        gate.cancel();
+        if (c) {
+        d.clearTimeout(c.timer);
+        c.abort.abort();
+        }
       }
       function live(c, checkMedia) {
-          if (checkMedia === void 0) { checkMedia = true; }
-          if (current !== c || c.abort.signal.aborted)
-            return false;
-          try {
-            return d.selected() === c.session.auth.primary && adapter.same(c.session, c.abort.signal) && (!checkMedia || !c.session.video.paused && !c.session.video.seeking && !c.session.video.ended && c.session.video.currentSrc === c.session.oldSrc);
-          }
-          catch (_unused6) {
-            return false;
-          }
+        if (checkMedia === void 0) { checkMedia = true; }
+        if (current !== c || c.abort.signal.aborted)
+        return false;
+        try {
+        return d.selected() === c.session.auth.primary && adapter.same(c.session, c.abort.signal) && (!checkMedia || !c.session.video.paused && !c.session.video.seeking && !c.session.video.ended && c.session.video.currentSrc === c.session.oldSrc);
+        }
+        catch (_unused6) {
+        return false;
+        }
       }
       function state(c) {
-          var s = c.session, v = s.video, a = s.auth;
-          return __assign(__assign({}, a), { token: c.token, internal: true, direct: true, visible: !d.document.hidden, playing: !v.paused && !v.ended && !v.seeking, switching: false, position: v.currentTime, duration: s.duration, fatal: !!v.error });
+        var s = c.session, v = s.video, a = s.auth;
+        return __assign(__assign({}, a), { token: c.token, internal: true, direct: true, visible: !d.document.hidden, playing: !v.paused && !v.ended && !v.seeking, switching: false, position: v.currentTime, duration: s.duration, fatal: !!v.error });
       }
       function lease(c) {
-          return __awaiter(this, void 0, void 0, function () {
-            var snapshot;
-            return __generator(this, function (_a) {
-            switch (_a.label) {
-            case 0: return [4 /*yield*/, d.readCompanion(c.abort.signal)];
-            case 1:
-            snapshot = _a.sent();
-            return [2 /*return*/, live(c) && snapshot && !snapshot.scanning && Array.isArray(snapshot.servers) && snapshot.servers.some(function (x) { return x.url === c.session.auth.reserve && x.kind === 'CrabServer'; })];
-            }
-            });
-          });
+        return __awaiter(this, void 0, void 0, function () {
+        var snapshot;
+        return __generator(this, function (_a) {
+        switch (_a.label) {
+        case 0: return [4 /*yield*/, d.readCompanion(c.abort.signal)];
+        case 1:
+        snapshot = _a.sent();
+        return [2 /*return*/, live(c) && snapshot && !snapshot.scanning && Array.isArray(snapshot.servers) && snapshot.servers.some(function (x) { return x.url === c.session.auth.reserve && x.kind === 'CrabServer'; })];
+        }
+        });
+        });
       }
       function probe(c) {
-          return __awaiter(this, void 0, void 0, function () {
-            var _a, primary, revision, _b, web, native, exact, value;
-            return __generator(this, function (_c) {
-            switch (_c.label) {
-            case 0:
-            _a = c.session.auth, primary = _a.primary, revision = _a.revision;
-            return [4 /*yield*/, Promise.all([d.fetchBounded(primary + '/echo', 'GET', null, 512, c.abort.signal), d.readNativeHealth(c.abort.signal)])];
-            case 1:
-            _b = __read.apply(void 0, [_c.sent(), 2]), web = _b[0], native = _b[1];
-            exact = d.requireNativeRevision ? adapter.parseNativeLease(native, primary, revision) : adapter.parseNativeHealth(native, primary, revision);
-            if (d.requireNativeRevision && exact === null)
-            return [2 /*return*/, 'cancelled'];
-            value = adapter.healthSignal(web, exact, primary);
-            // Production: neither web 503 nor a fetch failure by itself is sufficient;
-            // exact current native identity, revision and matching state are mandatory.
-            if (d.requireNativeRevision)
-            return [2 /*return*/, exact === 'up' && value === 'healthy' || exact === 'down' && value === 'down' ? value : 'unknown'];
-            return [2 /*return*/, value];
-            }
-            });
-          });
+        return __awaiter(this, void 0, void 0, function () {
+        var _a, primary, revision, _b, web, native, exact, value;
+        return __generator(this, function (_c) {
+        switch (_c.label) {
+        case 0:
+        _a = c.session.auth, primary = _a.primary, revision = _a.revision;
+        return [4 /*yield*/, Promise.all([d.fetchBounded(primary + '/echo', 'GET', null, 512, c.abort.signal), d.readNativeHealth(c.abort.signal)])];
+        case 1:
+        _b = __read.apply(void 0, [_c.sent(), 2]), web = _b[0], native = _b[1];
+        exact = d.requireNativeRevision ? adapter.parseNativeLease(native, primary, revision) : adapter.parseNativeHealth(native, primary, revision);
+        if (d.requireNativeRevision && exact === null)
+        return [2 /*return*/, 'cancelled'];
+        value = adapter.healthSignal(web, exact, primary);
+        // Production: neither web 503 nor a fetch failure by itself is sufficient;
+        // exact current native identity, revision and matching state are mandatory.
+        if (d.requireNativeRevision)
+        return [2 /*return*/, exact === 'up' && value === 'healthy' || exact === 'down' && value === 'down' ? value : 'unknown'];
+        return [2 /*return*/, value];
+        }
+        });
+        });
       }
       function schedule(c) {
-          if (live(c))
-            c.timer = d.setTimeout(function () { return void tick(c); }, 4000);
-          else if (current === c)
-            cancel();
+        if (live(c))
+        c.timer = d.setTimeout(function () { return void tick(c); }, 4000);
+        else if (current === c)
+        cancel();
       }
       function tick(c) {
-          return __awaiter(this, void 0, void 0, function () {
-            var health, plan, approved, r, verified, _a, echo, cache, healthNow, accept_1, handled_1, ok, _unused7_1;
-            return __generator(this, function (_b) {
-            switch (_b.label) {
-            case 0:
-            _b.trys.push([0, 9, , 10]);
-            if (!live(c)) {
-            if (current === c)
-            cancel();
-            return [2 /*return*/];
-            }
-            return [4 /*yield*/, probe(c)];
-            case 1:
-            health = _b.sent();
-            if (health === 'cancelled' || !live(c)) {
-            if (current === c)
-            cancel();
-            return [2 /*return*/];
-            }
-            plan = gate.sample(state(c), d.clock(), health);
-            if (!plan) {
-            schedule(c);
-            return [2 /*return*/];
-            }
-            return [4 /*yield*/, lease(c)];
-            case 2:
-            approved = _b.sent();
-            if (!live(c)) {
-            if (current === c)
-            cancel();
-            return [2 /*return*/];
-            }
-            r = c.session.auth.reserve;
-            verified = null;
-            if (!approved) return [3 /*break*/, 4];
-            return [4 /*yield*/, Promise.all([d.fetchBounded(r + '/echo', 'GET', null, 512, c.abort.signal), d.fetchBounded(r + '/cache', 'POST', {
-            action: 'get',
-            hash: plan.hash,
-            playback_file: plan.fileId
-            }, 65536, c.abort.signal)])];
-            case 3:
-            _a = __read.apply(void 0, [_b.sent(), 2]), echo = _a[0], cache = _a[1];
-            if (adapter.healthSignal(echo, 'unknown', r) === 'healthy') {
-            verified = adapter.parseReserveCache(cache, r, true);
-            if (verified)
-            verified.observedAt = d.clock();
-            }
-            _b.label = 4;
-            case 4:
-            if (!live(c)) {
-            if (current === c)
-            cancel();
-            return [2 /*return*/];
-            }
-            return [4 /*yield*/, probe(c)];
-            case 5:
-            healthNow = _b.sent();
-            if (healthNow === 'cancelled' || !live(c)) {
-            if (current === c)
-            cancel();
-            return [2 /*return*/];
-            }
-            accept_1 = null, handled_1 = false;
-            gate.finish(state(c), d.clock(), plan, healthNow, verified, {
-            savePosition: function (p) {
-            handled_1 = true;
-            adapter.savePosition(c.session, p.position);
-            },
-            notice: function (msg) {
-            handled_1 = true;
-            if (current === c)
-            d.notice(msg);
-            },
-            resumeCached: function (p) {
-            accept_1 = p;
-            return true;
-            }
-            });
-            if (!accept_1) return [3 /*break*/, 7];
-            return [4 /*yield*/, adapter.resumeCached(c.session, accept_1, c.abort.signal)];
-            case 6:
-            ok = _b.sent();
-            if (current === c && !c.abort.signal.aborted && !ok)
-            d.notice('Не удалось продолжить воспроизведение. Позиция сохранена.');
-            if (current === c)
-            cancel();
-            return [3 /*break*/, 8];
-            case 7:
-            if (handled_1) {
-            if (current === c)
-            cancel();
-            }
-            else
-            schedule(c);
-            _b.label = 8;
-            case 8: return [3 /*break*/, 10];
-            case 9:
-            _unused7_1 = _b.sent();
-            if (current === c)
-            cancel();
-            return [3 /*break*/, 10];
-            case 10: return [2 /*return*/];
-            }
-            });
-          });
+        return __awaiter(this, void 0, void 0, function () {
+        var health, plan, approved, r, verified, _a, echo, cache, healthNow, accept_1, handled_1, ok, _unused7_1;
+        return __generator(this, function (_b) {
+        switch (_b.label) {
+        case 0:
+        _b.trys.push([0, 9, , 10]);
+        if (!live(c)) {
+        if (current === c)
+        cancel();
+        return [2 /*return*/];
+        }
+        return [4 /*yield*/, probe(c)];
+        case 1:
+        health = _b.sent();
+        if (health === 'cancelled' || !live(c)) {
+        if (current === c)
+        cancel();
+        return [2 /*return*/];
+        }
+        plan = gate.sample(state(c), d.clock(), health);
+        if (!plan) {
+        schedule(c);
+        return [2 /*return*/];
+        }
+        return [4 /*yield*/, lease(c)];
+        case 2:
+        approved = _b.sent();
+        if (!live(c)) {
+        if (current === c)
+        cancel();
+        return [2 /*return*/];
+        }
+        r = c.session.auth.reserve;
+        verified = null;
+        if (!approved) return [3 /*break*/, 4];
+        return [4 /*yield*/, Promise.all([d.fetchBounded(r + '/echo', 'GET', null, 512, c.abort.signal), d.fetchBounded(r + '/cache', 'POST', {
+        action: 'get',
+        hash: plan.hash,
+        playback_file: plan.fileId
+        }, 65536, c.abort.signal)])];
+        case 3:
+        _a = __read.apply(void 0, [_b.sent(), 2]), echo = _a[0], cache = _a[1];
+        if (adapter.healthSignal(echo, 'unknown', r) === 'healthy') {
+        verified = adapter.parseReserveCache(cache, r, true);
+        if (verified)
+        verified.observedAt = d.clock();
+        }
+        _b.label = 4;
+        case 4:
+        if (!live(c)) {
+        if (current === c)
+        cancel();
+        return [2 /*return*/];
+        }
+        return [4 /*yield*/, probe(c)];
+        case 5:
+        healthNow = _b.sent();
+        if (healthNow === 'cancelled' || !live(c)) {
+        if (current === c)
+        cancel();
+        return [2 /*return*/];
+        }
+        accept_1 = null, handled_1 = false;
+        gate.finish(state(c), d.clock(), plan, healthNow, verified, {
+        savePosition: function (p) {
+        handled_1 = true;
+        adapter.savePosition(c.session, p.position);
+        },
+        notice: function (msg) {
+        handled_1 = true;
+        if (current === c)
+        d.notice(msg);
+        },
+        resumeCached: function (p) {
+        accept_1 = p;
+        return true;
+        }
+        });
+        if (!accept_1) return [3 /*break*/, 7];
+        return [4 /*yield*/, adapter.resumeCached(c.session, accept_1, c.abort.signal)];
+        case 6:
+        ok = _b.sent();
+        if (current === c && !c.abort.signal.aborted && !ok)
+        d.notice('Не удалось продолжить воспроизведение. Позиция сохранена.');
+        if (current === c)
+        cancel();
+        return [3 /*break*/, 8];
+        case 7:
+        if (handled_1) {
+        if (current === c)
+        cancel();
+        }
+        else
+        schedule(c);
+        _b.label = 8;
+        case 8: return [3 /*break*/, 10];
+        case 9:
+        _unused7_1 = _b.sent();
+        if (current === c)
+        cancel();
+        return [3 /*break*/, 10];
+        case 10: return [2 /*return*/];
+        }
+        });
+        });
       }
       function arm(auth) {
-          return __awaiter(this, void 0, void 0, function () {
-            var session, c, health, _unused8_1;
-            return __generator(this, function (_a) {
-            switch (_a.label) {
-            case 0:
-            cancel();
-            session = adapter.begin(d.Lampa, auth, d.document);
-            if (!session)
-            return [2 /*return*/, false];
-            c = {
-            session: session,
-            token: {},
-            abort: new AbortController(),
-            timer: null
-            };
-            current = c;
-            _a.label = 1;
-            case 1:
-            _a.trys.push([1, 4, , 5]);
-            return [4 /*yield*/, lease(c)];
-            case 2:
-            if (!(_a.sent()) || !live(c)) {
-            if (current === c)
-            cancel();
-            return [2 /*return*/, false];
-            }
-            return [4 /*yield*/, probe(c)];
-            case 3:
-            health = _a.sent();
-            if (!live(c) || !gate.begin(state(c), d.clock(), health)) {
-            if (current === c)
-            cancel();
-            return [2 /*return*/, false];
-            }
-            schedule(c);
-            return [2 /*return*/, true];
-            case 4:
-            _unused8_1 = _a.sent();
-            if (current === c)
-            cancel();
-            return [2 /*return*/, false];
-            case 5: return [2 /*return*/];
-            }
-            });
-          });
+        return __awaiter(this, void 0, void 0, function () {
+        var session, c, health, _unused8_1;
+        return __generator(this, function (_a) {
+        switch (_a.label) {
+        case 0:
+        cancel();
+        session = adapter.begin(d.Lampa, auth, d.document);
+        if (!session)
+        return [2 /*return*/, false];
+        c = {
+        session: session,
+        token: {},
+        abort: new AbortController(),
+        timer: null
+        };
+        current = c;
+        _a.label = 1;
+        case 1:
+        _a.trys.push([1, 4, , 5]);
+        return [4 /*yield*/, lease(c)];
+        case 2:
+        if (!(_a.sent()) || !live(c)) {
+        if (current === c)
+        cancel();
+        return [2 /*return*/, false];
+        }
+        return [4 /*yield*/, probe(c)];
+        case 3:
+        health = _a.sent();
+        if (!live(c) || !gate.begin(state(c), d.clock(), health)) {
+        if (current === c)
+        cancel();
+        return [2 /*return*/, false];
+        }
+        schedule(c);
+        return [2 /*return*/, true];
+        case 4:
+        _unused8_1 = _a.sent();
+        if (current === c)
+        cancel();
+        return [2 /*return*/, false];
+        case 5: return [2 /*return*/];
+        }
+        });
+        });
       }
       return {
-          arm: arm,
-          cancel: cancel
+        arm: arm,
+        cancel: cancel
       };
   }
   // Bounded pre-arm retries for real Lampa readiness/scanner startup. Once armed,
@@ -8607,229 +8638,229 @@ var qrcode = function() {
       var states = new WeakMap(), player = d.Lampa.Player, videoApi = d.Lampa.PlayerVideo;
       var now = d.clock || (function () { return Date.now(); }), delay = d.setTimeout || setTimeout, unschedule = d.clearTimeout || clearTimeout;
       var currentWork = function () {
-          try {
-            return player.playdata();
-          }
-          catch (_unused9) {
-            return null;
-          }
+        try {
+        return player.playdata();
+        }
+        catch (_unused9) {
+        return null;
+        }
       };
       function mark(work) {
-          if (work && typeof work === 'object') {
-            var state = states.get(work) || {};
-            state.done = true;
-            states.set(work, state);
-          }
+        if (work && typeof work === 'object') {
+        var state = states.get(work) || {};
+        state.done = true;
+        states.set(work, state);
+        }
       }
       function cancel(markCurrent) {
-          generation++;
-          if (markCurrent)
-            mark(currentWork());
-          if (timer !== null) {
-            unschedule(timer);
-            timer = null;
-          }
-          pending = null;
-          armed = null;
-          if (active)
-            active.cancel();
-          active = null;
+        generation++;
+        if (markCurrent)
+        mark(currentWork());
+        if (timer !== null) {
+        unschedule(timer);
+        timer = null;
+        }
+        pending = null;
+        armed = null;
+        if (active)
+        active.cancel();
+        active = null;
       }
       function addresses() {
-          if (!d.enabled() || !d.android() || !d.canRun() || d.document.hidden || d.authEnabled())
-            return null;
-          var slot = d.slot();
-          var primary = gate.canonical(d.getUrl(slot));
-          var reserve = gate.canonical(d.getUrl(slot === 'two' ? 'one' : 'two'));
-          if (!primary || !reserve || primary === reserve || d.selected() !== primary)
-            return null;
-          return {
-            primary: primary,
-            reserve: reserve
-          };
+        if (!d.enabled() || !d.android() || !d.canRun() || d.document.hidden || d.authEnabled())
+        return null;
+        var slot = d.slot();
+        var primary = gate.canonical(d.getUrl(slot));
+        var reserve = gate.canonical(d.getUrl(slot === 'two' ? 'one' : 'two'));
+        if (!primary || !reserve || primary === reserve || d.selected() !== primary)
+        return null;
+        return {
+        primary: primary,
+        reserve: reserve
+        };
       }
       function sameAddresses(a, b) {
-          return !!a && !!b && a.primary === b.primary && a.reserve === b.reserve;
+        return !!a && !!b && a.primary === b.primary && a.reserve === b.reserve;
       }
       function retry(work, state, ms, backoff) {
-          if (backoff === void 0) { backoff = false; }
-          if (backoff)
-            state.notBefore = Math.max(state.notBefore || 0, now() + ms);
-          if (state.done || currentWork() !== work || now() >= state.deadline || state.attempts >= 4) {
-            mark(work);
-            return;
-          }
-          if (timer !== null)
-            return;
-          timer = delay(function () {
-            timer = null;
-            if (currentWork() === work)
-            void tryArm();
-          }, ms);
+        if (backoff === void 0) { backoff = false; }
+        if (backoff)
+        state.notBefore = Math.max(state.notBefore || 0, now() + ms);
+        if (state.done || currentWork() !== work || now() >= state.deadline || state.attempts >= 4) {
+        mark(work);
+        return;
+        }
+        if (timer !== null)
+        return;
+        timer = delay(function () {
+        timer = null;
+        if (currentWork() === work)
+        void tryArm();
+        }, ms);
       }
       function tryArm() {
-          return __awaiter(this, void 0, void 0, function () {
-            var work, v, auth, state, a, eligible, identity, id, selection, a, currentAddresses, controller, ok, _unused1_1;
-            return __generator(this, function (_a) {
-            switch (_a.label) {
-            case 0:
-            try {
-            a = addresses();
-            if (!a || !player.opened())
-            return [2 /*return*/];
-            work = currentWork();
-            if (!work || typeof work !== 'object' || pending === work || armed === work)
-            return [2 /*return*/];
-            state = states.get(work);
-            if (!state) {
-            state = __assign(__assign({}, a), { deadline: now() + 20000, attempts: 0, revision: null, done: false, identity: null, notBefore: 0 });
-            states.set(work, state);
-            }
-            if (state.done)
-            return [2 /*return*/];
-            if (now() >= state.deadline || state.attempts >= 4 || !sameAddresses(a, state)) {
-            mark(work);
-            return [2 /*return*/];
-            }
-            if (now() < state.notBefore) {
-            retry(work, state, state.notBefore - now());
-            return [2 /*return*/];
-            }
-            v = videoApi.video();
-            if (!v || v.paused || v.ended || v.seeking || v.readyState < 1) {
-            retry(work, state, 600);
-            return [2 /*return*/];
-            }
-            // Strict original identity checks: no request for unknown/mismatched
-            // media, path, hash, length, auth, playlist, subtitles, or external player.
-            auth = __assign(__assign({}, a), { authorizedLocalFile: true, reserveApproved: true, hash: work.torrent_hash, fileId: work.id, length: work.length, revision: state.revision || 1 });
-            eligible = adapter.begin(d.Lampa, auth, d.document);
-            if (!eligible) {
-            retry(work, state, 600);
-            return [2 /*return*/];
-            }
-            identity = [work.url, v.currentSrc, auth.hash, auth.fileId, auth.length, v];
-            if (state.identity && identity.some(function (x, i) { return x !== state.identity[i]; })) {
-            mark(work);
-            return [2 /*return*/];
-            }
-            state.identity = identity;
-            }
-            catch (_unused0) {
-            if (work)
-            mark(work);
-            return [2 /*return*/];
-            }
-            if (timer !== null) {
-            unschedule(timer);
-            timer = null;
-            }
-            pending = work;
-            state.attempts++;
-            id = ++generation;
-            _a.label = 1;
-            case 1:
-            _a.trys.push([1, 4, , 5]);
-            return [4 /*yield*/, d.readSelection()];
-            case 2:
-            selection = _a.sent();
-            if (id !== generation || currentWork() !== work)
-            return [2 /*return*/];
-            if (!selection) {
-            pending = null;
-            retry(work, state, 1500, true);
-            return [2 /*return*/];
-            }
-            if (selection.kind !== 'CrabServer' || selection.url !== auth.primary || !Number.isSafeInteger(selection.revision) || selection.revision < 1 || state.revision !== null && state.revision !== selection.revision) {
-            mark(work);
-            cancel(false);
-            return [2 /*return*/];
-            }
-            auth.revision = selection.revision;
-            state.revision = selection.revision;
-            a = addresses();
-            if (!sameAddresses(a, state) || videoApi.video() !== v) {
-            mark(work);
-            cancel(false);
-            return [2 /*return*/];
-            }
-            if (!adapter.begin(d.Lampa, auth, d.document)) {
-            pending = null;
-            retry(work, state, 600);
-            return [2 /*return*/];
-            }
-            currentAddresses = function () { return sameAddresses(addresses(), state) ? state.primary : ''; };
-            controller = controllerFactory(__assign(__assign({}, d), { selected: currentAddresses, requireNativeRevision: true }), gateFactory, adapterFactory);
-            active = controller;
-            return [4 /*yield*/, controller.arm(auth)];
-            case 3:
-            ok = _a.sent();
-            if (id !== generation || currentWork() !== work) {
-            controller.cancel();
-            return [2 /*return*/];
-            }
-            pending = null;
-            if (ok) {
-            armed = work;
-            mark(work);
-            }
-            else {
-            controller.cancel();
-            if (active === controller)
-            active = null;
-            retry(work, state, 1500, true);
-            }
-            return [3 /*break*/, 5];
-            case 4:
-            _unused1_1 = _a.sent();
-            if (id === generation) {
-            pending = null;
-            if (active)
-            active.cancel();
-            active = null;
-            retry(work, state, 1500, true);
-            }
-            return [3 /*break*/, 5];
-            case 5: return [2 /*return*/];
-            }
-            });
-          });
+        return __awaiter(this, void 0, void 0, function () {
+        var work, v, auth, state, a, eligible, identity, id, selection, a, currentAddresses, controller, ok, _unused1_1;
+        return __generator(this, function (_a) {
+        switch (_a.label) {
+        case 0:
+        try {
+        a = addresses();
+        if (!a || !player.opened())
+        return [2 /*return*/];
+        work = currentWork();
+        if (!work || typeof work !== 'object' || pending === work || armed === work)
+        return [2 /*return*/];
+        state = states.get(work);
+        if (!state) {
+        state = __assign(__assign({}, a), { deadline: now() + 20000, attempts: 0, revision: null, done: false, identity: null, notBefore: 0 });
+        states.set(work, state);
+        }
+        if (state.done)
+        return [2 /*return*/];
+        if (now() >= state.deadline || state.attempts >= 4 || !sameAddresses(a, state)) {
+        mark(work);
+        return [2 /*return*/];
+        }
+        if (now() < state.notBefore) {
+        retry(work, state, state.notBefore - now());
+        return [2 /*return*/];
+        }
+        v = videoApi.video();
+        if (!v || v.paused || v.ended || v.seeking || v.readyState < 1) {
+        retry(work, state, 600);
+        return [2 /*return*/];
+        }
+        // Strict original identity checks: no request for unknown/mismatched
+        // media, path, hash, length, auth, playlist, subtitles, or external player.
+        auth = __assign(__assign({}, a), { authorizedLocalFile: true, reserveApproved: true, hash: work.torrent_hash, fileId: work.id, length: work.length, revision: state.revision || 1 });
+        eligible = adapter.begin(d.Lampa, auth, d.document);
+        if (!eligible) {
+        retry(work, state, 600);
+        return [2 /*return*/];
+        }
+        identity = [work.url, v.currentSrc, auth.hash, auth.fileId, auth.length, v];
+        if (state.identity && identity.some(function (x, i) { return x !== state.identity[i]; })) {
+        mark(work);
+        return [2 /*return*/];
+        }
+        state.identity = identity;
+        }
+        catch (_unused0) {
+        if (work)
+        mark(work);
+        return [2 /*return*/];
+        }
+        if (timer !== null) {
+        unschedule(timer);
+        timer = null;
+        }
+        pending = work;
+        state.attempts++;
+        id = ++generation;
+        _a.label = 1;
+        case 1:
+        _a.trys.push([1, 4, , 5]);
+        return [4 /*yield*/, d.readSelection()];
+        case 2:
+        selection = _a.sent();
+        if (id !== generation || currentWork() !== work)
+        return [2 /*return*/];
+        if (!selection) {
+        pending = null;
+        retry(work, state, 1500, true);
+        return [2 /*return*/];
+        }
+        if (selection.kind !== 'CrabServer' || selection.url !== auth.primary || !Number.isSafeInteger(selection.revision) || selection.revision < 1 || state.revision !== null && state.revision !== selection.revision) {
+        mark(work);
+        cancel(false);
+        return [2 /*return*/];
+        }
+        auth.revision = selection.revision;
+        state.revision = selection.revision;
+        a = addresses();
+        if (!sameAddresses(a, state) || videoApi.video() !== v) {
+        mark(work);
+        cancel(false);
+        return [2 /*return*/];
+        }
+        if (!adapter.begin(d.Lampa, auth, d.document)) {
+        pending = null;
+        retry(work, state, 600);
+        return [2 /*return*/];
+        }
+        currentAddresses = function () { return sameAddresses(addresses(), state) ? state.primary : ''; };
+        controller = controllerFactory(__assign(__assign({}, d), { selected: currentAddresses, requireNativeRevision: true }), gateFactory, adapterFactory);
+        active = controller;
+        return [4 /*yield*/, controller.arm(auth)];
+        case 3:
+        ok = _a.sent();
+        if (id !== generation || currentWork() !== work) {
+        controller.cancel();
+        return [2 /*return*/];
+        }
+        pending = null;
+        if (ok) {
+        armed = work;
+        mark(work);
+        }
+        else {
+        controller.cancel();
+        if (active === controller)
+        active = null;
+        retry(work, state, 1500, true);
+        }
+        return [3 /*break*/, 5];
+        case 4:
+        _unused1_1 = _a.sent();
+        if (id === generation) {
+        pending = null;
+        if (active)
+        active.cancel();
+        active = null;
+        retry(work, state, 1500, true);
+        }
+        return [3 /*break*/, 5];
+        case 5: return [2 /*return*/];
+        }
+        });
+        });
       }
       function internalLoading() {
-          try {
-            if (typeof d.internalLoading === 'function')
-            return d.internalLoading() === true;
-            var rendered = player.render && player.render();
-            return !!(rendered && rendered.hasClass && rendered.hasClass('player--loading'));
-          }
-          catch (_unused10) {
-            return false;
-          }
+        try {
+        if (typeof d.internalLoading === 'function')
+        return d.internalLoading() === true;
+        var rendered = player.render && player.render();
+        return !!(rendered && rendered.hasClass && rendered.hasClass('player--loading'));
+        }
+        catch (_unused10) {
+        return false;
+        }
       }
       ['ready', 'start'].forEach(function (e) { return player.listener.follow(e, tryArm); });
       ['loadeddata', 'play', 'timeupdate'].forEach(function (e) { return videoApi.listener.follow(e, tryArm); });
       player.listener.follow('create', function () { return cancel(false); });
       ['close', 'destroy', 'external'].forEach(function (e) { return player.listener.follow(e, function () { return cancel(true); }); });
       videoApi.listener.follow('pause', function () {
-          // Official Player.loading(true) toggles this class before Video.pause().
-          // Ignore only a known internal startup pause, never a pause after arming.
-          if (!armed && internalLoading())
-            cancel(false);
-          else
-            cancel(true);
+        // Official Player.loading(true) toggles this class before Video.pause().
+        // Ignore only a known internal startup pause, never a pause after arming.
+        if (!armed && internalLoading())
+        cancel(false);
+        else
+        cancel(true);
       });
       ['rewind', 'destroy'].forEach(function (e) { return videoApi.listener.follow(e, function () { return cancel(true); }); });
       d.document.addEventListener('visibilitychange', function () {
-          if (d.document.hidden)
-            cancel(true);
+        if (d.document.hidden)
+        cancel(true);
       });
       if (d.Lampa.Storage.listener)
-          d.Lampa.Storage.listener.follow('change', function (e) {
-            if (e && ['crabserver_failover_auto', 'torrserver_use_link', 'torrserver_url', 'torrserver_url_two', 'torrserver_auth', 'internal_torrclient', 'player_torrent', 'player'].includes(e.name))
-            cancel(true);
-          });
+        d.Lampa.Storage.listener.follow('change', function (e) {
+        if (e && ['crabserver_failover_auto', 'torrserver_use_link', 'torrserver_url', 'torrserver_url_two', 'torrserver_auth', 'internal_torrclient', 'player_torrent', 'player'].includes(e.name))
+        cancel(true);
+        });
       return {
-          cancel: function () { return cancel(true); }
+        cancel: function () { return cancel(true); }
       };
   }
   // Only a user's explicit failover preference gesture owns a temporary
@@ -8840,298 +8871,298 @@ var qrcode = function() {
       var enabled = function () { return String(S.get(AUTO, false)) === 'true'; };
       var player = function () { return String((typeof S.field === 'function' ? S.field(PLAYER) : S.get(PLAYER, 'inner')) || ''); };
       var opened = function () {
-          try {
-            return !!Lampa.Player.opened();
-          }
-          catch (e) {
-            return true;
-          }
+        try {
+        return !!Lampa.Player.opened();
+        }
+        catch (e) {
+        return true;
+        }
       };
       var validPrevious = function (v) { return typeof v === 'string' && v !== 'inner' && /^[a-z0-9_-]{1,48}$/i.test(v); };
       function rawBackup() {
-          var v = S.get(BACKUP, '');
-          return v && v !== 'null' ? v : null;
+        var v = S.get(BACKUP, '');
+        return v && v !== 'null' ? v : null;
       }
       function backup() {
-          var b = rawBackup();
-          return b && b.protocol === 1 && validPrevious(b.previous) && typeof b.pending === 'boolean' ? b : null;
+        var b = rawBackup();
+        return b && b.protocol === 1 && validPrevious(b.previous) && typeof b.pending === 'boolean' ? b : null;
       }
       function write(k, v) {
-          var before = writing;
-          writing = true;
-          try {
-            S.set(k, v);
-          }
-          finally {
-            writing = before;
-          }
+        var before = writing;
+        writing = true;
+        try {
+        S.set(k, v);
+        }
+        finally {
+        writing = before;
+        }
       }
       function clearBackup() {
-          if (rawBackup() !== null)
-            write(BACKUP, '');
+        if (rawBackup() !== null)
+        write(BACKUP, '');
       }
       function disable() {
-          if (enabled())
-            write(AUTO, false);
+        if (enabled())
+        write(AUTO, false);
       }
       function restore() {
-          var b = backup();
-          if (!b)
-            return;
-          if (player() !== 'inner') {
-            clearBackup();
-            return;
-          }
-          if (opened()) {
-            if (!b.pending)
-            write(BACKUP, {
-            protocol: 1,
-            previous: b.previous,
-            pending: true
-            });
-            return;
-          }
-          // Consume ownership before restoring, so a failed/double action cannot
-          // overwrite a later manual choice.
-          clearBackup();
-          write(PLAYER, b.previous);
+        var b = backup();
+        if (!b)
+        return;
+        if (player() !== 'inner') {
+        clearBackup();
+        return;
+        }
+        if (opened()) {
+        if (!b.pending)
+        write(BACKUP, {
+        protocol: 1,
+        previous: b.previous,
+        pending: true
+        });
+        return;
+        }
+        // Consume ownership before restoring, so a failed/double action cannot
+        // overwrite a later manual choice.
+        clearBackup();
+        write(PLAYER, b.previous);
       }
       function change(value) {
-          var on = String(value) === 'true';
-          // SettingsApi invokes onChange only after the actual toggle Storage.set.
-          if (on !== enabled())
-            return;
-          if (on) {
-            if (opened()) {
-            disable();
-            notice('Чтобы включить автопереключение сервера, завершите просмотр.');
-            return;
-            }
-            var prev = player(), b_1 = backup();
-            if (prev === 'inner') {
-            // Already built-in: do not claim ownership of a user's own choice.
-            // A duplicate enable retains the existing plugin-owned backup.
-            if (b_1 && b_1.pending)
-            write(BACKUP, {
-            protocol: 1,
-            previous: b_1.previous,
-            pending: false
-            });
-            return;
-            }
-            if (!validPrevious(prev)) {
-            clearBackup();
-            disable();
-            return;
-            }
-            try {
-            write(BACKUP, {
-            protocol: 1,
-            previous: prev,
-            pending: false
-            });
-            write(PLAYER, 'inner');
-            if (player() !== 'inner') {
-            clearBackup();
-            disable();
-            }
-            }
-            catch (e) {
-            clearBackup();
-            disable();
-            }
-          }
-          else {
-            restore();
-          }
+        var on = String(value) === 'true';
+        // SettingsApi invokes onChange only after the actual toggle Storage.set.
+        if (on !== enabled())
+        return;
+        if (on) {
+        if (opened()) {
+        disable();
+        notice('Чтобы включить автопереключение сервера, завершите просмотр.');
+        return;
+        }
+        var prev = player(), b_1 = backup();
+        if (prev === 'inner') {
+        // Already built-in: do not claim ownership of a user's own choice.
+        // A duplicate enable retains the existing plugin-owned backup.
+        if (b_1 && b_1.pending)
+        write(BACKUP, {
+        protocol: 1,
+        previous: b_1.previous,
+        pending: false
+        });
+        return;
+        }
+        if (!validPrevious(prev)) {
+        clearBackup();
+        disable();
+        return;
+        }
+        try {
+        write(BACKUP, {
+        protocol: 1,
+        previous: prev,
+        pending: false
+        });
+        write(PLAYER, 'inner');
+        if (player() !== 'inner') {
+        clearBackup();
+        disable();
+        }
+        }
+        catch (e) {
+        clearBackup();
+        disable();
+        }
+        }
+        else {
+        restore();
+        }
       }
       function manual(e) {
-          if (writing || !e || e.name !== PLAYER)
-            return;
-          var value = player();
-          if (value !== 'inner') {
-            clearBackup();
-            if (enabled()) {
-            disable();
-            notice('Автопереключение сервера отключено: выбран другой плеер для торрентов.');
-            }
-          }
+        if (writing || !e || e.name !== PLAYER)
+        return;
+        var value = player();
+        if (value !== 'inner') {
+        clearBackup();
+        if (enabled()) {
+        disable();
+        notice('Автопереключение сервера отключено: выбран другой плеер для торрентов.');
+        }
+        }
       }
       function settle() {
-          var _backup;
-          // Pending restore was explicitly authorized by the prior Off gesture.
-          if (!enabled() && (_backup = backup()) !== null && _backup !== void 0 && _backup.pending && !opened())
-            restore();
+        var _backup;
+        // Pending restore was explicitly authorized by the prior Off gesture.
+        if (!enabled() && (_backup = backup()) !== null && _backup !== void 0 && _backup.pending && !opened())
+        restore();
       }
       // Existing R27 settings do not grant permission to rewrite the player on
       // startup. Keep an existing built-in setup; fail closed if it is external.
       var b = backup();
       if (rawBackup() !== null && !b)
-          clearBackup();
+        clearBackup();
       if (enabled() && player() !== 'inner') {
-          clearBackup();
-          disable();
+        clearBackup();
+        disable();
       }
       else if (!enabled() && b && !b.pending)
-          clearBackup();
+        clearBackup();
       else if (!enabled() && b && b.pending && !opened())
-          restore();
+        restore();
       if (S.listener && S.listener.follow)
-          S.listener.follow('change', manual);
+        S.listener.follow('change', manual);
       if (Lampa.Player.listener && Lampa.Player.listener.follow)
-          Lampa.Player.listener.follow('close', settle);
+        Lampa.Player.listener.follow('close', settle);
       return {
-          change: change,
-          settle: settle,
-          usesInner: function () { return player() === 'inner'; }
+        change: change,
+        settle: settle,
+        usesInner: function () { return player() === 'inner'; }
       };
   }
   var HEALTH_URL = 'http://127.0.0.1:8091/health';
   function readHealth(signal) {
       return new Promise(function (resolve) {
-          if (!nativeAvailable() || signal.aborted) {
-            resolve(null);
-            return;
-          }
-          var req, done = false, timer;
-          var cancel = function () { return finish(null); };
-          function finish(x) {
-            if (done)
-            return;
-            done = true;
-            window.clearTimeout(timer);
-            signal.removeEventListener('abort', cancel);
-            if (req && req.clear)
-            req.clear();
-            resolve(x);
-          }
-          signal.addEventListener('abort', cancel, {
-            once: true
-          });
-          timer = window.setTimeout(cancel, 2200);
-          try {
-            req = new Lampa.Reguest();
-            req.timeout(1500);
-            req.native(HEALTH_URL, function (res) {
-            try {
-            if (typeof res === 'string')
-            res = JSON.parse(res);
-            finish(res);
-            }
-            catch (_unused11) {
-            finish(null);
-            }
-            }, cancel, null, {
-            method: 'GET',
-            type: 'GET',
-            dataType: 'json',
-            returnHeaders: true,
-            timeout: 1500,
-            headers: {}
-            });
-          }
-          catch (_unused12) {
-            cancel();
-          }
+        if (!nativeAvailable() || signal.aborted) {
+        resolve(null);
+        return;
+        }
+        var req, done = false, timer;
+        var cancel = function () { return finish(null); };
+        function finish(x) {
+        if (done)
+        return;
+        done = true;
+        window.clearTimeout(timer);
+        signal.removeEventListener('abort', cancel);
+        if (req && req.clear)
+        req.clear();
+        resolve(x);
+        }
+        signal.addEventListener('abort', cancel, {
+        once: true
+        });
+        timer = window.setTimeout(cancel, 2200);
+        try {
+        req = new Lampa.Reguest();
+        req.timeout(1500);
+        req.native(HEALTH_URL, function (res) {
+        try {
+        if (typeof res === 'string')
+        res = JSON.parse(res);
+        finish(res);
+        }
+        catch (_unused11) {
+        finish(null);
+        }
+        }, cancel, null, {
+        method: 'GET',
+        type: 'GET',
+        dataType: 'json',
+        returnHeaders: true,
+        timeout: 1500,
+        headers: {}
+        });
+        }
+        catch (_unused12) {
+        cancel();
+        }
       });
   }
   function reviewCompanion(signal) {
       return new Promise(function (resolve) {
-          if (signal.aborted) {
-            resolve(null);
-            return;
-          }
-          var stop = function () { };
-          var cancel = function () {
-            stop();
-            finish(null);
-          };
-          function finish(x) {
-            signal.removeEventListener('abort', cancel);
-            resolve(x);
-          }
-          signal.addEventListener('abort', cancel, {
-            once: true
-          });
-          stop = readCompanion(finish);
+        if (signal.aborted) {
+        resolve(null);
+        return;
+        }
+        var stop = function () { };
+        var cancel = function () {
+        stop();
+        finish(null);
+        };
+        function finish(x) {
+        signal.removeEventListener('abort', cancel);
+        resolve(x);
+        }
+        signal.addEventListener('abort', cancel, {
+        once: true
+        });
+        stop = readCompanion(finish);
       });
   }
   function boundedRequest(url, method, body, limit, outer) {
       return __awaiter(this, void 0, void 0, function () {
-          var abort, cancel, timer, res, text, reader, decoder, total, _a, done, value, _unused13_1;
-          return __generator(this, function (_b) {
-            switch (_b.label) {
-            case 0:
-            abort = new AbortController(), cancel = function () { return abort.abort(); };
-            outer.addEventListener('abort', cancel, {
-            once: true
-            });
-            if (outer.aborted)
-            cancel();
-            timer = window.setTimeout(cancel, 1800);
-            _b.label = 1;
-            case 1:
-            _b.trys.push([1, 7, 8, 9]);
-            return [4 /*yield*/, fetch(url, {
-            method: method,
-            body: body === null ? undefined : JSON.stringify(body),
-            headers: body === null ? {} : {
-            'Content-Type': 'text/plain;charset=UTF-8'
-            },
-            credentials: 'omit',
-            cache: 'no-store',
-            redirect: 'error',
-            mode: 'cors',
-            targetAddressSpace: 'local',
-            signal: abort.signal
-            })];
-            case 2:
-            res = _b.sent();
-            if (res.url !== url || res.redirected || !res.body && res.status === 200)
-            return [2 /*return*/, null];
-            text = '';
-            if (!(res.status === 200)) return [3 /*break*/, 6];
-            reader = res.body.getReader(), decoder = new TextDecoder();
-            total = 0;
-            _b.label = 3;
-            case 3:
-            if (!true) return [3 /*break*/, 5];
-            return [4 /*yield*/, reader.read()];
-            case 4:
-            _a = _b.sent(), done = _a.done, value = _a.value;
-            if (done)
-            return [3 /*break*/, 5];
-            total += value.byteLength;
-            if (total > limit) {
-            abort.abort();
-            return [2 /*return*/, null];
-            }
-            text += decoder.decode(value, {
-            stream: true
-            });
-            return [3 /*break*/, 3];
-            case 5:
-            text += decoder.decode();
-            _b.label = 6;
-            case 6: return [2 /*return*/, {
-            kind: 'response',
-            url: res.url,
-            status: res.status,
-            redirected: res.redirected,
-            body: text
-            }];
-            case 7:
-            _unused13_1 = _b.sent();
-            return [2 /*return*/, {
-            kind: 'no-response'
-            }];
-            case 8:
-            window.clearTimeout(timer);
-            outer.removeEventListener('abort', cancel);
-            return [7 /*endfinally*/];
-            case 9: return [2 /*return*/];
-            }
-          });
+        var abort, cancel, timer, res, text, reader, decoder, total, _a, done, value, _unused13_1;
+        return __generator(this, function (_b) {
+        switch (_b.label) {
+        case 0:
+        abort = new AbortController(), cancel = function () { return abort.abort(); };
+        outer.addEventListener('abort', cancel, {
+        once: true
+        });
+        if (outer.aborted)
+        cancel();
+        timer = window.setTimeout(cancel, 1800);
+        _b.label = 1;
+        case 1:
+        _b.trys.push([1, 7, 8, 9]);
+        return [4 /*yield*/, fetch(url, {
+        method: method,
+        body: body === null ? undefined : JSON.stringify(body),
+        headers: body === null ? {} : {
+        'Content-Type': 'text/plain;charset=UTF-8'
+        },
+        credentials: 'omit',
+        cache: 'no-store',
+        redirect: 'error',
+        mode: 'cors',
+        targetAddressSpace: 'local',
+        signal: abort.signal
+        })];
+        case 2:
+        res = _b.sent();
+        if (res.url !== url || res.redirected || !res.body && res.status === 200)
+        return [2 /*return*/, null];
+        text = '';
+        if (!(res.status === 200)) return [3 /*break*/, 6];
+        reader = res.body.getReader(), decoder = new TextDecoder();
+        total = 0;
+        _b.label = 3;
+        case 3:
+        if (!true) return [3 /*break*/, 5];
+        return [4 /*yield*/, reader.read()];
+        case 4:
+        _a = _b.sent(), done = _a.done, value = _a.value;
+        if (done)
+        return [3 /*break*/, 5];
+        total += value.byteLength;
+        if (total > limit) {
+        abort.abort();
+        return [2 /*return*/, null];
+        }
+        text += decoder.decode(value, {
+        stream: true
+        });
+        return [3 /*break*/, 3];
+        case 5:
+        text += decoder.decode();
+        _b.label = 6;
+        case 6: return [2 /*return*/, {
+        kind: 'response',
+        url: res.url,
+        status: res.status,
+        redirected: res.redirected,
+        body: text
+        }];
+        case 7:
+        _unused13_1 = _b.sent();
+        return [2 /*return*/, {
+        kind: 'no-response'
+        }];
+        case 8:
+        window.clearTimeout(timer);
+        outer.removeEventListener('abort', cancel);
+        return [7 /*endfinally*/];
+        case 9: return [2 /*return*/];
+        }
+        });
       });
   }
   var FAILOVER_AUTO = 'crabserver_failover_auto';
@@ -9139,39 +9170,39 @@ var qrcode = function() {
       // API absent on old WebViews: fail closed rather than use unbounded or
       // unabortable native requests. Syntax is transpiled separately.
       if (!nativeAvailable() || !Lampa.Player || !Lampa.Player.listener || !Lampa.PlayerVideo || !Lampa.PlayerVideo.listener || typeof AbortController !== 'function' || typeof TextDecoder !== 'function' || typeof fetch !== 'function' || typeof WeakSet !== 'function' || typeof WeakMap !== 'function')
-          return;
+        return;
       var playerChoice = createFailoverPlayerChoice(Lampa, libraryNotice);
       Lampa.SettingsApi.addParam({
-          component: COMPONENT,
-          param: {
-            name: FAILOVER_AUTO,
-            type: 'trigger',
-            default: false
-          },
-          field: {
-            name: 'Автопереключение сервера',
-            description: 'При включении тип плеера для торрентов автоматически изменится на встроенный плеер Lampa. После 20 секунд недоступности продолжится тот же файл, если он уже целиком доступен на втором сохранённом сервере.'
-          },
-          onChange: playerChoice.change
+        component: COMPONENT,
+        param: {
+        name: FAILOVER_AUTO,
+        type: 'trigger',
+        default: false
+        },
+        field: {
+        name: 'Автопереключение сервера',
+        description: 'При включении тип плеера для торрентов автоматически изменится на встроенный плеер Lampa. После 20 секунд недоступности продолжится тот же файл, если он уже целиком доступен на втором сохранённом сервере.'
+        },
+        onChange: playerChoice.change
       });
       installProductionFailover({
-          Lampa: Lampa,
-          document: window.document,
-          clock: function () { return performance.now(); },
-          setTimeout: function (fn, ms) { return window.setTimeout(fn, ms); },
-          clearTimeout: function (id) { return window.clearTimeout(id); },
-          enabled: function () { return !remoteModeBlocks() && String(Lampa.Storage.get(FAILOVER_AUTO, false)) === 'true'; },
-          android: nativeAvailable,
-          canRun: function () { return String(Lampa.Storage.get('internal_torrclient', false)) === 'true' && playerChoice.usesInner(); },
-          authEnabled: function () { return String(Lampa.Storage.get('torrserver_auth', false)) === 'true'; },
-          slot: function () { return String(Lampa.Storage.get('torrserver_use_link', 'one')) === 'two' ? 'two' : 'one'; },
-          getUrl: function (slot) { return normalize(Lampa.Storage.get(slot === 'two' ? 'torrserver_url_two' : 'torrserver_url', '')); },
-          selected: activeLibraryServer,
-          readSelection: function () { return new Promise(function (resolve) { return readAppSelection(resolve); }); },
-          readNativeHealth: readHealth,
-          readCompanion: reviewCompanion,
-          fetchBounded: boundedRequest,
-          notice: libraryNotice
+        Lampa: Lampa,
+        document: window.document,
+        clock: function () { return performance.now(); },
+        setTimeout: function (fn, ms) { return window.setTimeout(fn, ms); },
+        clearTimeout: function (id) { return window.clearTimeout(id); },
+        enabled: function () { return !remoteModeBlocks() && String(Lampa.Storage.get(FAILOVER_AUTO, false)) === 'true'; },
+        android: nativeAvailable,
+        canRun: function () { return String(Lampa.Storage.get('internal_torrclient', false)) === 'true' && playerChoice.usesInner(); },
+        authEnabled: function () { return String(Lampa.Storage.get('torrserver_auth', false)) === 'true'; },
+        slot: function () { return String(Lampa.Storage.get('torrserver_use_link', 'one')) === 'two' ? 'two' : 'one'; },
+        getUrl: function (slot) { return normalize(Lampa.Storage.get(slot === 'two' ? 'torrserver_url_two' : 'torrserver_url', '')); },
+        selected: activeLibraryServer,
+        readSelection: function () { return new Promise(function (resolve) { return readAppSelection(resolve); }); },
+        readNativeHealth: readHealth,
+        readCompanion: reviewCompanion,
+        fetchBounded: boundedRequest,
+        notice: libraryNotice
       }, createFailoverGate, buildFailoverAdapter, createReviewController);
   }
   // Optional, read-only diagnostics in Lampa's own info panel.
@@ -9625,6 +9656,29 @@ var qrcode = function() {
     controller.bind();
   }
 
+  // SettingsApi exposes its component's ordered registration array. Keep other
+  // rows at their existing indices and keep each original parameter object.
+  function orderOwnSettings() {
+    try {
+      var api=Lampa.SettingsApi;
+      if(typeof api.getParam!=='function')return;
+      var rows=api.getParam(COMPONENT);
+      if(!Array.isArray(rows)||api.getParam(COMPONENT)!==rows)return;
+      var order=['crabserver_check_header_run','crabserver_discovery_run','crabserver_discovery_use','crabserver_remote_server_v1',SMART_SERVER,'crabserver_connection_diagnostics',
+        'crabserver_manage_parsers','crabserver_parser_remote_input','crabserver_parser_auto_r31_button',
+        'crabserver_open_library',MERGED_MODE_KEY,LIBRARY_BUTTON,QUALITY_KEY,CARD_INFO_KEY,'crabserver_local_mediainfo',
+        FAILOVER_AUTO,'crabserver_playback_diagnostics','crabserver_profile_transfer',PLUGIN_LINK_AUTO];
+      var slots=[],ordered=[],seen=[];
+      for(var i=0;i<rows.length;i++){
+        var row=rows[i],rank=row&&row.component===COMPONENT&&row.param?order.indexOf(row.param.name):-1;
+        if(rank<0)continue;
+        if(seen[rank]||!Object.getOwnPropertyDescriptor(rows,String(i)).writable)return;
+        seen[rank]=true;slots.push(i);ordered.push({rank:rank,row:row});
+      }
+      ordered.sort(function(a,b){return a.rank-b.rank;});
+      for(var j=0;j<slots.length;j++)rows[slots[j]]=ordered[j].row;
+    } catch(ignore) {}
+  }
   function init() {
     if (initialized) return;
     initialized = true;
@@ -9847,10 +9901,12 @@ var qrcode = function() {
       });
       Lampa.Listener.follow('torrent_file', function (e) {
         try {
+          if(e&&(e.type==='list_open'||e.type==='list_close'))oneFileReset();
           localMediaInfo(e);
         } catch (ignore) {}
       });
     }
+    if(Lampa.Modal&&Lampa.Modal.listener&&typeof Lampa.Modal.listener.follow==='function'){Lampa.Modal.listener.follow('update',oneFileUpdate);Lampa.Modal.listener.follow('close',oneFileReset);}
     if (Lampa.Settings && Lampa.Settings.listener) {
       Lampa.Settings.listener.follow('open', function (e) {
         var root = element(e.body);
@@ -9889,6 +9945,7 @@ var qrcode = function() {
     installR27Failover();
     try { installPlaybackDiagnostics(); } catch (ignore) {}
     try { installPreloadVisual(); } catch (ignore) {}
+    orderOwnSettings();
     // Check saved endpoints at startup; one bounded discovery only if none responds.
     check(true, false, true);
     scheduleSelectionRecovery(1200);
