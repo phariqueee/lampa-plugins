@@ -22,7 +22,7 @@ function fixture(raw=null,opts={}){let state={now:NOW,raw,reads:0,writes:[],eras
  await test('UI opens read-only report, copy and clear are explicitly invoked, cancel/back preserved',async()=>{
    let local=null,modal=null,select=null,copied=[],erased=0,notices=[],back=0,area={val:v=>{area.value=v;}};
    const box={find:()=>area},Lampa={Modal:{open:x=>modal=x,close:()=>{modal=null;}},Select:{show:x=>select=x}};
-   const ctx={Lampa,window:{localStorage:{getItem:()=>local,setItem:(k,v)=>{local=v;},removeItem:()=>{local=null;erased++;}},$:()=>box,navigator:{clipboard:{writeText:t=>{copied.push(t);return Promise.resolve()}}}},libraryNotice:x=>notices.push(x),returnToSettings:()=>{back++},element:x=>x,Date,JSON,Object,Array,Math,isFinite,Promise};
+   const ctx={remoteModeBlocks:()=>false,Lampa,window:{localStorage:{getItem:()=>local,setItem:(k,v)=>{local=v;},removeItem:()=>{local=null;erased++;}},$:()=>box,navigator:{clipboard:{writeText:t=>{copied.push(t);return Promise.resolve()}}}},libraryNotice:x=>notices.push(x),returnToSettings:()=>{back++},element:x=>x,Date,JSON,Object,Array,Math,isFinite,Promise};
    vm.runInNewContext(journalBlock+'\nthis.api={supportJournalRecord,openSupportJournal,supportJournalConnection};',ctx);
    ctx.api.supportJournalRecord('server_manual');ctx.api.openSupportJournal(()=>{back++});
    assert.equal(modal.title,'Журнал и отчёт');assert.equal(copied.length,0);assert.equal(erased,0);assert.match(area.value,/подтвердил выбор/);
@@ -30,7 +30,7 @@ function fixture(raw=null,opts={}){let state={now:NOW,raw,reads:0,writes:[],eras
    modal.buttons[1].onSelect();assert.equal(erased,0);select.onSelect({value:'no'});assert.equal(erased,0);modal.buttons[1].onSelect();select.onSelect({value:'yes'});assert.equal(erased,1);assert.match(area.value,/Событий пока нет/);modal.onBack();assert.equal(back,1);
  });
  await test('connection state transitions only; unselected discovery never records',()=>{
-   let local=null,writes=0,addr='http://192.168.0.1:8090',ctx={window:{localStorage:{getItem:()=>local,setItem:(k,v)=>{local=v;writes++;},removeItem(){}}},Lampa:{},Date,JSON,Object,Array,Math,isFinite,Promise,current:null,parserAutoLast:'',parserAutoRevision:0,smartServerVerifiedSig:'',libraryRow:null,invalidateLibraryPresence(){},render(){},scheduleAutoParser(){},activeLibraryServer:()=>addr};
+   let local=null,writes=0,addr='http://192.168.0.1:8090',ctx={remoteModeBlocks:()=>false,window:{localStorage:{getItem:()=>local,setItem:(k,v)=>{local=v;writes++;},removeItem(){}}},Lampa:{},Date,JSON,Object,Array,Math,isFinite,Promise,current:null,parserAutoLast:'',parserAutoRevision:0,smartServerVerifiedSig:'',libraryRow:null,invalidateLibraryPresence(){},render(){},scheduleAutoParser(){},activeLibraryServer:()=>addr};
    const show=range(source,'  function show(state, kind, url, detail)','  // Windows Lampa Desktop');
    const compatibility=range(source,'  // R36 candidate: passive compatibility','  function installConnectionDiagnostics()');assert(compatibility.includes('function compatibilityReset'));vm.runInNewContext(compatibility+journalBlock+show+'\nthis.api={show};',ctx);
    ctx.api.show('found','CrabServer','http://192.168.0.2:8090','SECRET');ctx.api.show('online','CrabServer','http://192.168.0.2:8090','SECRET');assert.equal(writes,0);
