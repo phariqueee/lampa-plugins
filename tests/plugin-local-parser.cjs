@@ -162,3 +162,6 @@ for (const fixture of ["test-settings-order.cjs", "test-rebuild.cjs"]) require("
 
 // R39 exact current remote, smart status, settings and deterministic rebuild.
 for (const fixture of ["test-remote.cjs","test-smart-row.cjs","test-settings-order.cjs","test-rebuild.cjs"]) require("node:child_process").execFileSync(process.execPath,[require("node:path").join(__dirname,"r39",fixture)],{stdio:"inherit"});
+
+// R40 exact visual A and migration.
+for (const fixture of ["test-rebuild.cjs","test-migration.cjs"]) require("node:child_process").execFileSync(process.execPath,[require("node:path").join(__dirname,"r40",fixture)],{stdio:"inherit"});
