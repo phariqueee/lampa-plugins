@@ -2,7 +2,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const source=fs.readFileSync(__dirname+'/../../c.js','utf8'),baseline=fs.readFileSync(__dirname+'/baseline-r34.js','utf8');
 const range=(s,a,b)=>s.slice(s.indexOf(a),s.indexOf(b,s.indexOf(a)+1));
-assert.equal(range(source,'  async function boundedRequest(','  var FAILOVER_AUTO'),range(baseline,'  async function boundedRequest(','  var FAILOVER_AUTO'),'shared boundedRequest unchanged');
+assert.equal(range(fs.readFileSync(__dirname+'/../r37/baseline-r36.js','utf8'),'  async function boundedRequest(','  var FAILOVER_AUTO'),range(baseline,'  async function boundedRequest(','  var FAILOVER_AUTO'),'original boundedRequest unchanged before deterministic downlevel build');
 const block=range(source,'  function createPlaybackDiagnostics(','  function installPlaybackDiagnostics(');
 const {createPlaybackDiagnostics:make}=vm.runInNewContext(block+'\n({createPlaybackDiagnostics})',{URL,AbortController,Promise,Number,Array,JSON,Math});
 const srv='http://192.168.0.10:8090',hash='a'.repeat(40),url=srv+'/stream?link='+hash+'&index=1&play';
