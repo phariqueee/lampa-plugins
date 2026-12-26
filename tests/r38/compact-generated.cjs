@@ -1,0 +1,17 @@
+'use strict';
+const fs=require('fs'),crypto=require('crypto'),Module=require('module'),assert=require('assert/strict');
+const m=new Module('acorn-r38');m._compile(process.binding('natives')['internal/deps/acorn/acorn/dist/acorn'],'acorn-r38.js');const acorn=m.exports;
+let source=fs.readFileSync(process.argv[2],'utf8');
+const start='  function createFailoverGate()',end="  // Optional, read-only diagnostics in Lampa's own info panel.";
+assert.equal(source.split(start).length,2);assert.equal(source.split(end).length,2);
+const a=source.indexOf(start),b=source.indexOf(end,a);assert(b>a);
+const original=source.slice(a,b);
+let cap=Number(process.argv[4]||8);assert(cap===8||cap===4);
+const updated=original.replace(/^ {9,}/gm,' '.repeat(cap));
+const tokens=s=>Array.from(acorn.tokenizer(s,{ecmaVersion:5}),t=>[t.type.label,t.value]);
+assert.deepEqual(tokens(updated),tokens(original));assert.equal(updated.split('\n').length,original.split('\n').length);
+const result=source.slice(0,a)+updated+source.slice(b);
+acorn.parse(result,{ecmaVersion:5});
+assert.equal(result.slice(0,a),source.slice(0,a));assert.equal(result.slice(a+updated.length),source.slice(b));
+fs.writeFileSync(process.argv[3],result);
+console.log('PROOF token sequence/newlines exact, ES5 full, scoped generated span only, delta '+(Buffer.byteLength(result)-Buffer.byteLength(source))+' bytes, result '+Buffer.byteLength(result)+' SHA256 '+crypto.createHash('sha256').update(result).digest('hex'));
