@@ -1,0 +1,42 @@
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const source=fs.readFileSync(__dirname+'/../../c.js','utf8');
+const range=(s,a,b)=>s.slice(s.indexOf(a),s.indexOf(b,s.indexOf(a)+1));
+const journalBlock=range(source,'  function createSupportJournal(','  function show(state, kind, url, detail)');
+assert.ok(journalBlock.length>4000);
+const {createSupportJournal:make}=vm.runInNewContext(journalBlock+'\n({createSupportJournal})',{Date,JSON,Object,Array,Math,isFinite,Promise});
+let count=0;async function test(name,fn){await fn();count++;console.log('PASS '+name)}
+const NOW=1700000000000;
+function fixture(raw=null,opts={}){let state={now:NOW,raw,reads:0,writes:[],erases:0,failRead:!!opts.failRead,failWrite:!!opts.failWrite,failErase:!!opts.failErase};let j=make({now:()=>state.now,read:()=>{state.reads++;if(state.failRead)throw Error('private raw');return state.raw;},write:v=>{if(state.failWrite)throw Error('private raw');state.writes.push(v);state.raw=v;},erase:()=>{state.erases++;if(state.failErase)throw Error('private raw');state.raw=null;}});return{j,state,list:()=>JSON.parse(state.raw||'[]')}}
+(async()=>{
+ await test('strict allowlist strips all injected IP/URL/title/token/hash/device/path fields from stored input and report',()=>{let f=fixture(JSON.stringify([{code:'connection_online_crab',at:NOW-1000,url:'http://192.168.9.9:8090?token=SECRET',title:'private-title',device:'device-id',hash:'a'.repeat(40),path:'C:/secret',raw:'raw error'},{code:'http://evil.example/SECRET',at:NOW-500},{code:'play_cache_http',at:NOW-10,status:503,parser:'SECRET'}]));let text=f.j.report();assert.match(text,/CrabServer доступен/);assert.match(text,/HTTP 503/);assert.doesNotMatch(text,/192\.168|SECRET|private-title|device-id|C:\/secret|raw error|a{40}/);assert.deepEqual(f.list(),[{code:'connection_online_crab',at:NOW-1000},{code:'play_cache_http',at:NOW-10,status:503}]);});
+ await test('record rejects unknown code, proto keys and all unexpected payloads',()=>{let f=fixture();for(let x of ['http://evil','__proto__','constructor','prototype'])assert.equal(f.j.record(x),false);assert.equal(f.j.record('server_manual','SECRET'),false);assert.equal(f.j.record('server_manual',{url:'SECRET'}),false);assert.equal(f.j.record('play_cache_http','503'),false);assert.equal(f.j.record('play_cache_http',999),false);assert.equal(f.j.record('play_cache_http',503.2),false);assert.equal(f.state.writes.length,0);assert.equal(f.j.record('play_cache_http',503),true);assert.deepEqual(f.list(),[{code:'play_cache_http',at:NOW,status:503}]);});
+ await test('bounded 24h retention, future/invalid timestamps discarded, only latest 30',()=>{let input=[];for(let i=0;i<42;i++)input.push({code:'server_manual',at:NOW-(42-i)*60001});input.push({code:'server_manual',at:NOW-86400000},{code:'server_manual',at:NOW+1},{code:'server_manual',at:'1700000000000'});let f=fixture(JSON.stringify(input));f.j.report();assert.equal(f.list().length,30);assert.equal(f.list()[0].at,NOW-30*60001);assert.equal(f.list().at(-1).at,NOW-60001);f.state.now+=86400000;assert.match(f.j.report(),/Событий пока нет/);assert.equal(f.list().length,0);});
+ await test('dedup per code+HTTP status, 60s, deterministic even interleaved',()=>{let f=fixture();assert(f.j.record('server_manual'));f.state.now+=2000;assert(f.j.record('connection_online_crab'));assert.equal(f.j.record('server_manual'),false);assert(f.j.record('play_cache_http',503));assert(f.j.record('play_cache_http',404));assert.equal(f.j.record('play_cache_http',503),false);f.state.now=NOW+60000;assert(f.j.record('server_manual'));assert.equal(f.list().length,5);});
+ await test('oversized/malformed raw cannot leak; sanitized storage replaced with []',()=>{for(const raw of ['SECRET'.repeat(2000),'not JSON SECRET',JSON.stringify({code:'server_manual',at:NOW,unknown:'SECRET'})]){let f=fixture(raw);assert.doesNotMatch(f.j.report(),/SECRET/);assert.equal(f.state.raw,'[]');}});
+ await test('no write on unchanged valid report, empty key not created until real event',()=>{let f=fixture();f.j.report();assert.equal(f.state.writes.length,0);f.j.record('connection_online_crab');let n=f.state.writes.length;f.j.report();assert.equal(f.state.writes.length,n);});
+ await test('storage read failure falls back to bounded memory, no raw error or external write',()=>{let f=fixture(null,{failRead:true});assert(f.j.record('server_manual'));assert.match(f.j.report(),/текущей сессии/);assert.match(f.j.report(),/выбор сервера/);assert.doesNotMatch(f.j.report(),/private raw/);assert.equal(f.state.writes.length,0);});
+ await test('write failure keeps in-session records rather than losing them on next read',()=>{let f=fixture(null,{failWrite:true});assert(f.j.record('server_manual'));f.state.now+=61000;assert(f.j.record('server_smart'));assert.match(f.j.report(),/Умный выбор/);assert.match(f.j.report(),/подтвердил выбор/);});
+ await test('clear only explicit method; storage failure reports false and clears memory',()=>{let f=fixture();f.j.record('server_manual');assert.equal(f.state.erases,0);assert.equal(f.j.clear(),true);assert.equal(f.state.erases,1);assert.match(f.j.report(),/Событий пока нет/);let g=fixture(null,{failRead:true,failErase:true});g.j.record('server_manual');assert.equal(g.j.clear(),false);assert.match(g.j.report(),/Событий пока нет/);});
+ await test('relative report and allowed HTTP status only, no absolute device metadata',()=>{let f=fixture();f.j.record('server_manual');f.state.now+=125000;f.j.record('play_cache_http',403);let r=f.j.report();assert.match(r,/2 мин назад/);assert.match(r,/менее минуты назад/);assert.match(r,/HTTP 403/);assert.doesNotMatch(r,/1700000000000|http:\/\//);});
+ await test('UI opens read-only report, copy and clear are explicitly invoked, cancel/back preserved',async()=>{
+   let local=null,modal=null,select=null,copied=[],erased=0,notices=[],back=0,area={val:v=>{area.value=v;}};
+   const box={find:()=>area},Lampa={Modal:{open:x=>modal=x,close:()=>{modal=null;}},Select:{show:x=>select=x}};
+   const ctx={Lampa,window:{localStorage:{getItem:()=>local,setItem:(k,v)=>{local=v;},removeItem:()=>{local=null;erased++;}},$:()=>box,navigator:{clipboard:{writeText:t=>{copied.push(t);return Promise.resolve()}}}},libraryNotice:x=>notices.push(x),returnToSettings:()=>{back++},element:x=>x,Date,JSON,Object,Array,Math,isFinite,Promise};
+   vm.runInNewContext(journalBlock+'\nthis.api={supportJournalRecord,openSupportJournal,supportJournalConnection};',ctx);
+   ctx.api.supportJournalRecord('server_manual');ctx.api.openSupportJournal(()=>{back++});
+   assert.equal(modal.title,'Журнал и отчёт');assert.equal(copied.length,0);assert.equal(erased,0);assert.match(area.value,/подтвердил выбор/);
+   modal.buttons[0].onSelect();await Promise.resolve();assert.equal(copied.length,1);assert.match(copied[0],/подтвердил выбор/);assert.equal(erased,0);
+   modal.buttons[1].onSelect();assert.equal(erased,0);select.onSelect({value:'no'});assert.equal(erased,0);modal.buttons[1].onSelect();select.onSelect({value:'yes'});assert.equal(erased,1);assert.match(area.value,/Событий пока нет/);modal.onBack();assert.equal(back,1);
+ });
+ await test('connection state transitions only; unselected discovery never records',()=>{
+   let local=null,writes=0,addr='http://192.168.0.1:8090',ctx={window:{localStorage:{getItem:()=>local,setItem:(k,v)=>{local=v;writes++;},removeItem(){}}},Lampa:{},Date,JSON,Object,Array,Math,isFinite,Promise,current:null,parserAutoLast:'',parserAutoRevision:0,smartServerVerifiedSig:'',libraryRow:null,invalidateLibraryPresence(){},render(){},scheduleAutoParser(){},activeLibraryServer:()=>addr};
+   const show=range(source,'  function show(state, kind, url, detail)','  // Windows Lampa Desktop');
+   vm.runInNewContext(journalBlock+show+'\nthis.api={show};',ctx);
+   ctx.api.show('found','CrabServer','http://192.168.0.2:8090','SECRET');ctx.api.show('online','CrabServer','http://192.168.0.2:8090','SECRET');assert.equal(writes,0);
+   ctx.api.show('online','CrabServer',addr,'SECRET');ctx.api.show('checking');ctx.api.show('online','CrabServer',addr,'SECRET');assert.equal(writes,1);
+   ctx.api.show('offline','','','Поиск отменён');assert.equal(writes,1);ctx.api.show('offline','','','SECRET');assert.equal(writes,2);
+   assert.deepEqual(JSON.parse(local).map(x=>x.code),['connection_online_crab','connection_unconfirmed']);assert.doesNotMatch(local,/192\.168|SECRET/);
+ });
+ console.log(count+' local journal groups passed');
+})().catch(e=>{console.error(e);process.exit(1)});
