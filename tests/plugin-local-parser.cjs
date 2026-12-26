@@ -150,3 +150,6 @@ console.log(n+' tests passed')})().catch(err=>{console.error(err);process.exitCo
 
 // R35 tests run with the existing required regression job.
 for (const fixture of ["test-connection-integrated.cjs", "test-journal.cjs", "test-playback-journal.cjs", "test-card-button.cjs"]) require("node:child_process").execFileSync(process.execPath,[require("node:path").join(__dirname,"r35",fixture)],{stdio:"inherit"});
+
+// R36 selected-server, compatibility and own-node regressions.
+for (const fixture of ["test-lifecycle.cjs", "test-stage2.cjs", "test-stage3-quality.cjs", "test-stage3-cardinfo.cjs", "test-stage3-singleton.cjs"]) require("node:child_process").execFileSync(process.execPath,[require("node:path").join(__dirname,"r36",fixture)],{stdio:"inherit"});
