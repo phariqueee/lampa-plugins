@@ -153,3 +153,6 @@ for (const fixture of ["test-connection-integrated.cjs", "test-journal.cjs", "te
 
 // R36 selected-server, compatibility and own-node regressions.
 for (const fixture of ["test-lifecycle.cjs", "test-stage2.cjs", "test-stage3-quality.cjs", "test-stage3-cardinfo.cjs", "test-stage3-singleton.cjs"]) require("node:child_process").execFileSync(process.execPath,[require("node:path").join(__dirname,"r36",fixture)],{stdio:"inherit"});
+
+// R37 remote-mode, downlevel equivalence and exact QR wording regressions.
+for (const fixture of ["test-remote.cjs", "test-legacy-equivalence.cjs", "test-legacy-startup.cjs", "verify-ui-diff.cjs", "test-profile-transfer.cjs"]) require("node:child_process").execFileSync(process.execPath,[require("node:path").join(__dirname,"r37",fixture)],{stdio:"inherit"});

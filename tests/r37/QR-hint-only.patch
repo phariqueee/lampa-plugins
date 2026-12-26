@@ -1,0 +1,33 @@
+diff --git a/physical-candidate-r37.js b/candidate-r37.js
+index efc9f48..0870793 100644
+--- a/physical-candidate-r37.js
++++ b/candidate-r37.js
+@@ -6060,8 +6060,8 @@ var qrcode = function() {
+     });
+   }
+   function profileImportFallback(reason){
+-    var message=reason==='no-bridge'?'Для сетевого импорта нужен CrabServer TV на Android.':'Не удалось открыть сетевой импорт. Проверьте связь с CrabServer TV и домашнюю сеть.';
+-    libraryNotice(message+' Короткий код и адрес недоступны.');
++    var message=reason==='no-bridge'?'Для сетевого импорта нужен CrabServer TV 1.0.5 или новее на Android.':'Не удалось открыть сетевой импорт. Для сетевого переноса профиля нужен CrabServer TV 1.0.5 или новее. Если уже установлена — проверьте связь и домашнюю сеть.';
++    libraryNotice(message+' Короткий код и адрес недоступны.'+(Lampa.Input&&typeof Lampa.Input.edit==='function'?' Доступен текст профиля.':''));
+     if(!Lampa.Select||typeof Lampa.Select.show!=='function')return;
+     var items=[{title:'Повторить подключение',subtitle:message,value:'retry'}];
+     if(Lampa.Input&&typeof Lampa.Input.edit==='function')items.push({title:'Ввести текст профиля',subtitle:'Запасной способ без сетевой сессии',value:'manual'});
+@@ -6072,7 +6072,7 @@ var qrcode = function() {
+   function profileBegin(mode,code){
+     if(profileBusy||remotePairBusy||!profileIdle()){libraryNotice('Завершите текущую настройку или воспроизведение.');return;}
+     if(!nativeAvailable()){
+-      if(mode==='export')profileShowQr(code);
++      if(mode==='export'){libraryNotice('Для сетевого экспорта нужен CrabServer TV 1.0.5 или новее на Android. Доступен текст профиля.');profileShowQr(code);}
+       else profileImportFallback('no-bridge');
+       return;
+     }
+@@ -6139,7 +6139,7 @@ var qrcode = function() {
+         if(stopped){if(candidate)profileRequest('/profile/cancel/'+candidate.ticket,function(){});return;}
+         if(!candidate){
+           finish(true);
+-          if(mode==='export')profileShowQr(code);
++          if(mode==='export'){libraryNotice('Не удалось открыть сетевой экспорт. Для сетевого переноса профиля нужен CrabServer TV 1.0.5 или новее. Если уже установлена — проверьте связь и домашнюю сеть. Доступен текст профиля.');profileShowQr(code);}
+           else profileImportFallback('response');
+           return;
+         }

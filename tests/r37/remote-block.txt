@@ -1,0 +1,193 @@
+  // R37: explicitly selected, unauthenticated HTTPS server; one free native
+  // slot, no search or implicit fallback. Marker is local-only, never journaled.
+  var REMOTE_KEY='crabserver_remote_mode_v1',remoteMode=null,remoteBroken=false,remoteAvailable=false,
+    remoteOwnedWrite=false,remoteJob=null,remoteRow=null,remoteStatus='unchecked';
+  function remoteUrl(raw){
+    if(typeof raw!=='string'||raw.length>254||typeof URL!=='function')return '';
+    var m=/^https:\/\/([a-z0-9.-]+)(?::([0-9]{1,5}))?\/?$/i.exec(raw.trim());if(!m)return '';
+    var h=m[1].toLowerCase(),port=m[2];if(h.length>253||port&&(+port<1||+port>65535||String(+port)!==port))return '';
+    var labels=h.split('.');if(labels.length<2||labels.some(function(x){return !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(x);}))return '';
+    if(labels.every(function(x){return /^\d+$/.test(x);})){
+      if(labels.length!==4||labels.some(function(x){return +x>255||String(+x)!==x;}))return '';
+      var a=+labels[0],b=+labels[1],c=+labels[2];
+      if(a===0||a===10||a===127||a>=224||a===100&&b>=64&&b<=127||a===169&&b===254||a===172&&b>=16&&b<=31||a===192&&(b===168||b===0&&c===0||b===0&&c===2)||a===198&&(b===18||b===19||b===51&&c===100)||a===203&&b===0&&c===113)return '';
+    }else if(!/[a-z]/.test(labels[labels.length-1])||/\.(?:local|localhost|home|lan|internal|onion)$/i.test(h))return '';
+    try{var u=new URL(raw.trim());if(u.protocol!=='https:'||u.hostname!==h||u.username||u.password||u.pathname!=='/'||u.search||u.hash)return '';return u.origin;}catch(_){return '';}
+  }
+  function remoteSlotKey(s){return s==='two'?'torrserver_url_two':'torrserver_url';}
+  function remoteRead(k,d){try{return Lampa.Storage.get(k,d);}catch(_){return d;}}
+  function remoteCredentials(){
+    try{var auth=Lampa.Storage.get('torrserver_auth',false),login=Lampa.Storage.get('torrserver_login',''),password=Lampa.Storage.get('torrserver_password','');if(typeof Lampa.Storage.value==='function'&&(Lampa.Storage.value('torrserver_auth',auth)!==auth||Lampa.Storage.value('torrserver_login',login)!==login||Lampa.Storage.value('torrserver_password',password)!==password))return true;return !(auth===false||auth==='false'||auth==='')||login!==''||password!=='';}catch(_){return true;}
+  }
+  function remoteSnapshot(){
+    var one,two,selected;try{one=Lampa.Storage.get('torrserver_url','');two=Lampa.Storage.get('torrserver_url_two','');selected=Lampa.Storage.get('torrserver_use_link','one');}catch(_){return null;}
+    if(typeof one!=='string'||typeof two!=='string'||(selected!=='one'&&selected!=='two'))return null;
+    try{if(typeof Lampa.Storage.value==='function'&&[ ['torrserver_url',one],['torrserver_url_two',two],['torrserver_use_link',selected] ].some(function(x){return Lampa.Storage.value(x[0],x[1])!==x[1];}))return null;}catch(_){return null;}
+    var vacant=selected==='one'?'two':'one',present=null;
+    try{if(typeof Lampa.Storage.keys==='function'&&typeof Lampa.Storage.erase==='function'){var keys=Lampa.Storage.keys();if(Array.isArray(keys))present=keys.indexOf(remoteSlotKey(vacant))>=0;}}catch(_){}
+    return {one:one,two:two,selected:selected,vacant:vacant,present:present,credentials:remoteCredentials()};
+  }
+  function remoteSnapshotSame(a,b){return !!a&&!!b&&a.one===b.one&&a.two===b.two&&a.selected===b.selected&&a.present===b.present&&a.credentials===b.credentials;}
+  function remoteLocalBefore(v){
+    if(v==='')return true;if(typeof v!=='string'||v.length>100)return false;
+    var n=normalize(v);if(!n||!/^(?:http|https):\/\/(?:localhost|\[::1\]|\d{1,3}(?:\.\d{1,3}){3})(?::\d{1,5})?$/i.test(n))return false;
+    if(smartServerLocal(n))return true;
+    var m=/^https?:\/\/(\d{1,3}\.\d{1,3}\.\d{1,3})\.(\d{1,3})(?::\d{1,5})?$/.exec(n);return !!m&&!!privatePrefix(m[1])&&+m[2]>=1&&+m[2]<=254;
+  }
+  function remotePlan(){
+    var s=remoteSnapshot();if(!Lampa.Storage.listener||typeof Lampa.Storage.listener.follow!=='function')return {error:'Клиент не поддерживает безопасное отслеживание изменений настроек.'};if(!remoteAvailable)return {error:'Локальное сохранение настроек недоступно. Удалённый режим не включён.'};
+    if(!s)return {error:'Настройки серверов не удалось однозначно прочитать. Ничего не изменено.'};
+    if(s.credentials)return {error:'В Lampa сохранены общие данные авторизации. Удалённый режим их не использует и не очищает. Нужен отдельный клиент без этих данных.'};
+    if(s[s.vacant]!=='')return {error:'Оба слота заняты либо свободен только выбранный слот. Освободите невыбранный адрес в настройках TorrServer самостоятельно. Ничего не заменяем.'};
+    if(!remoteLocalBefore(s[s.selected]))return {error:'Текущий адрес не распознан как домашний. Сначала выберите домашний сервер или пустой слот.'};
+    return {snapshot:s};
+  }
+  function remoteMarkerValid(x){return !!x&&x.v===1&&!!x.url&&remoteUrl(x.url)===x.url&&(x.slot==='one'||x.slot==='two')&&(x.home==='one'||x.home==='two')&&x.home!==x.slot&&remoteLocalBefore(x.homeValue)&&(x.present===true||x.present===false||x.present===null);}
+  function remoteInitMarker(){
+    try{var store=window.localStorage;if(!store||typeof store.getItem!=='function'||typeof store.setItem!=='function'||typeof store.removeItem!=='function')return;
+      var raw=store.getItem(REMOTE_KEY);remoteAvailable=true;if(raw===null||raw===undefined||raw==='')return;
+      var x=typeof raw==='string'&&raw.length<=1024?JSON.parse(raw):null;if(!remoteMarkerValid(x)){remoteBroken=true;return;}remoteMode={v:1,url:x.url,slot:x.slot,home:x.home,homeValue:x.homeValue,present:x.present,detached:x.detached===true};
+    }catch(_){if(remoteAvailable)remoteBroken=true;else remoteAvailable=false;}
+  }
+  function remotePersist(x){try{if(!remoteAvailable)return false;var data=JSON.stringify(x);window.localStorage.setItem(REMOTE_KEY,data);return window.localStorage.getItem(REMOTE_KEY)===data;}catch(_){return false;}}
+  function remoteForget(){
+    try{if(!remoteAvailable)return false;window.localStorage.removeItem(REMOTE_KEY);if(window.localStorage.getItem(REMOTE_KEY)!==null)return false;
+      remoteMode=null;remoteBroken=false;remoteStatus='unchecked';return true;}catch(_){return false;}
+  }
+  function remoteModeBlocks(){return !!remoteMode||remoteBroken;}
+  function remoteMatch(x,s){return !!x&&!!s&&s[x.slot]===x.url&&s[x.home]===x.homeValue&&s.selected===x.slot;}
+  function remoteIsActive(){return !remoteBroken&&!!remoteMode&&!remoteMode.detached&&remoteMatch(remoteMode,remoteSnapshot())&&!remoteCredentials();}
+  function remoteIdle(){try{return !busy&&!selectionBusy&&!smartServerTask&&!connectionDiagnostic&&!parserAutoPending&&!speedTestRunning&&!lifecycleRecovery&&!(window.document&&window.document.hidden)&&!!(Lampa.Player&&typeof Lampa.Player.opened==='function'&&!Lampa.Player.opened());}catch(_){return false;}}
+  function remoteCancel(){var j=remoteJob;remoteJob=null;if(j&&j.cancel)j.cancel();}
+  function remoteInvalidate(){remoteCancel();if(remoteModeBlocks()&&remoteStatus!=='detached'){remoteStatus='unchecked';remoteRender();render();}}
+  function remoteQuietHome(){
+    scopeRevision++;cancelSelectionRecovery();cancelLifecycleRecovery();smartServerStop('replaced');cancelSmartStartup();connectionAbort();
+    if(parserAutoTimer){clearTimeout(parserAutoTimer);parserAutoTimer=null;}parserAutoRevision++;parserAutoLast='';
+    invalidateLibraryPresence();found=null;servers=[];current={state:'checking',kind:'',url:'',detail:''};
+  }
+  function remoteSet(k,v){Lampa.Storage.set(k,v);return Lampa.Storage.get(k,'')===v;}
+  function remoteClearSlot(x){
+    var k=remoteSlotKey(x.slot);if(Lampa.Storage.get(k,'')!==x.url)return false;
+    if(x.present===false&&typeof Lampa.Storage.erase==='function')Lampa.Storage.erase(k);else if(!remoteSet(k,''))return false;
+    return Lampa.Storage.get(k,'')==='';
+  }
+  function remoteDetachNotice(){remoteStatus='detached';if(remoteMode&&!remoteMode.detached){remoteMode.detached=true;remotePersist(remoteMode);}remoteRender();}
+  function remoteRestoreIfOwned(x,automatic){
+    var s=remoteSnapshot();if(!s||s[x.slot]!==x.url)return false;
+    // Never change a selection made elsewhere, or restore a changed home slot.
+    if(s.selected===x.slot&&s[x.home]!==x.homeValue)return false;
+    if(automatic&&(!remoteMatch(x,s)||!s.credentials))return false;
+    var old=smartServerOwnedWrite;remoteOwnedWrite=true;smartServerOwnedWrite=true;
+    try{
+      if(s.selected===x.slot&&!remoteSet('torrserver_use_link',x.home))return false;
+      var now=remoteSnapshot();if(!now||now.selected!==x.home||now[x.slot]!==x.url||now[x.home]!==s[x.home])return false;
+      if(!remoteClearSlot(x))return false;
+      return remoteForget();
+    }catch(_){return false;}finally{smartServerOwnedWrite=old;remoteOwnedWrite=false;}
+  }
+  function remoteReconcile(notify){
+    if(remoteOwnedWrite||!remoteMode)return;
+    var x=remoteMode,s=remoteSnapshot();if(!s){remoteDetachNotice();return;}
+    if(s[x.slot]!==x.url){
+      // A foreign edit took ownership. Do not write to either slot or start a check.
+      if(!remoteForget())remoteDetachNotice();else if(notify)libraryNotice('Удалённый режим завершён: адрес изменён в Lampa. Настройки не изменены.');return;
+    }
+    if(s.credentials&&remoteMatch(x,s)){
+      remoteCancel();if(remoteRestoreIfOwned(x,true)){remoteQuietHome();if(notify)libraryNotice('Удалённый режим остановлен: в Lampa появилась авторизация. Домашний выбор восстановлен, данные авторизации не изменены.');}
+      else remoteDetachNotice();return;
+    }
+    if(!remoteMatch(x,s)||s.credentials){remoteCancel();remoteDetachNotice();if(notify)libraryNotice('Настройки Lampa изменились. Автоматические проверки приостановлены. Проверьте раздел «Удалённый сервер».');}
+  }
+  function remoteLabel(){return remoteBroken||!remoteIsActive()?'Удалённый режим: нужна проверка':remoteStatus==='verified'?'Удалённый сервер: отвечает':remoteStatus==='failed'?'Удалённый сервер: связь не подтверждена':'Удалённый сервер: проверка вручную';}
+  function remoteDescription(){return remoteBroken?'Сохранённое состояние не распознано. Настройки Lampa не меняем.':!remoteIsActive()?'Настройки изменились. Проверьте выбор в Lampa и завершите режим вручную.':remoteStatus==='verified'?'Последняя ручная проверка /echo успешна. Воспроизведение не проверено. Домашний автопоиск приостановлен.':remoteStatus==='failed'?'Ответ не подтверждён. Не переключаем на другой сервер.':'Домашний автопоиск приостановлен. Проверка только вручную.';}
+  function remoteRender(){try{var d=remoteRow&&remoteRow.querySelector('.settings-param__descr');if(d)d.textContent=remoteModeBlocks()?remoteDescription():'Подключить свой HTTPS-сервер вручную. Нужен свободный слот без общей авторизации. Нет своего сервера? Аренда TorrServer: tsarea.tv. Есть ограниченный демодоступ. Сторонний сервис; условия на сайте.';}catch(_){} }
+  function remoteProbe(url,done){
+    if(!url||remoteUrl(url)!==url||typeof fetch!=='function'||typeof AbortController!=='function'||typeof TextDecoder!=='function'){done({kind:'unsupported'});return function(){};}
+    var endpoint=url+'/echo',ctl=new AbortController(),ended=false,reader=null,timer=null;
+    function finish(r){if(ended)return;ended=true;clearTimeout(timer);done(r);}
+    function stop(r){if(ended)return;try{ctl.abort();if(reader&&reader.cancel){var p=reader.cancel();if(p&&p.catch)p.catch(function(){});}}catch(_){}finish(r);}
+    timer=setTimeout(function(){stop({kind:'no-response'});},4500);
+    try{fetch(endpoint,{method:'GET',mode:'cors',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:ctl.signal}).then(function(res){
+      if(ended)return;if(!res||res.url!==endpoint||res.redirected||res.type==='opaque'||res.type==='opaqueredirect'){stop({kind:'unknown'});return;}
+      if(res.status!==200){stop(typeof res.status==='number'&&res.status>=100&&res.status<=599&&Math.floor(res.status)===res.status?{kind:'http',status:res.status}:{kind:'unknown'});return;}
+      if(!res.body||typeof res.body.getReader!=='function'){stop({kind:'unsupported'});return;}
+      var size=0,decoder=new TextDecoder(),text='';reader=res.body.getReader();
+      function next(){return reader.read().then(function(x){if(ended)return;if(x.done){text+=decoder.decode();var id=identify(text.trim());finish(id?{kind:'verified',identity:id}:{kind:'unknown'});return;}
+        var len=x.value&&x.value.byteLength;if(typeof len!=='number'||len<1||size+len>512){stop({kind:'unknown'});return;}size+=len;text+=decoder.decode(x.value,{stream:true});return next();});}
+      return next();
+    }).catch(function(){stop({kind:'no-response'});});}catch(_){stop({kind:'no-response'});}
+    return function(){stop({kind:'cancelled'});};
+  }
+  function remoteAdvice(r){
+    if(r.kind==='unsupported')return 'Клиент не поддерживает безопасную HTTPS-проверку. Обновите Lampa или WebView.';
+    if(r.kind==='http')return 'Получен HTTP '+r.status+'. Доступ к серверу не подтверждён. Общие логин и пароль не передавались.';
+    if(r.kind==='unknown')return 'Не удалось подтвердить тип сервера по /echo. Настройки не изменены.';
+    return 'HTTPS-ответ не подтверждён. Проверьте адрес, доступность, сертификат и разрешение CORS. Точную причину определить нельзя.';
+  }
+  function remoteCommit(job,url){
+    if(remoteJob!==job||job.phase!=='confirm'||remoteModeBlocks()||!remoteIdle()||!remoteSnapshotSame(job.snapshot,remoteSnapshot())||remoteCredentials())return false;
+    var s=job.snapshot,x={v:1,url:url,slot:s.vacant,home:s.selected,homeValue:s[s.selected],present:s.present,detached:false};
+    if(!remoteMarkerValid(x)||!remotePersist(x))return false;
+    remoteMode=x;var old=smartServerOwnedWrite;remoteOwnedWrite=true;smartServerOwnedWrite=true;
+    try{
+      if(!remoteSnapshotSame(s,remoteSnapshot())||!remoteSet(remoteSlotKey(x.slot),url))throw Error('slot');
+      var stage=remoteSnapshot();if(!stage||stage[x.slot]!==url||stage[x.home]!==x.homeValue||stage.selected!==x.home||stage.credentials)throw Error('changed');
+      if(!remoteSet('torrserver_use_link',x.slot)||!remoteMatch(x,remoteSnapshot())||remoteCredentials())throw Error('select');
+      remoteJob=null;remoteStatus='verified';remoteQuietHome();remoteRender();render();return true;
+    }catch(_){
+      // Roll back only our own values; if a foreign edit intervened retain marker for manual review.
+      var a=remoteSnapshot();try{if(a&&a[x.home]===x.homeValue&&a[x.slot]===url){if(a.selected===x.slot)remoteSet('torrserver_use_link',x.home);a=remoteSnapshot();if(a&&a.selected===x.home&&a[x.home]===x.homeValue&&a[x.slot]===url&&remoteClearSlot(x))remoteForget();}else if(a&&a[x.slot]==='')remoteForget();}catch(ignore){}
+      remoteStatus='detached';remoteRender();return false;
+    }finally{smartServerOwnedWrite=old;remoteOwnedWrite=false;}
+  }
+  function remoteConfirm(title,items,choose,onBack){
+    if(!Lampa.Select||typeof Lampa.Select.show!=='function'){libraryNotice('В этом клиенте Lampa нет окна подтверждения. Ничего не изменено.');return false;}
+    try{Lampa.Select.show({title:title,items:items,onBack:function(){if(onBack)onBack();returnToSettings();},onSelect:function(a){returnToSettings();if(a)choose(a.value);}});return true;}catch(_){return false;}
+  }
+  function remoteInput(){
+    var plan=remotePlan();if(plan.error){libraryNotice(plan.error);return;}if(!remoteIdle()||remoteJob){libraryNotice('Дождитесь окончания проверки или воспроизведения.');return;}
+    if(typeof fetch!=='function'||typeof AbortController!=='function'||typeof TextDecoder!=='function'||typeof URL!=='function'||!Lampa.Input||typeof Lampa.Input.edit!=='function'){libraryNotice('Клиент не поддерживает безопасную HTTPS-проверку.');return;}
+    if(!Lampa.Select||typeof Lampa.Select.show!=='function'){libraryNotice('Клиент не поддерживает окно подтверждения.');return;}
+    var job={snapshot:plan.snapshot,cancel:null,phase:'input'};remoteJob=job;
+    try{Lampa.Input.edit({title:'Ваш HTTPS-сервер',value:'',placeholder:'https://server.example',nosave:true,nomic:true,confirmOnly:true,onCancel:function(){if(remoteJob===job&&job.phase==='input')remoteCancel();returnToSettings();}},function(raw){
+      returnToSettings();if(remoteJob!==job||job.phase!=='input')return;job.phase='probe';
+      var url=remoteUrl(raw);if(!url){remoteCancel();libraryNotice('Введите полный HTTPS-адрес: только домен или публичный IPv4 и необязательный порт. Без пути, параметров и логина.');return;}
+      if(!remoteIdle()||!remoteSnapshotSame(job.snapshot,remoteSnapshot())){remoteCancel();libraryNotice('Настройки изменились. Повторите вручную.');return;}
+      libraryNotice('Проверяем только указанный сервер…');job.cancel=remoteProbe(url,function(r){
+        if(remoteJob!==job)return;job.cancel=null;
+        if(!remoteIdle()||!remoteSnapshotSame(job.snapshot,remoteSnapshot())){remoteCancel();return;}
+        if(r.kind!=='verified'){remoteCancel();libraryNotice(remoteAdvice(r));return;}
+        job.phase='confirm';if(!remoteConfirm('Сервер отвечает: '+r.identity.kind,[{title:'Подключить удалённый сервер',subtitle:url+' · HTTPS /echo отвечает; домашний адрес сохранится. Не проверено воспроизведение. Чтобы вернуться, откройте этот режим.',value:'yes'},{title:'Отмена',value:'no'}],function(v){if(remoteJob!==job)return;if(v==='yes'){if(remoteCommit(job,url)){libraryNotice('Удалённый сервер выбран. Для воспроизведения используйте Lampa.');return;}libraryNotice('Настройки изменились или не сохранились. Проверьте выбор вручную.');}remoteCancel();},function(){if(remoteJob===job)remoteCancel();}))remoteCancel();
+      });
+    });}catch(_){remoteCancel();libraryNotice('Не удалось открыть ввод.');}
+  }
+  function remoteCheck(){
+    if(!remoteIsActive()||!remoteIdle()||remoteJob){libraryNotice('Сначала завершите воспроизведение и проверьте настройки режима.');return;}
+    var x=remoteMode,job={snapshot:remoteSnapshot(),cancel:null};remoteJob=job;job.cancel=remoteProbe(x.url,function(r){if(remoteJob!==job)return;remoteJob=null;if(!remoteIsActive()||!remoteSnapshotSame(job.snapshot,remoteSnapshot()))return;
+      remoteStatus=r.kind==='verified'?'verified':'failed';remoteRender();render();libraryNotice(r.kind==='verified'?r.identity.kind+' ответил на /echo. Воспроизведение не проверено.':remoteAdvice(r));});
+  }
+  function remoteExit(){
+    if(!remoteIdle()){libraryNotice('Сначала завершите воспроизведение или проверку.');return;}
+    var x=remoteMode,broken=remoteBroken;
+    remoteConfirm('Завершить удалённый режим?',[{title:broken?'Сбросить отметку режима':'Вернуться к домашнему серверу',subtitle:'Только ранее сохранённый слот, если его не меняли. Другие настройки не затрагиваем.',value:'yes'},{title:'Отмена',value:'no'}],function(v){
+      if(v!=='yes'||!remoteIdle()||remoteMode!==x||remoteBroken!==broken)return;remoteCancel();
+      if(broken){if(remoteForget()){remoteQuietHome();render();libraryNotice('Отметка режима удалена. Проверьте адреса Lampa вручную.');}return;}
+      if(!x)return;if(!remoteRestoreIfOwned(x,false)){remoteReconcile(false);libraryNotice('Домашний адрес или выбор изменён. Выберите домашний сервер в настройках TorrServer, затем завершите режим.');render();return;}
+      remoteQuietHome();render();libraryNotice('Удалённый режим выключен. Домашний выбор сохранён.');startForegroundSelectionPoll();check(false);
+    });
+  }
+  function remoteMenu(){
+    if(!remoteModeBlocks()){remoteInput();return;}
+    var items=[];if(remoteIsActive())items.push({title:'Проверить соединение',subtitle:'Только выбранный HTTPS /echo, без поиска и авторизации.',value:'check'});
+    items.push({title:'Завершить удалённый режим',value:'exit'},{title:'Отмена',value:'cancel'});
+    remoteConfirm('Удалённый сервер',items,function(v){if(v==='check')remoteCheck();else if(v==='exit')remoteExit();});
+  }
+  function installRemoteMode(){
+    remoteInitMarker();remoteReconcile(false);if(remoteMode&&(!Lampa.Storage.listener||typeof Lampa.Storage.listener.follow!=='function'))remoteDetachNotice();
+    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_remote_server_v1',type:'button'},field:{name:'Удалённый сервер',description:'Подключить свой HTTPS-сервер вручную. Нужен свободный слот без общей авторизации. Нет своего сервера? Аренда TorrServer: tsarea.tv. Есть ограниченный демодоступ. Сторонний сервис; условия на сайте.'},onRender:function(item){remoteRow=element(item);remoteRender();},onChange:remoteMenu});
+    if(Lampa.Storage.listener&&Lampa.Storage.listener.follow)Lampa.Storage.listener.follow('change',function(e){if(!remoteOwnedWrite&&e&&/^(torrserver_url|torrserver_url_two|torrserver_use_link|torrserver_auth|torrserver_login|torrserver_password|player_torrent)$/.test(String(e.name||''))){remoteCancel();remoteReconcile(true);remoteRender();}});
+    if(window.document&&window.document.addEventListener)window.document.addEventListener('visibilitychange',function(){if(window.document.hidden)remoteInvalidate();});
+    if(window.addEventListener){window.addEventListener('pagehide',remoteInvalidate);window.addEventListener('offline',remoteInvalidate);window.addEventListener('online',remoteInvalidate);}
+    try{var connection=window.navigator&&(window.navigator.connection||window.navigator.mozConnection||window.navigator.webkitConnection);if(connection&&connection.addEventListener)connection.addEventListener('change',remoteInvalidate);}catch(_){} 
+    if(Lampa.Player&&Lampa.Player.listener&&Lampa.Player.listener.follow)['create','start','ready','external','close','destroy'].forEach(function(e){Lampa.Player.listener.follow(e,remoteCancel);});
+  }
