@@ -1,5 +1,5 @@
 const fs=require('fs'),http=require('http'),cp=require('child_process'),path=require('path'),crypto=require('crypto');
-const root=__dirname,src=fs.readFileSync(path.join(root,'../../c.js'),'utf8'),sha=crypto.createHash('sha256').update(src).digest('hex');
+const root=__dirname,src=fs.readFileSync(path.join(root,'../r40/baseline-r39.js'),'utf8'),sha=crypto.createHash('sha256').update(src).digest('hex');
 if(sha!=='11136b38c13d8c8c1ef2fd4fec29cd0f10adb90a9fb7b50b3c81df1e66b00b10')throw Error('wrong release');
 const tail='  tryStart(false);\n})();';if(!src.includes(tail))throw Error('tail');
 const hook=`window.r36={isBrowserTV:isBrowserTV,privateTvAddress:privateTvAddress,readTvNetwork:readTvNetwork,scanBrowserTV:scanBrowserTV,browserEcho:browserEcho,compatibilityHint:compatibilityHint,manual:function(){fallbackTvInput('unavailable',scopeRevision)},override:function(){show=function(){};recordServer=function(){};connectCandidate=function(c){window.chosen=c};returnToSettings=function(){};},reset:function(){busy=false;servers=[];found=null;}};\n})();`;

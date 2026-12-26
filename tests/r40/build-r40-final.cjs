@@ -1,0 +1,13 @@
+'use strict';
+const fs=require('fs'),path=require('path'),crypto=require('crypto'),assert=require('assert/strict'),Module=require('module');
+const root=__dirname,base=fs.readFileSync(process.argv[2]||path.join(root,'baseline-r39.js'),'utf8'),out=process.argv[3]||path.join(root,'candidate-r40.js'),sha=s=>crypto.createHash('sha256').update(s).digest('hex');
+assert.equal(sha(base),'11136b38c13d8c8c1ef2fd4fec29cd0f10adb90a9fb7b50b3c81df1e66b00b10');
+const oldA="heading.style.padding='1em 2em .45em';",oldB="span.style.color='inherit';span.style.fontWeight='600';",newA="heading.style.cssText='padding:.35em 2em .6em;margin:1.35em 0 .4em;border-bottom:1px solid rgba(127,127,127,.8)';",newB="span.style.cssText='color:inherit;font-weight:700;font-size:1.3em;letter-spacing:.075em;text-transform:uppercase';";
+assert.equal(base.split(oldA).length,2);assert.equal(base.split(oldB).length,2);
+const style=base.replace(oldA,newA).replace(oldB,newB);assert.equal(sha(style),'6ba2820e47a03957f10ab7997c04ff689a0e5c8c8c8d33052edc768eb7e3767a');
+assert.equal(style.split('  var PLUGIN_RELEASE_CODE = 39,').length,2);
+const final=style.replace('  var PLUGIN_RELEASE_CODE = 39,','  var PLUGIN_RELEASE_CODE = 40,');
+assert.equal(final.replace(newA,oldA).replace(newB,oldB).replace('  var PLUGIN_RELEASE_CODE = 40,','  var PLUGIN_RELEASE_CODE = 39,'),base);
+assert(Buffer.byteLength(final)<=524288);
+const m=new Module('acorn-r40');m._compile(process.binding('natives')['internal/deps/acorn/acorn/dist/acorn'],'acorn-r40.js');m.exports.parse(final,{ecmaVersion:5});
+fs.writeFileSync(out,final);console.log('PASS exact approved A + marker40 only, reverse reconstructs published R39, full ES5',Buffer.byteLength(final),sha(final));
