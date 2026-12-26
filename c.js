@@ -474,6 +474,7 @@
     foregroundSelectionOwned();
     activateInternalClient(selection.kind, selection.url);
     libraryNotice('Выбран в CrabServer TV: ' + selection.url);
+    try{if(activeLibraryServer()===selection.url)supportJournalRecord('server_native_manual');}catch(_){}
     return true;
   }
   // The Android companion may start before its core has bound the local port.
@@ -818,7 +819,7 @@
       chooseArtifact:chooseArtifact};
   }
 
-  var PLUGIN_RELEASE_CODE = 34,
+  var PLUGIN_RELEASE_CODE = 35,
     PLUGIN_LINK_AUTO = 'crabserver_plugin_auto_link';
   var pluginVersionBusy = false;
   function pluginLinkApproved() {
@@ -1198,8 +1199,142 @@
       }
     }
   }
+  // R35 local support journal. Only fixed event codes, bounded numeric HTTP
+  // status and local timestamps. No raw detail, URLs, file or device identity.
+  function createSupportJournal(d) {
+    var MAX=30,AGE=86400000,DEDUP=60000,MAX_BYTES=8192,rows=[],storageFailed=false;
+    var labels=Object.create(null);
+    labels.connection_online_crab='Проверка: CrabServer доступен';
+    labels.connection_online_torr='Проверка: TorrServer доступен';
+    labels.connection_unconfirmed='Проверка не подтвердила доступность сервера';
+    labels.connection_auth='Проверка: сервер запросил авторизацию';
+    labels.connection_check_ok='Ручная диагностика: соединение подтверждено';
+    labels.connection_check_unconfirmed='Ручная диагностика: соединение не подтверждено';
+    labels.connection_check_auth='Ручная диагностика: ответ об ограничении доступа';
+    labels.server_manual='Пользователь подтвердил выбор сервера в Lampa';
+    labels.server_native_manual='Принят ручной выбор из CrabServer TV';
+    labels.server_smart='Умный выбор сменил активный сервер';
+    labels.play_buffer_low_empty='Плеер: буфер меньше 1 с не менее 2 с; запас сервера 0 по замеру';
+    labels.play_buffer_low_reserve='Плеер: буфер меньше 1 с не менее 2 с, хотя сервер сообщил запас';
+    labels.play_buffer_low_unknown='Плеер: буфер меньше 1 с не менее 2 с; данных о запасе нет';
+    labels.play_buffer_recovered='Плеер снова сообщил буфер не менее 1 с и готовность данных';
+    labels.play_cache_no_response='Не получено два или более ответов на проверку статистики сервера';
+    labels.play_cache_http='На проверку статистики получен ответ HTTP';
+    labels.play_cache_invalid='Ответ не подтвердил статистику выбранного файла';
+    labels.play_cache_recovered='Получена подтверждённая статистика после сбоя проверки';
+    labels.play_browser_offline='Браузер сообщил, что он не в сети';
+    labels.play_error_network='Плеер сообщил об ошибке получения данных (код 2)';
+    labels.play_error_decode='Плеер сообщил об ошибке декодирования (код 3)';
+    labels.play_error_unsupported='Плеер сообщил о неподдерживаемом источнике (код 4)';
+    labels.play_error_other='Плеер сообщил об ошибке, причина не установлена';
+    function own(obj,k){return Object.prototype.hasOwnProperty.call(obj,k);}
+    function validTime(v){return typeof v==='number'&&isFinite(v)&&Math.floor(v)===v&&v>0&&v<=8640000000000000;}
+    function validHttp(v){return typeof v==='number'&&isFinite(v)&&Math.floor(v)===v&&v>=100&&v<=599;}
+    function compact(input,now){
+      if(!Array.isArray(input)||!validTime(now))return [];
+      var clean=[];
+      // A bounded tail, even for an injected in-memory array.
+      for(var i=Math.max(0,input.length-120);i<input.length;i++){
+        var x=input[i];if(!x||typeof x!=='object'||!own(x,'code')||!own(x,'at')||typeof x.code!=='string'||!own(labels,x.code)||!validTime(x.at)||x.at>now||now-x.at>=AGE)continue;
+        if(x.code==='play_cache_http'){
+          if(!own(x,'status')||!validHttp(x.status))continue;
+          clean.push({code:x.code,at:x.at,status:x.status});
+        }else clean.push({code:x.code,at:x.at});
+      }
+      clean.sort(function(a,b){return a.at-b.at||(a.code<b.code?-1:a.code>b.code?1:0)||(a.status||0)-(b.status||0);});
+      var kept=[],last=Object.create(null);
+      clean.forEach(function(e){var key=e.code+':'+(e.status||0);if(own(last,key)&&e.at-last[key]<DEDUP)return;last[key]=e.at;kept.push(e);});
+      return kept.slice(-MAX);
+    }
+    function write(){try{if(!storageFailed)d.write(JSON.stringify(rows));}catch(_){storageFailed=true;}}
+    function read(now){
+      rows=compact(rows,now);
+      if(storageFailed)return rows;
+      try{
+        var raw=d.read(),parsed=[];
+        if(typeof raw==='string'&&raw.length<=MAX_BYTES){try{parsed=JSON.parse(raw);}catch(_){}}
+        rows=compact(parsed,now);
+        // Sanitize any persisted inputs, including unexpected fields or old
+        // values. No untrusted value is ever used in report output.
+        if(raw!==null&&raw!==undefined&&raw!==JSON.stringify(rows))write();
+      }catch(_){storageFailed=true;}
+      return rows;
+    }
+    function record(code,status){
+      if(typeof code!=='string'||!own(labels,code)||code==='play_cache_http'&&!validHttp(status)||code!=='play_cache_http'&&status!==undefined)return false;
+      var now=d.now();if(!validTime(now))return false;
+      read(now);
+      for(var i=rows.length-1;i>=0;i--){
+        var e=rows[i];if(now-e.at>=DEDUP)break;
+        if(e.code===code&&e.status===status)return false;
+      }
+      var item={code:code,at:now};if(code==='play_cache_http')item.status=status;
+      rows=compact(rows.concat([item]),now);write();return true;
+    }
+    function clear(){
+      rows=[];
+      try{d.erase();storageFailed=false;return true;}catch(_){storageFailed=true;return false;}
+    }
+    function report(){
+      var now=d.now(),list=read(now),out=['CrabServer — локальный журнал','Последние 24 часа, не более 30 событий. Время относительно момента отчёта.','Адреса, имена файлов, ключи и данные устройств не записываются.','Причина сбоев указывается только если она подтверждена; журнал содержит наблюдения.'];
+      if(storageFailed)out.push('Локальное хранилище недоступно: показаны записи только текущей сессии.');
+      if(!list.length)out.push('Событий пока нет.');
+      else list.slice().reverse().forEach(function(e){
+        var min=Math.floor((now-e.at)/60000),time=min<1?'менее минуты назад':min+' мин назад';
+        out.push(time+' — '+labels[e.code]+(e.code==='play_cache_http'?' '+e.status:'')+'.');
+      });
+      return out.join('\n');
+    }
+    return {record:record,clear:clear,report:report};
+  }
+  var supportJournalInstance=null,supportConnectionLast='';
+  function supportJournal(){
+    if(!supportJournalInstance)supportJournalInstance=createSupportJournal({
+      now:function(){return Date.now();},
+      read:function(){return window.localStorage.getItem('crabserver_support_journal_v1');},
+      write:function(value){window.localStorage.setItem('crabserver_support_journal_v1',value);},
+      erase:function(){window.localStorage.removeItem('crabserver_support_journal_v1');}
+    });
+    return supportJournalInstance;
+  }
+  function supportJournalRecord(code,status){try{return supportJournal().record(code,status);}catch(_){return false;}}
+  function supportJournalConnection(state,kind){
+    var code=state==='online'&&kind==='CrabServer'?'connection_online_crab':state==='online'&&kind==='TorrServer'?'connection_online_torr':state==='auth'?'connection_auth':state==='offline'?'connection_unconfirmed':'';
+    if(code&&code!==supportConnectionLast){supportConnectionLast=code;supportJournalRecord(code);}
+  }
+  function supportJournalCopy(box,text){
+    function fallback(){
+      var ok=false;try{var area=element(box.find('textarea'));if(area){area.focus();area.select();if(area.setSelectionRange)area.setSelectionRange(0,text.length);if(window.document&&window.document.execCommand)ok=window.document.execCommand('copy')===true;}}catch(_){}
+      libraryNotice(ok?'Отчёт скопирован':'Выделите отчёт и скопируйте вручную');
+    }
+    try{var clip=window.navigator&&window.navigator.clipboard;if(clip&&typeof clip.writeText==='function'){Promise.resolve(clip.writeText(text)).then(function(){libraryNotice('Отчёт скопирован');},fallback);return;}}catch(_){}
+    fallback();
+  }
+  // One submenu opened only from connection diagnostics. No independent settings row.
+  function openSupportJournal(back){
+    var leave=typeof back==='function'?back:returnToSettings;
+    if(!Lampa.Modal||typeof Lampa.Modal.open!=='function'||typeof Lampa.Modal.close!=='function'||typeof window.$!=='function'){libraryNotice('Журнал недоступен в этой версии Lampa');return;}
+    var text=supportJournal().report(),box=window.$('<div style="line-height:1.45"><p>Только локальные события. Без адресов, имён файлов и ключей. Отчёт не отправляется автоматически.</p><textarea readonly spellcheck="false" style="width:100%;height:13em;font-size:.95em;word-break:break-word"></textarea></div>');
+    box.find('textarea').val(text);
+    var closed=false;
+    function close(){if(closed)return false;closed=true;Lampa.Modal.close();return true;}
+    function exit(){if(close())leave();}
+    function clearConfirm(){
+      if(!Lampa.Select||typeof Lampa.Select.show!=='function'){libraryNotice('Подтверждение очистки недоступно');return;}
+      if(!close())return;
+      Lampa.Select.show({title:'Очистить локальный журнал?',items:[{title:'Отмена',value:'no'},{title:'Очистить',value:'yes'}],onBack:function(){openSupportJournal(leave);},onSelect:function(item){
+        if(item&&item.value==='yes'){var ok=supportJournal().clear();libraryNotice(ok?'Журнал очищен':'Память сессии очищена; очистку хранилища подтвердить не удалось');}
+        openSupportJournal(leave);
+      }});
+    }
+    Lampa.Modal.open({title:'Журнал и отчёт',html:box,size:'medium',align:'center',onBack:exit,buttons:[
+      {name:'Копировать отчёт',onSelect:function(){supportJournalCopy(box,text);}},
+      {name:'Очистить журнал',onSelect:clearConfirm},{name:'Закрыть',onSelect:exit}
+    ]});
+  }
   function show(state, kind, url, detail) {
     if(state==='offline'||state==='auth'){parserAutoLast='';parserAutoRevision++;smartServerVerifiedSig='';invalidateLibraryPresence();}
+    try{if(state==='offline'&&detail!=='Поиск отменён'||(state==='online'||state==='auth')&&url===activeLibraryServer())supportJournalConnection(state,kind);}catch(_){}
     current = {
       state: state,
       kind: kind || '',
@@ -1649,6 +1784,7 @@
         }
         Lampa.Storage.set('torrserver_use_link', matched.slot);
         activateInternalClient(identity.kind, matched.url);
+        try{if(activeLibraryServer()===matched.url)supportJournalRecord('server_manual');}catch(_){}
         check(false);
       });
       return;
@@ -1697,6 +1833,7 @@
       activateInternalClient(result && result.kind ? result.kind : candidate.kind, candidate.url);
       if (candidate.source === 'companion') Lampa.Storage.set(LAST, candidate.url);
       found = null;
+      try{if(activeLibraryServer()===candidate.url)supportJournalRecord('server_manual');}catch(_){}
       check(false);
     }
     if (candidate.source === 'companion') {
@@ -2307,6 +2444,7 @@
       }
       if(!smartWriteConsent(expected))throw new Error('consent snapshot not saved');
       if(!smartServerConsent())throw new Error('consent snapshot not saved');
+      if(expected.slot!==config.slot||expected[winner.slot]!==config[winner.slot])supportJournalRecord('server_smart');
       return true;
     } catch(ignore) {
       try{rollback();}catch(ignore2){}
@@ -6585,7 +6723,7 @@ var qrcode = function() {
       var movie = e.data && e.data.movie;
       if (movie && Lampa.Select && typeof Lampa.Select.show === 'function') openDirectCard(movie, card);else openLibrary(card);
     });
-    container.append(button);
+    container.prepend(button);
   }
   var filterRevision = 0;
   function addParserSwitcher(e) {
@@ -7424,10 +7562,10 @@ var qrcode = function() {
     var old=poster.querySelector('.cs-series-panel');if(old)old.remove();
   }
   function cardInfoRestore(poster){if(!poster)return;cardInfoDropFooter(poster);var nodes=poster.querySelectorAll('.cs-card-type');for(var i=0;i<nodes.length;i++)nodes[i].remove();var hidden=poster.querySelectorAll('[data-cs-type-hidden]');for(var j=0;j<hidden.length;j++)hidden[j].removeAttribute('data-cs-type-hidden');}
-  function cardInfoHideNative(poster){var nodes=poster.querySelectorAll('.card__type,.card-type,.card__media-type');for(var i=0;i<nodes.length;i++)if(/^(?:TV|MOV|MOVIE|ФИЛЬМ|СЕРИАЛ)$/i.test(String(nodes[i].textContent||'').trim()))nodes[i].setAttribute('data-cs-type-hidden','1');}
+  function cardInfoHideNative(poster){var nodes=poster.querySelectorAll('.card__type,.card-type,.card__media-type');for(var i=0;i<nodes.length;i++)if(/^(?:TV|MOV|MOVIE|ФИЛЬМ|СЕРИАЛ)$/i.test(String(nodes[i].textContent||'').trim())){if(nodes[i].getAttribute('data-cs-type-hidden')!=='1')nodes[i].setAttribute('data-cs-type-hidden','1');}}
   function cardInfoRender(root,m,detail){
     var poster=qualityPoster(root,detail);if(!poster)return;if(!cardInfoRunning||!m){cardInfoRestore(poster);return;}
-    cardInfoHideNative(poster);var doc=window.document,type=poster.querySelector('.cs-card-type');if(!type){type=doc.createElement('div');type.className='cs-card-type';poster.appendChild(type);}var typeText=m.kind==='tv'?'Сериал':'Фильм';if(type.textContent!==typeText)type.textContent=typeText;type.setAttribute('data-cs-kind',m.kind);
+    cardInfoHideNative(poster);var doc=window.document,type=poster.querySelector('.cs-card-type');if(!type){type=doc.createElement('div');type.className='cs-card-type';poster.appendChild(type);}var typeText=m.kind==='tv'?'Сериал':'Фильм';if(type.textContent!==typeText)type.textContent=typeText;if(type.getAttribute('data-cs-kind')!==m.kind)type.setAttribute('data-cs-kind',m.kind);
     if(m.kind!=='tv'){cardInfoDropFooter(poster);return;}
     var entry=cardInfoCacheRead(m),summary=entry?entry.info:cardInfoSummary(m.raw),lines=cardInfoLines(summary),status=summary.status;
     if(!lines.length&&!status){cardInfoDropFooter(poster);return;}
@@ -7437,7 +7575,7 @@ var qrcode = function() {
     var panel=poster.__csSeriesPanel,tag=poster.__csSeriesStatus;
     if(panel&&panel.parentNode!==host){panel.remove();panel=null;delete poster.__csSeriesPanel;}
     if(tag&&(!age||tag.parentNode!==age||!status)){tag.remove();tag=null;delete poster.__csSeriesStatus;}
-    if(age&&status){if(!tag){tag=doc.createElement('span');tag.className='cs-series-state-inline';age.appendChild(tag);poster.__csSeriesStatus=tag;}if(tag.textContent!==status)tag.textContent=status;tag.setAttribute('data-cs-series-state',status==='Завершён'?'done':status==='Закрыт'?'closed':'ongoing');}
+    if(age&&status){if(!tag){tag=doc.createElement('span');tag.className='cs-series-state-inline';age.appendChild(tag);poster.__csSeriesStatus=tag;}if(tag.textContent!==status)tag.textContent=status;var tagTone=status==='Завершён'?'done':status==='Закрыт'?'closed':'ongoing';if(tag.getAttribute('data-cs-series-state')!==tagTone)tag.setAttribute('data-cs-series-state',tagTone);}
     if(!lines.length&&(!status||age)){if(panel){panel.remove();delete poster.__csSeriesPanel;}return;}
     if(!panel){panel=doc.createElement('div');panel.className='cs-series-panel';if(detail)panel.classList.add('cs-series-panel--detail');var details=detail&&host.querySelector('.full-start-new__details');if(details&&details.parentNode===host)host.insertBefore(panel,details.nextSibling);else host.appendChild(panel);poster.__csSeriesPanel=panel;}
     var signature=lines.join('|')+'|'+status+'|'+Boolean(age);
@@ -8672,6 +8810,24 @@ var qrcode = function() {
       if (row && row.parentNode) row.parentNode.removeChild(row);
       row = null;
     }
+    // Only the already eligible, opt-in player diagnostics call this; state
+    // transitions are compared in memory, and the journal gets fixed codes.
+    function journalPlayback(a,online){
+      if(typeof d.journal!=='function')return;
+      try{
+        var v=a.video,ev=a.evidence,waiting=!!v.error||!v.paused&&!v.seeking&&v.readyState<3,prev=a.journalState||{},next={};
+        if(waiting&&a.starved&&!v.error)next.buffer=a.stats&&a.stats.ahead===0?'play_buffer_low_empty':a.stats&&a.stats.ahead>0?'play_buffer_low_reserve':'play_buffer_low_unknown';
+        if(ev&&ev.kind==='no-response'&&a.noResponses>=2)next.cache='play_cache_no_response';
+        else if(ev&&ev.kind==='http'){next.cache='play_cache_http';next.status=ev.status;}
+        else if(ev&&ev.kind==='invalid-response')next.cache='play_cache_invalid';
+        if(waiting&&online===false)next.online='play_browser_offline';
+        if(v.error){var code=Number(v.error.code);if(code!==1)next.error=code===2?'play_error_network':code===3?'play_error_decode':code===4?'play_error_unsupported':'play_error_other';}
+        ['buffer','cache','online','error'].forEach(function(k){if(next[k]&&(next[k]!==prev[k]||k==='cache'&&next.status!==prev.status))d.journal(next[k],next[k]==='play_cache_http'?next.status:undefined);});
+        if(prev.buffer&&!next.buffer&&!v.error&&!v.paused&&!v.seeking&&!v.ended&&v.readyState>=3&&bufferedSeconds(v)>=1)d.journal('play_buffer_recovered');
+        if(prev.cache&&!next.cache&&ev&&ev.kind==='verified')d.journal('play_cache_recovered');
+        a.journalState=next;
+      }catch(_){}
+    }
     function paint(a) {
       if (!row || row.parentNode !== a.parent) {
         if (row && row.parentNode) row.parentNode.removeChild(row);
@@ -8680,7 +8836,8 @@ var qrcode = function() {
         row.style.cssText = 'flex-basis:100%;font-size:1.13em;opacity:.92;line-height:1.55;pointer-events:none;overflow-wrap:anywhere;white-space:normal;margin-top:.25em;';
         a.parent.appendChild(row);
       }
-      var label = describe(a.video,a.stats,a.loading,{evidence:a.evidence,noResponses:a.noResponses,starved:a.starved,online:onlineState()});
+      var online=onlineState();journalPlayback(a,online);
+      var label = describe(a.video,a.stats,a.loading,{evidence:a.evidence,noResponses:a.noResponses,starved:a.starved,online:online});
       if (row.textContent !== label) row.textContent = label;
     }
     function refresh() {
@@ -8765,6 +8922,7 @@ var qrcode = function() {
       }).filter(Boolean);},
       request:boundedRequest,now:function(){return Date.now();},
       networkOnline:function(){return window.navigator&&typeof window.navigator.onLine==='boolean'?window.navigator.onLine:null;},
+      journal:supportJournalRecord,
       setTimeout:function(fn,ms){return window.setTimeout(fn,ms);},
       clearTimeout:function(id){window.clearTimeout(id);}
     });
@@ -8998,6 +9156,7 @@ var qrcode = function() {
         check(false);
       }
     });
+    try { installConnectionDiagnostics(); } catch(ignore) {}
     Lampa.SettingsApi.addParam({
       component: COMPONENT,
       param: {name: PLUGIN_LINK_AUTO, type: 'trigger', default: true},
@@ -9250,6 +9409,114 @@ var qrcode = function() {
     if (smartRequested()) setTimeout(function () {
       runBandwidthTest(false);
     }, 5000);
+  }
+  // R35: one explicitly requested, read-only browser check of the selected
+  // local server. No discovery, alternate slot, credential or parser request.
+  var connectionDiagnostic=null;
+  function connectionSelectedAddress(){
+    var selected=activeLibraryServer();
+    if(!selected)return '';
+    try{var u=new URL(selected);return u.origin===selected&&!u.username&&!u.password&&u.pathname==='/'&&!u.search&&!u.hash?selected:'';}catch(ignore){return '';}
+  }
+  function connectionSnapshot(){
+    var config=smartServerConfig(),raw=config[config.slot],url=connectionSelectedAddress(),origin=currentWebOrigin(),player='',client='unknown',parser='unknown',profiles=[],active='',recent=0,ok=0,failed=0,parserOn=false,activeKnown=false,activeHealth='unverified';
+    try{player=String(readParser('player_torrent','')||Lampa.Storage.get('player_torrent','')||'');}catch(ignore){}
+    try{client=String(readParser('internal_torrclient',''))==='true'?'on':String(readParser('internal_torrclient',''))==='false'?'off':'unknown';}catch(ignore){}
+    try{
+      parserOn=String(readParser('parser_use',false))==='true';
+      parser=parserEnabled()?'on':parserOn?'incompatible':'off';
+      profiles=savedUserParserProfiles();
+      active=userParserUrl(readParser(nativeSlot(String(readParser('parser_use_link','one')||'one')==='two'?'two':'one').url,''));
+      activeKnown=!!active;
+      profiles.forEach(function(p){var h=parserHealth[p.url],age=h?Date.now()-h.at:-1;if(h&&h.scope===scopeRevision&&age>=0&&age<=60000){recent++;if(h.ok)ok++;else failed++;if(p.url===active)activeHealth=h.ok?'verified':'not-confirmed';}});
+    }catch(ignore){}
+    return {url:url,selected:!!raw,scope:scopeRevision,signature:JSON.stringify([config,origin,player,client,parser,profiles.map(function(p){return p.url;}),active]),
+      origin:origin,player:player==='inner'?'inner':player?'other':'unknown',client:client,auth:config.auth,parser:parser,
+      parserCount:profiles.length,parserRecent:recent,parserOK:ok,parserFailed:failed,activeKnown:activeKnown,activeHealth:activeHealth};
+  }
+  function connectionSame(s){try{var next=connectionSnapshot();return s.scope===next.scope&&s.signature===next.signature&&s.url===next.url;}catch(ignore){return false;}}
+  function connectionResult(s,r){
+    var outcome='unknown',server='Ответ не подтверждён',advice='Повторите проверку, убедитесь, что CrabServer запущен, а устройства находятся в одной домашней сети.',http=0,identity=null;
+    if(!s.url){outcome=s.selected?'unsupported-address':'no-selection';server=s.selected?'Адрес не является поддерживаемым локальным адресом':'Сервер не выбран';advice='Откройте «Выбрать сервер». Проверяются только выбранные локальные адреса, без поиска по сети.';}
+    else if(r&&r.kind==='unsupported'){outcome='unsupported-client';server='В этом клиенте нет нужного API браузерной проверки';advice='Используйте обычный статус CrabServer и проверьте соединение на другом поддерживаемом клиенте.';}
+    else if(r&&r.kind==='response'&&r.url===s.url+'/echo'&&!r.redirected&&Number.isInteger(r.status)&&r.status>=100&&r.status<=599){
+      http=r.status;
+      if(http===200&&typeof r.body==='string')identity=identify(r.body.trim());
+      if(identity){outcome='verified';server=identity.kind+' ответил на /echo (HTTP 200)';advice='Выбранный сервер отвечает. Это не проверка потока видео или источников.';}
+      else if(http===200){outcome='unknown-response';server='Получен HTTP 200, но тип сервера не подтверждён';advice='Проверьте, что выбран адрес именно CrabServer или TorrServer.';}
+      else if(http===401||http===403){outcome='access-denied';server='HTTP '+http+' — сервер ответил, доступ не подтверждён';advice='Проверьте разрешённый сайт Lampa и настройки доступа в CrabServer. Не отключайте защиту.';}
+      else {outcome='http-error';server='HTTP '+http+' — получен ответ, проверка сервера не прошла';advice='Проверьте выбранный адрес и состояние сервера. HTTP-ответ не доказывает конкретную причину сбоя.';}
+    }else if(r&&r.kind==='no-response'){
+      outcome='no-response';server='Браузер не предоставил ответа';advice='Возможны недоступность сервера, ошибка сети, TLS или ограничение браузера (CORS). Точная причина не установлена.';
+    }else {outcome='unknown-response';server='Ответ не удалось проверить';advice='Проверьте выбранный адрес. Ответ не распознан или не соответствует безопасному формату; точная причина не установлена.';}
+    var origin=s.origin?/^https:/i.test(s.origin)?'Сайт Lampa использует HTTPS':'Сайт Lampa использует HTTP':'Встроенный клиент или неизвестный origin';
+    if(outcome==='verified')origin+=' · /echo доступен из этого клиента. Другие API и воспроизведение не проверялись.';
+    else if(http)origin+=' · HTTP-ответ доступен, совместимость других API не подтверждена.';
+    else if(s.url)origin+=' · доступ из Lampa не подтверждён.';
+    if(s.url&&/^https:/i.test(s.origin)&&/^http:/i.test(s.url)&&outcome!=='verified')origin+=' HTTPS→HTTP может ограничиваться браузером; это не подтверждённая причина.';
+    if(s.url&&/^https?:\/\/(?:[a-z0-9-]+\.)*bylampa\.online\.?(?::[0-9]+)?$/i.test(s.origin)&&outcome!=='verified')advice+=' Для этого сайта проверьте совместимость с защитой CrabServer; защиту не отключайте.';
+    if(s.auth)origin+=' Авторизация включена; эта проверка не отправляет логин или пароль.';
+    try{if(typeof navigator!=='undefined'&&navigator.onLine===false)origin+=' Браузер сообщил, что он не в сети (не доказательство сбоя сервера).';}catch(ignore){}
+    var player=s.player==='inner'?'Встроенный плеер Lampa':s.player==='other'?'Внешний или другой плеер':'Тип плеера не определён';
+    player+=' · встроенный клиент торрентов: '+(s.client==='on'?'включён':s.client==='off'?'выключен':'не определён')+'. Ничего не изменено.';
+    var parser=s.parser==='on'?'Парсер включён':s.parser==='off'?'Парсер выключен':s.parser==='incompatible'?'Текущая конфигурация не поддерживает проверку':'Состояние не определено';
+    parser+=' · личных адресов: '+s.parserCount+'. '+(s.activeKnown?'Выбран адрес.':'Выбранный адрес не подтверждён.');
+    parser+=' Последняя проверка (до 60 с): '+(s.parserRecent?'доступно '+s.parserOK+', ответ не подтверждён '+s.parserFailed:'не проверено')+'.';
+    if(s.activeKnown)parser+=' Выбранный адрес: '+(s.activeHealth==='verified'?'последняя проверка успешна':s.activeHealth==='not-confirmed'?'последний ответ не подтверждён':'не проверено')+'.';
+    parser+=' Для новой проверки откройте «Мои парсеры» → «Проверить доступность». Здесь запросов к парсерам нет.';
+    return {outcome:outcome,rows:[{title:'Сервер',value:server},{title:'Доступ из Lampa',value:origin},{title:'Плеер',value:player},{title:'Парсеры',value:parser},{title:'Что проверить',value:advice}]};
+  }
+  function connectionAbort(reason){
+    var t=connectionDiagnostic;if(!t)return;
+    connectionDiagnostic=null;t.cancelled=true;
+    if(t.timer!==null){clearTimeout(t.timer);t.timer=null;}if(t.controller)try{t.controller.abort();}catch(ignore){}
+    if(reason)try{t.status.text('Проверка отменена: '+reason+'. Откройте заново.');t.body.empty();}catch(ignore){}
+  }
+  function connectionIdle(){try{return !(window.document&&window.document.hidden)&&!(Lampa.Player&&typeof Lampa.Player.opened==='function'&&Lampa.Player.opened());}catch(ignore){return false;}}
+  function openConnectionDiagnostics(cached){
+    if(!connectionIdle()||!Lampa.Modal||typeof Lampa.Modal.open!=='function'||typeof Lampa.Modal.close!=='function'||typeof window.$!=='function')return;
+    if(connectionDiagnostic)return;
+    var s=connectionSnapshot(),last=cached&&cached.snapshot&&cached.result&&connectionSame(cached.snapshot)?cached.result:null,box=window.$('<div style="line-height:1.45;word-break:break-word"></div>'),status=window.$('<div style="font-weight:bold;padding:.4em 0"></div>'),body=window.$('<div></div>');
+    box.append(status).append(body);status.text('Проверяем выбранный сервер…');
+    var t={snapshot:s,controller:null,timer:null,cancelled:false,pending:true,status:status,body:body,result:null},closed=false;
+    connectionDiagnostic=t;
+    function close(){if(closed)return false;closed=true;if(connectionDiagnostic===t)connectionAbort();Lampa.Modal.close();returnToSettings();return true;}
+    function visible(){try{var n=element(box);return (!n||typeof n.isConnected!=='boolean'||n.isConnected)&&(!Lampa.Modal.opened||Lampa.Modal.opened());}catch(ignore){return false;}}
+    function finish(r){
+      if(!t.pending||connectionDiagnostic!==t||t.cancelled||!connectionIdle()||!visible()||!connectionSame(s)){if(connectionDiagnostic===t)connectionAbort('состояние изменилось');return;}
+      t.pending=false;if(t.timer!==null){clearTimeout(t.timer);t.timer=null;}
+      // Parser data is recent stored evidence, not a new check; refresh only
+      // these display fields at completion. No URL/credential/body in the UI.
+      var out=connectionResult(connectionSnapshot(),r);renderResult(out,false);
+      if(typeof supportJournalRecord==='function')try{supportJournalRecord(out.outcome==='verified'?'connection_check_ok':out.outcome==='access-denied'?'connection_check_auth':'connection_check_unconfirmed');}catch(ignore){}
+    }
+    function renderResult(out,history){
+      t.result=out;status.text(history?'Последняя проверка (повтор не выполнялся)':'Проверка завершена');
+      out.rows.forEach(function(item){var row=window.$('<div style="padding:.45em 0;border-bottom:1px solid rgba(255,255,255,.1)"><div style="font-weight:bold"></div><div style="opacity:.85"></div></div>');row.children().eq(0).text(item.title);row.children().eq(1).text(item.value);body.append(row);});
+    }
+    var buttons=[{name:'Закрыть',onSelect:close}];
+    if(typeof openSupportJournal==='function')buttons.push({name:'Журнал и отчёт',onSelect:function(){var result=!t.cancelled&&!t.pending?t.result:null;if(close())openSupportJournal(function(){if(result&&connectionIdle()&&connectionSame(s))openConnectionDiagnostics({snapshot:s,result:result});else returnToSettings();});}});
+    try{Lampa.Modal.open({title:'Диагностика подключения',html:box,size:'medium',align:'center',onBack:close,buttons:buttons});}catch(ignore){connectionAbort();return;}
+    if(last){t.pending=false;renderResult(last,true);return;}
+    if(!s.url){finish(null);return;}
+    if(typeof AbortController!=='function'||typeof TextDecoder!=='function'||typeof fetch!=='function'){finish({kind:'unsupported'});return;}
+    try{
+      t.controller=new AbortController();
+      t.timer=setTimeout(function(){if(t.pending&&!t.cancelled){t.controller.abort();finish({kind:'no-response'});}},2100);
+      boundedRequest(s.url+'/echo','GET',null,256,t.controller.signal).then(finish,function(){finish({kind:'no-response'});});
+    }catch(ignore){finish({kind:'no-response'});}
+  }
+  function installConnectionDiagnostics(){
+    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_connection_diagnostics',type:'button'},
+      field:{name:'Диагностика подключения',description:'Проверить выбранный сервер, доступ из Lampa, плеер и состояние парсеров. Без изменения настроек.'},onChange:openConnectionDiagnostics});
+    function cancel(){connectionAbort('состояние изменилось');}
+    if(Lampa.Storage.listener&&Lampa.Storage.listener.follow)Lampa.Storage.listener.follow('change',function(e){if(e&&/^(torrserver_url|torrserver_url_two|torrserver_use_link|torrserver_auth|internal_torrclient|player_torrent|parser_use|parser_torrent_type|parser_use_link|jackett_url|jackett_url_two|crabserver_parser_url_[1-4])$/.test(String(e.name||'')))cancel();});
+    if(Lampa.Settings&&Lampa.Settings.listener&&Lampa.Settings.listener.follow){Lampa.Settings.listener.follow('close',cancel);Lampa.Settings.listener.follow('open',cancel);}
+    if(Lampa.Listener&&Lampa.Listener.follow)Lampa.Listener.follow('activity',function(e){if(e&&(e.type==='start'||e.type==='init'))cancel();});
+    if(Lampa.Player&&Lampa.Player.listener&&Lampa.Player.listener.follow)['create','start','ready','external','close','destroy'].forEach(function(e){Lampa.Player.listener.follow(e,cancel);});
+    if(Lampa.Modal&&Lampa.Modal.listener&&Lampa.Modal.listener.follow)Lampa.Modal.listener.follow('close',cancel);
+    if(window.document&&window.document.addEventListener)window.document.addEventListener('visibilitychange',function(){if(window.document.hidden)cancel();});
+    if(window.addEventListener){window.addEventListener('offline',cancel);window.addEventListener('online',cancel);}
   }
   var started = false,
     listenerAdded = false,
