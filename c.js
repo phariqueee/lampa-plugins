@@ -492,7 +492,7 @@
     selectionRecoveryTimer = null;
     selectionRecoveryState = null;
   }
-  function scheduleSelectionRecovery(delay) {
+  function scheduleSelectionRecovery(delay, resumeOnly) {
     // A mobile bridge may itself appear after Lampa initializes.
     try {
       if (!Lampa.Platform || !Lampa.Platform.is('android') ||
@@ -503,7 +503,7 @@
     if (selectionRecoveryState && selectionRecoveryState.signature === signature &&
         selectionRecoveryState.revision === revision) return;
     cancelSelectionRecovery();
-    var epoch = selectionRecoveryEpoch, deadline = Date.now() + 30000, retryDelay = 1000;
+    var epoch = selectionRecoveryEpoch, deadline = Date.now() + (resumeOnly?12000:30000), retryDelay = 1000, resumeAttempts=0;
     selectionRecoveryState = {signature:signature,revision:revision};
     function alive() {
       return epoch === selectionRecoveryEpoch && revision === scopeRevision &&
@@ -521,7 +521,9 @@
     function next() {
       if (!alive() || Date.now() >= deadline) {finish('stop');return;}
       if (!canSyncSelection() || busy || selectionBusy) {finish('retry');return;}
-      syncAppSelection(finish, alive);
+      if(resumeOnly&&lifecycleRecovery){finish('retry');return;}
+      if(resumeOnly&&++resumeAttempts>2){finish('stop');return;}
+      syncAppSelection(finish, alive, false, resumeOnly);
     }
     selectionRecoveryTimer = setTimeout(next, delay || 0);
   }
@@ -550,7 +552,7 @@
       if(signature!==foregroundSelectionSig){
         foregroundSelectionSig=signature;foregroundSelectionFence=true;foregroundSelectionFloor=null;
       }
-      if(!canSyncSelection()||busy||selectionBusy||selectionRecoveryState){schedule();return;}
+      if(!canSyncSelection()||busy||selectionBusy||selectionRecoveryState||lifecycleRecovery){schedule();return;}
       var revision=scopeRevision;
       syncAppSelection(function(){schedule();},function(){
         return canSyncSelection()&&revision===scopeRevision&&signature===selectionSignature();
@@ -559,7 +561,7 @@
     function schedule(){if(foregroundSelectionTimer===null)foregroundSelectionTimer=setTimeout(tick,15000);}
     schedule();
   }
-  function syncAppSelection(done, valid, localOnly) {
+  function syncAppSelection(done, valid, localOnly, resumeOnly) {
     done = done || function () {};
     valid = valid || function () {return true;};
     if (selectionBusy || !canSyncSelection() || !valid()) {done('retry');return;}
@@ -571,8 +573,10 @@
     function finish(result) {selectionBusy = false; done(result);}
     readAppSelection(function (selection) {
       if (!stillValid()) {finish('stop');return;}
+      if(resumeOnly&&selection){if(!selection.selection){finish('done');return;}selection=selection.selection;}
       if (!selection) {finish('retry');return;}
-      if(localOnly && !foregroundSelectionAllows(selection)){finish('done');return;}
+      if(resumeOnly && foregroundSelectionSig && signature!==foregroundSelectionSig){foregroundSelectionSig=signature;foregroundSelectionFence=true;foregroundSelectionFloor=null;}
+      if((localOnly||resumeOnly) && !foregroundSelectionAllows(selection)){finish('done');return;}
       if(localOnly && (selection.kind!=='CrabServer'||!/^http:\/\/127\.0\.0\.1:/.test(selection.url))){finish('done');return;}
       if (selectionHandled(selection)) {
         // Do not reapply a handled choice over a later manual choice. If the
@@ -585,7 +589,7 @@
             });
             return;
           }
-        }else if (selection.url === activeLibraryServer() && !busy) check(false, false, true);
+        }else if (!resumeOnly && selection.url === activeLibraryServer() && !busy) check(false, false, true);
         finish('done'); return;
       }
       // Exact read-only WebView probe is required even after native discovery.
@@ -602,6 +606,7 @@
             var committed = commitAppSelection(selection);
             if (committed) {
               if(localOnly){recordServer(result);show('online',result.kind,result.url,result.detail);}
+              else if(resumeOnly){recordServer(result);current={state:'online',kind:result.kind,url:result.url,detail:result.detail};supportJournalConnection('online',result.kind);render();}
               else check(false);
             }
             finish(committed ? 'done' : 'retry');
@@ -612,7 +617,7 @@
         if(smartModeAndroid())refreshNativeSmartMode().then(verifyLatest);
         else verifyLatest();
       });
-    });
+    }, !!resumeOnly);
   }
 
   // CrabServer plugin-link updater: fixed public stable sources only.
@@ -819,7 +824,7 @@
       chooseArtifact:chooseArtifact};
   }
 
-  var PLUGIN_RELEASE_CODE = 35,
+  var PLUGIN_RELEASE_CODE = 36,
     PLUGIN_LINK_AUTO = 'crabserver_plugin_auto_link';
   var pluginVersionBusy = false;
   function pluginLinkApproved() {
@@ -942,10 +947,10 @@
   function browserEcho(item, done) {
     var xhr,
       finished = false;
-    function end(status, text) {
+    function end(status, text, confirmed) {
       if (finished) return;
       finished = true;
-      done(status, String(text || '').replace(/^\s+|\s+$/g, ''));
+      done(status, String(text || '').replace(/^\s+|\s+$/g, ''), confirmed===true);
     }
     try {
       xhr = new XMLHttpRequest();
@@ -955,7 +960,7 @@
       var auth = configuredAuth(item);
       if (auth) xhr.setRequestHeader('Authorization', auth);
       xhr.onload = function () {
-        end(xhr.status, xhr.responseText);
+        end(xhr.status, xhr.responseText, true);
       };
       xhr.onerror = xhr.ontimeout = xhr.onabort = function () {
         end(0);
@@ -978,11 +983,11 @@
       timer,
       url = item.url + '/echo',
       headers = {};
-    function finish(status, text, fallback) {
+    function finish(status, text, fallback, confirmed) {
       if (finished) return;
       finished = true;
       clearTimeout(timer);
-      if (fallback) browserEcho(item, done);else done(status, String(text || '').replace(/^\s+|\s+$/g, ''));
+      if (fallback) browserEcho(item, done);else done(status, String(text || '').replace(/^\s+|\s+$/g, ''), confirmed===true);
     }
     function sameUrl(a, b) {
       if (a === b) return true;
@@ -1012,10 +1017,10 @@
           finish(0, '', true);
           return;
         }
-        finish(200, res.body, false);
+        finish(200, res.body, false, true);
       }, function (err) {
         var status = Number(err && (err.status || err.code));
-        if (status >= 400 && status <= 599) finish(status, '', false);else finish(0, '', true);
+        if (status >= 400 && status <= 599) finish(status, '', false, !!err&&err.status!==undefined&&Number(err.status)===status);else finish(0, '', true);
       }, null, {
         method: 'GET',
         type: 'GET',
@@ -1050,9 +1055,11 @@
     return value && (value.nodeType ? value : value[0]);
   }
   function label() {
+    if(current.lifecycleUnconfirmed)return 'CrabServer / TorrServer: связь не подтверждена';
     return (current.kind || 'CrabServer / TorrServer') + ': ' + (current.state === 'online' ? 'доступен' : current.state === 'found' ? 'найден — подключить' : current.state === 'scanning' ? 'поиск в сети…' : current.state === 'auth' ? 'нужна авторизация' : current.state === 'offline' ? 'нет связи' : 'проверка…');
   }
   function color() {
+    if(current.lifecycleUnconfirmed)return '#e5b34d';
     return current.state === 'online' ? '#25c768' : current.state === 'found' || current.state === 'scanning' ? '#e5b34d' : current.state === 'auth' ? '#e5b34d' : current.state === 'offline' ? '#ed4545' : '';
   }
   function recordServer(result) {
@@ -1159,6 +1166,7 @@
     if (remaining) searchTimer = setTimeout(renderSearchControl, 1000);
   }
   function detailStatus(status) {
+    if(status.lifecycleUnconfirmed)return {name:'CrabServer / TorrServer: связь не подтверждена',description:status.detail};
     return {
       name: (status.kind || 'CrabServer') + ': ' + (status.state === 'online' || status.state === 'found' ? 'доступен' : status.state === 'offline' ? 'недоступен' : status.state === 'auth' ? 'нужна авторизация' : 'проверка…'),
       description: (status.url ? status.url : '') + (status.state === 'found' ? ' · ещё не выбран' : '') + (status.state === 'offline' && status.detail ? ' · ' + status.detail : '') + smartServerExplanation(status)
@@ -1334,6 +1342,7 @@
   }
   function show(state, kind, url, detail) {
     if(state==='offline'||state==='auth'){parserAutoLast='';parserAutoRevision++;smartServerVerifiedSig='';invalidateLibraryPresence();}
+    if(state==='online'&&url===activeLibraryServer())compatibilityReset();
     try{if(state==='offline'&&detail!=='Поиск отменён'||(state==='online'||state==='auth')&&url===activeLibraryServer())supportJournalConnection(state,kind);}catch(_){}
     current = {
       state: state,
@@ -1450,7 +1459,7 @@
     show('checking');
     var list = addresses(),
       i = 0,
-      auth = null;
+      auth = null, compatibilitySignature=selectionSignature();
     function fail(detail) {
       busy = false;
       if (auth) show('auth', '', auth, detail || '');else show('offline', '', '', detail || '');
@@ -1517,7 +1526,8 @@
         return;
       }
       var item = list[i++];
-      getEcho(item, function (status, text) {
+      getEcho(item, function (status, text, confirmed) {
+        if(item.configured&&item.url===activeLibraryServer()&&compatibilitySignature===selectionSignature())compatibilityObserve(status,confirmed);
         var identity = status === 200 && identify(text);
         if (identity) {
           busy = false;
@@ -1560,7 +1570,7 @@
     servers = [];
     var list = addresses(),
       i = 0,
-      primaryOnline = null;
+      primaryOnline = null, compatibilitySignature=selectionSignature();
     var revision = scopeRevision,
       cancelled = false;
     function done(note) {
@@ -1602,8 +1612,9 @@
         return;
       }
       var item = list[i++];
-      getEcho(item, function (status, text) {
+      getEcho(item, function (status, text, confirmed) {
         if (!alive()) return;
+        if(item.configured&&item.url===activeLibraryServer()&&compatibilitySignature===selectionSignature())compatibilityObserve(status,confirmed);
         var identity = status === 200 && identify(text);
         if (identity) {
           var result = {
@@ -7287,40 +7298,43 @@ var qrcode = function() {
     var primary=/^(?:8K|4K|2K|QHD|UHD|FHD|HD|SD|4320P|2160P|1440P|1080[PI]|720[PI]|576[PI]|480[PI]|CAMRIP|HDCAM|CAM|HDTS|TS|TELESYNC|HDTC|TC|TC\/SCR|WEB-DL|WEBRIP|BLURAY|BDRIP|REMUX|HDTV|DVD(?:RIP)?)$/i;
     return parts.some(function(x){return primary.test(x);})&&parts.every(function(x){return primary.test(x)||/^(?:HDR10|HDR|DV|HEVC|H264|H265|AV1|10BIT)$/i.test(x);});
   }
-  function qualitySuppress(root, hide) {
-    if (!root || !root.querySelectorAll) return;
-    var existing = root.querySelectorAll('[data-cs-quality-hidden]');
-    if (!hide) { for(var x=0;x<existing.length;x++) existing[x].removeAttribute('data-cs-quality-hidden'); return; }
-    var nodes=root.querySelectorAll('.card__quality,.card__quality-badge,.card-quality,.quality-badge,.quality,[data-quality-badge], [class*="quality"], .badge, div, span');
-    for(var i=0;i<nodes.length;i++) {
-      var n=nodes[i];
-      if (n.classList && n.classList.contains('cs-quality-badge')) continue;
-      if (n.closest && n.closest('.cs-quality-badge')) continue;
-      // Do not conceal controls, whole cards or unrelated plugin features.
-      if (n.matches && n.matches('button,a,input,select,.selector,.card__view,.full-start-new__poster,.full-start__poster')) continue;
-      if (n.querySelector && n.querySelector('button,a,input,select,.selector')) continue;
-      var known=n.matches&&n.matches('.card__quality,.card__quality-badge,.card-quality,.quality-badge,.quality,[data-quality-badge],[class*="quality"],.badge');
-      // Only a quality-shaped label needs a style lookup. Most poster descendants
-      // are images, placeholders or unrelated metadata; never force layout for them.
-      var nativeQuality=n.classList&&n.classList.contains('card__quality'), isQuality=nativeQuality||qualityBadgeText(n.textContent);
-      if(!isQuality)continue;
-      var floating=false;if(!known&&!nativeQuality)try{floating=window.getComputedStyle&&window.getComputedStyle(n).position==='absolute';}catch(ignore){}
-      if((nativeQuality||known||floating)&&(!n.getAttribute||n.getAttribute('data-cs-quality-hidden')!=='1'))n.setAttribute('data-cs-quality-hidden','1');
+  // Resolution coexistence: explicit semantic badges are evidence of an
+  // existing quality display, never evidence of another plugin's identity.
+  var qualityOwnerToken={},qualityStyleToken="q"+Math.random().toString(36).slice(2), QUALITY_BADGE_SELECTOR='.card__quality,.card__quality-badge,[data-quality-badge]';
+  function qualityOwnedNode(node){return !!node&&node.__csR36QualityOwner===qualityOwnerToken;}
+  function qualityOwnedTree(node){for(var n=node;n;n=n.parentNode)if(qualityOwnedNode(n))return true;return false;}
+  function qualityForeign(poster){
+    if(!poster||!poster.querySelectorAll)return false;
+    var nodes=poster.querySelectorAll(QUALITY_BADGE_SELECTOR);
+    for(var i=0;i<nodes.length;i++){
+      var n=nodes[i];if(qualityOwnedTree(n))continue;
+      if(n.matches&&n.matches('button,a,input,select,.selector')||n.querySelector&&n.querySelector('button,a,input,select,.selector'))continue;
+      if(qualityBadgeText(n.textContent))return true;
     }
+    return false;
   }
+  function qualityForeignCached(poster,movie){
+    if(!poster)return false;
+    var old=poster.__csR36QualityRenderState;
+    if(!qualityMutation||!old||old.owner!==qualityOwnerToken||old.key!==movie.key||poster.__csR36QualityDirty){
+      old={owner:qualityOwnerToken,key:movie.key,foreign:qualityForeign(poster)};poster.__csR36QualityRenderState=old;delete poster.__csR36QualityDirty;
+    }
+    return old.foreign;
+  }
+  function qualityOwnBadge(poster){var badge=poster&&poster.__csR36QualityBadge;return qualityOwnedNode(badge)&&badge.parentNode===poster?badge:null;}
+  function qualityPristine(badge){return qualityOwnedNode(badge)&&!(badge.children&&badge.children.length)&&!(badge.childNodes&&badge.childNodes.length>1)&&String(badge.textContent||'')===String(badge.__csR36QualityText||'');}
+  function qualityDropBadge(poster){if(!poster)return;var badge=qualityOwnBadge(poster);if(badge&&!qualityPristine(badge))return;if(badge)badge.remove();delete poster.__csR36QualityBadge;}
+  function qualityDropPoster(poster){if(!poster)return;qualityDropBadge(poster);if(poster.__csR36QualityRenderState&&poster.__csR36QualityRenderState.owner===qualityOwnerToken)delete poster.__csR36QualityRenderState;delete poster.__csR36QualityDirty;}
   function qualityPoster(root, detail) {return root && root.querySelector && root.querySelector(detail ? '.full-start-new__poster,.full-start__poster' : '.card__view');}
   function qualityRender(root,movie,detail) {
     var poster=qualityPoster(root,detail);if(!poster)return;
-    var badge=poster.querySelector('.cs-quality-badge');
-    if (!qualityRunning) {if(badge)badge.remove();qualitySuppress(poster,false);delete poster.__csQualityRenderState;delete poster.__csQualityDirty;return;}
-    var cached=qualityLookup(movie), result=cached&&cached.best,hide=!movie.serial||!!result,previous=poster.__csQualityRenderState;
-    // Re-scan foreign badges when the rendered identity/hide policy changes or
-    // the poster actually gained foreign content. Without MutationObserver, retain
-    // the previous every-sweep fallback. The own badge is independently repaired.
-    if(!qualityMutation||!previous||previous.key!==movie.key||previous.hide!==hide||poster.__csQualityDirty){qualitySuppress(poster,hide);poster.__csQualityRenderState={key:movie.key,hide:hide};delete poster.__csQualityDirty;}
-    if(!result){if(badge)badge.remove();return;}
-    if(!badge){badge=window.document.createElement('div');badge.className='cs-quality-badge';poster.appendChild(badge);}
-    var text=result.label+(result.verified?' ✓':'')+(result.episode?' · '+result.episode:'');if(badge.textContent!==text)badge.textContent=text;
+    var badge=qualityOwnBadge(poster);
+    if(!qualityRunning){qualityDropPoster(poster);return;}
+    var cached=qualityLookup(movie),result=cached&&cached.best;
+    if(qualityForeignCached(poster,movie)||!result){qualityDropBadge(poster);return;}
+    if(badge&&!qualityPristine(badge))return;
+    if(!badge){badge=window.document.createElement('div');badge.className='cs-quality-badge';badge.__csR36QualityOwner=qualityOwnerToken;badge.setAttribute('data-cs-quality-owner','r36');badge.setAttribute('data-cs-quality-scope',qualityStyleToken);poster.appendChild(badge);poster.__csR36QualityBadge=badge;}
+    var text=result.label+(result.verified?' ✓':'')+(result.episode?' · '+result.episode:'');if(badge.textContent!==text)badge.textContent=text;badge.__csR36QualityText=text;
     var tone=result.camera?'camera':result.label==='4K'||result.label==='8K'?'high':'normal';
     if(!badge.getAttribute||badge.getAttribute('data-cs-quality-tone')!==tone)badge.setAttribute('data-cs-quality-tone',tone);
     var hint=(result.episode?'Проверен отдельный эпизод '+result.episode+': ':'Найдена версия: ')+result.label+(result.type && result.type!==result.label?' · '+result.type:'')+' · '+(result.verified?'разрешение подтверждено MediaInfo':'по маркировке раздачи');
@@ -7347,7 +7361,7 @@ var qrcode = function() {
     return c.__csQualityPriorityValue;
   }
   function qualityPriorityNow(c) {
-    if(!qualityConnected(c.node))return 0;
+    if(!qualityConnected(c.node)||qualityForeignCached(qualityPoster(c.node,!!c.detail),c.movie))return 0;
     if(c.detail)return 3;
     var r=c.node.getBoundingClientRect&&c.node.getBoundingClientRect(), near=qualityParallelism()===2?160:0;
     if(r&&r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.top<window.innerHeight&&r.left<window.innerWidth)return 2;
@@ -7419,28 +7433,28 @@ var qrcode = function() {
     var c=node.__csQualityCard, unsupported=node.classList.contains('card--collection')||node.classList.contains('card--category')||node.classList.contains('card-episode');
     var m=unsupported?null:qualityMovie(node.card_data);
     if(!m||!qualityPoster(node,false)){
-      if(c){if(qualityObserver)qualityObserver.unobserve(node);qualityCards=qualityCards.filter(function(x){return x!==c;});delete node.__csQualityCard;var poster=qualityPoster(node,false);if(poster){var badge=poster.querySelector('.cs-quality-badge');if(badge)badge.remove();qualitySuppress(poster,false);delete poster.__csQualityRenderState;delete poster.__csQualityDirty;}}
+      if(c){if(qualityObserver)qualityObserver.unobserve(node);qualityCards=qualityCards.filter(function(x){return x!==c;});delete node.__csQualityCard;var poster=qualityPoster(node,false);qualityDropPoster(poster);}
       return;
     }
     if(c&&c.movie.key!==m.key){if(qualityObserver)qualityObserver.unobserve(node);qualityCards=qualityCards.filter(function(x){return x!==c;});c=null;}
-    if(!c){c={node:node,movie:m,visible:false};node.__csQualityCard=c;qualityCards.push(c);var poster=qualityPoster(node,false);if(poster)poster.__csQualityDirty=true;if(qualityObserver)qualityObserver.observe(node);}
+    if(!c){c={node:node,movie:m,visible:false};node.__csQualityCard=c;qualityCards.push(c);var poster=qualityPoster(node,false);if(poster)poster.__csR36QualityDirty=true;if(qualityObserver)qualityObserver.observe(node);}
     qualityRender(node,m,false);
   }
   function qualitySweep() {return qualityPriorityBatch(qualitySweepNow);}
   function qualitySweepNow() {
     if(!qualityRunning)return;qualityTrackScope();
-    qualityCards=qualityCards.filter(function(c){if(qualityConnected(c.node))return true;if(qualityObserver)qualityObserver.unobserve(c.node);var poster=qualityPoster(c.node,false);if(poster){var badge=poster.querySelector('.cs-quality-badge');if(badge)badge.remove();qualitySuppress(poster,false);delete poster.__csQualityRenderState;delete poster.__csQualityDirty;}delete c.node.__csQualityCard;return false;});
+    qualityCards=qualityCards.filter(function(c){if(qualityConnected(c.node))return true;if(qualityObserver)qualityObserver.unobserve(c.node);var poster=qualityPoster(c.node,false);qualityDropPoster(poster);delete c.node.__csQualityCard;return false;});
     var doc=window.document,nodes=doc.querySelectorAll('.card');for(var i=0;i<nodes.length;i++)qualityInspect(nodes[i]);
     // Register the whole card set before building per-pass key priorities, so a
     // newly recycled duplicate cannot make the key's priority artificially low.
     qualityCards.forEach(qualityEnqueue);
     qualityQueue=qualityQueue.filter(function(m){return qualityRelevant(m)&&!qualityLookup(m);});
     qualityJobs.slice().forEach(function(j){if(!qualityRelevant(j.movie))j.cancel();});
-    if(qualityDetail&&qualityVisible(qualityDetail)){qualityRender(qualityDetail.node,qualityDetail.movie,true);qualityEnqueue(qualityDetail);}
+    if(qualityDetail&&qualityConnected(qualityDetail.node)){qualityRender(qualityDetail.node,qualityDetail.movie,true);qualityEnqueue(qualityDetail);}
     qualitySchedule();
   }
   function qualityDeferSweep(){if(!qualityRunning||qualitySweepTimer)return;qualitySweepTimer=setTimeout(function(){qualitySweepTimer=null;qualitySweep();},qualityParallelism()===1?180:65);}
-  function qualityFull(e){if(!qualityRunning||!e||e.type!=='complite'||!e.data||!e.data.movie)return;var m=qualityMovie(e.data.movie),root=element(e.body);qualityDetail=m&&root?{movie:m,node:root,detail:true}:null;qualityDeferSweep();}
+  function qualityFull(e){if(!qualityRunning||!e||e.type!=='complite'||!e.data||!e.data.movie)return;var m=qualityMovie(e.data.movie),root=element(e.body);if(qualityDetail&&qualityDetail.node!==root)qualityDropPoster(qualityPoster(qualityDetail.node,true));qualityDetail=m&&root?{movie:m,node:root,detail:true}:null;qualityDeferSweep();}
   function qualityObserveRelease(e){
     if(!qualityRunning||!e||e.type!=='render'||!e.element)return;
     try{var a=Lampa.Activity.active(),m=a&&a.component==='torrents'&&!a.from_search&&qualityMovie(a.movie); if(!m||m.serial)return;qualityTrackScope();
@@ -7484,20 +7498,19 @@ var qrcode = function() {
     if(qualityObserver){qualityObserver.disconnect();qualityObserver=null;}if(qualityMutation){qualityMutation.disconnect();qualityMutation=null;}
     qualityCards.forEach(function(c){qualityRender(c.node,c.movie,false);delete c.node.__csQualityCard;});qualityCards=[];
     if(qualityDetail){qualityRender(qualityDetail.node,qualityDetail.movie,true);qualityDetail=null;}
-    if(window.document&&window.document.querySelectorAll){var all=window.document.querySelectorAll('[data-cs-quality-hidden],.cs-quality-badge');for(var i=0;i<all.length;i++){if(all[i].classList.contains('cs-quality-badge'))all[i].remove();else all[i].removeAttribute('data-cs-quality-hidden');}}
   }
   function qualityStart(){
     if(!qualityEnabled()){qualityStop();return;}if(qualityRunning){qualityDeferSweep();return;}
     var doc=window.document;if(!doc||!doc.body||!doc.querySelectorAll)return;
     qualityRunning=true;
-    if(!doc.getElementById('cs-quality-style')){var style=doc.createElement('style');style.id='cs-quality-style';style.textContent='[data-cs-quality-hidden="1"]{display:none!important}.cs-quality-badge{box-sizing:border-box;position:absolute;top:.42em;right:.42em;z-index:4;pointer-events:none;border-radius:.5em;padding:.31em .49em;font-size:.92em;line-height:1.15;font-weight:800;letter-spacing:.035em;text-shadow:0 1px 2px #0008;color:#b8e4ff;background:rgba(13,20,33,.90);border:1px solid #a6d9ff99;box-shadow:0 2px 6px #0009;white-space:nowrap}.cs-quality-badge[data-cs-quality-tone="high"]{border-color:#83edb4b5;color:#98f7bf}.cs-quality-badge[data-cs-quality-tone="camera"]{border-color:#ff7f8ab5;color:#ff9ea6}';(doc.head||doc.body).appendChild(style);}
+    if(!doc.getElementById('cs-quality-r36-owned-style')){var style=doc.createElement('style');style.id='cs-quality-r36-owned-style';style.textContent='.cs-quality-badge[data-cs-quality-owner="r36"]{box-sizing:border-box;position:absolute;top:.42em;right:.42em;z-index:4;pointer-events:none;border-radius:.5em;padding:.31em .49em;font-size:.92em;line-height:1.15;font-weight:800;letter-spacing:.035em;text-shadow:0 1px 2px #0008;color:#b8e4ff;background:rgba(13,20,33,.90);border:1px solid #a6d9ff99;box-shadow:0 2px 6px #0009;white-space:nowrap}.cs-quality-badge[data-cs-quality-owner="r36"][data-cs-quality-tone="high"]{border-color:#83edb4b5;color:#98f7bf}.cs-quality-badge[data-cs-quality-owner="r36"][data-cs-quality-tone="camera"]{border-color:#ff7f8ab5;color:#ff9ea6}';style.textContent=style.textContent.split('[data-cs-quality-owner="r36"]').join('[data-cs-quality-scope="'+qualityStyleToken+'"]');(doc.head||doc.body).appendChild(style);}
     if(typeof window.IntersectionObserver==='function')qualityObserver=new window.IntersectionObserver(function(entries){entries.forEach(function(e){var c=e.target.__csQualityCard;if(!c)return;c.visible=e.isIntersecting&&e.intersectionRatio>=.2;if(e.isIntersecting){qualityRender(c.node,c.movie,false);qualityPriorityBatch(function(){qualityEnqueue(c);});}});qualitySchedule();},{threshold:[0,.2],rootMargin:qualityParallelism()===2?'160px':'0px'});
-    if(typeof window.MutationObserver==='function'){qualityMutation=new window.MutationObserver(function(records){var relevant=false;records.forEach(function(r){var target=r.target;if(target&&target.closest&&target.closest('.cs-quality-badge'))return;var posterTarget=target&&target.closest&&target.closest('.card__view,.full-start-new__poster,.full-start__poster');for(var i=0;i<r.addedNodes.length;i++){var n=r.addedNodes[i];if(n.nodeType!==1){if(posterTarget){relevant=true;posterTarget.__csQualityDirty=true;}continue;}if(n.classList&&n.classList.contains('cs-quality-badge'))continue;if(n.matches&&n.matches('.card,[class*="quality"]')||n.querySelector&&n.querySelector('.card,[class*="quality"]')||posterTarget){relevant=true;if(posterTarget)posterTarget.__csQualityDirty=true;}}if(r.removedNodes.length)for(var j=0;j<r.removedNodes.length;j++){var x=r.removedNodes[j];if(x.nodeType===1&&(x.matches&&x.matches('.card')||x.querySelector&&x.querySelector('.card')))relevant=true;}});if(relevant)qualityDeferSweep();});qualityMutation.observe(doc.body,{childList:true,subtree:true});}
+    if(typeof window.MutationObserver==='function'){qualityMutation=new window.MutationObserver(function(records){var relevant=false;records.forEach(function(r){var target=r.target;if(qualityOwnedTree(target))return;var posterTarget=target&&target.closest&&target.closest('.card__view,.full-start-new__poster,.full-start__poster');function changed(n){if(qualityOwnedTree(n))return;if(posterTarget){relevant=true;posterTarget.__csR36QualityDirty=true;return;}if(n.nodeType===1&&(n.matches&&n.matches('.card')||n.querySelector&&n.querySelector('.card')))relevant=true;}for(var i=0;i<r.addedNodes.length;i++)changed(r.addedNodes[i]);for(var j=0;j<r.removedNodes.length;j++)changed(r.removedNodes[j]);});if(relevant)qualityDeferSweep();});qualityMutation.observe(doc.body,{childList:true,subtree:true});}
     qualitySweep();
   }
   function qualityChanged(){if(qualityEnabled()){qualityStart();qualityDeferSweep();}else qualityStop();}
   function qualitySettings(){
-    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:QUALITY_KEY,type:'trigger',default:false},field:{name:'Отображать качество на карточках',description:'По маркировке доступных раздач из выбранного личного парсера. CAMRip/TS красным; штатные и распознанные дубли скрываются. Видимые карточки в приоритете. Для сериалов — последняя проверенная локальная серия (SxxExx), не качество всего сериала.'},onChange:qualityChanged});
+    Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:QUALITY_KEY,type:'trigger',default:false},field:{name:'Отображать качество на карточках',description:'По маркировке доступных раздач из выбранного личного парсера. CAMRip/TS красным; если уже есть явная плашка качества, свою не показываем. Видимые карточки в приоритете. Для сериалов — последняя проверенная локальная серия (SxxExx), не качество всего сериала.'},onChange:qualityChanged});
     if(Lampa.Storage.listener&&Lampa.Storage.listener.follow)Lampa.Storage.listener.follow('change',function(e){if(!e)return;var name=String(e.name||'');if(name===QUALITY_KEY)qualityChanged();else if(/^crabserver_parser_url_[1-4]$|^parser_use_link$|^parser_use$|^parser_torrent_type$|^jackett_url(?:_two)?$|^jackett_key(?:_two)?$/.test(name)&&qualityRunning){qualityTrackScope();qualityDeferSweep();}});
     if(Lampa.Listener&&Lampa.Listener.follow){Lampa.Listener.follow('full',qualityFull);Lampa.Listener.follow('torrent',qualityObserveRelease);Lampa.Listener.follow('torrent_file',qualityObserveFile);Lampa.Listener.follow('activity',function(){qualityDeferSweep();});}
     if(Lampa.Settings&&Lampa.Settings.listener)Lampa.Settings.listener.follow('close',qualityDeferSweep);
@@ -7555,31 +7568,45 @@ var qrcode = function() {
       lines.push(line);
     }return lines;
   }
+  var cardInfoOwnerToken={},cardInfoStyleToken="i"+Math.random().toString(36).slice(2), CARD_TYPE_SELECTOR='.card__type,.card__media-type,[data-card-media-type]';
+  function cardInfoOwned(n){return !!n&&n.__csR36InfoOwner===cardInfoOwnerToken;}
+  function cardInfoMark(n){n.__csR36InfoOwner=cardInfoOwnerToken;n.__csR36InfoText="";n.setAttribute('data-cs-info-owned','r36');n.setAttribute('data-cs-info-scope',cardInfoStyleToken);return n;}
+  function cardInfoOwnedTree(node){for(var n=node;n;n=n.parentNode)if(cardInfoOwned(n)||(typeof qualityOwnedNode==='function'&&qualityOwnedNode(n)))return true;return false;}
+  function cardInfoTypePresent(poster){
+    var nodes=poster.querySelectorAll(CARD_TYPE_SELECTOR);
+    for(var i=0;i<nodes.length;i++){var n=nodes[i];if(cardInfoOwnedTree(n))continue;if(n.matches&&n.matches('button,a,input,select,.selector')||n.querySelector&&n.querySelector('button,a,input,select,.selector'))continue;if(/^(?:TV|MOV|MOVIE|ФИЛЬМ|СЕРИАЛ)$/i.test(String(n.textContent||'').trim()))return true;}
+    return false;
+  }
+  function cardInfoPristine(n){if(!cardInfoOwned(n))return false;var children=n.children||[],nodes=n.childNodes;if(!children.length)return !(nodes&&nodes.length>1)&&String(n.textContent||'')===String(n.__csR36InfoText||'');if(nodes)for(var j=0;j<nodes.length;j++)if(nodes[j].nodeType!==1)return false;for(var i=0;i<children.length;i++)if(!cardInfoPristine(children[i]))return false;return true;}
+  function cardInfoWriteText(n,text){if(!cardInfoPristine(n))return;if(n.textContent!==text)n.textContent=text;n.__csR36InfoText=text;}
   function cardInfoDropFooter(poster){
     if(!poster)return;
-    if(poster.__csSeriesPanel){poster.__csSeriesPanel.remove();delete poster.__csSeriesPanel;}
-    if(poster.__csSeriesStatus){poster.__csSeriesStatus.remove();delete poster.__csSeriesStatus;}
-    var old=poster.querySelector('.cs-series-panel');if(old)old.remove();
+    if(cardInfoPristine(poster.__csR36SeriesPanel)){poster.__csR36SeriesPanel.remove();delete poster.__csR36SeriesPanel;}
+    if(cardInfoPristine(poster.__csR36SeriesStatus)){poster.__csR36SeriesStatus.remove();delete poster.__csR36SeriesStatus;}
   }
-  function cardInfoRestore(poster){if(!poster)return;cardInfoDropFooter(poster);var nodes=poster.querySelectorAll('.cs-card-type');for(var i=0;i<nodes.length;i++)nodes[i].remove();var hidden=poster.querySelectorAll('[data-cs-type-hidden]');for(var j=0;j<hidden.length;j++)hidden[j].removeAttribute('data-cs-type-hidden');}
-  function cardInfoHideNative(poster){var nodes=poster.querySelectorAll('.card__type,.card-type,.card__media-type');for(var i=0;i<nodes.length;i++)if(/^(?:TV|MOV|MOVIE|ФИЛЬМ|СЕРИАЛ)$/i.test(String(nodes[i].textContent||'').trim())){if(nodes[i].getAttribute('data-cs-type-hidden')!=='1')nodes[i].setAttribute('data-cs-type-hidden','1');}}
+  function cardInfoDropType(poster){var type=poster&&poster.__csR36TypeBadge;if(cardInfoOwned(type)&&type.parentNode===poster){if(!cardInfoPristine(type))return;type.remove();}if(poster)delete poster.__csR36TypeBadge;}
+  function cardInfoRestore(poster){if(!poster)return;cardInfoDropFooter(poster);cardInfoDropType(poster);}
   function cardInfoRender(root,m,detail){
     var poster=qualityPoster(root,detail);if(!poster)return;if(!cardInfoRunning||!m){cardInfoRestore(poster);return;}
-    cardInfoHideNative(poster);var doc=window.document,type=poster.querySelector('.cs-card-type');if(!type){type=doc.createElement('div');type.className='cs-card-type';poster.appendChild(type);}var typeText=m.kind==='tv'?'Сериал':'Фильм';if(type.textContent!==typeText)type.textContent=typeText;if(type.getAttribute('data-cs-kind')!==m.kind)type.setAttribute('data-cs-kind',m.kind);
+    var doc=window.document,type=poster.__csR36TypeBadge;
+    if(cardInfoTypePresent(poster))cardInfoDropType(poster);else{
+      if(!cardInfoOwned(type)||type.parentNode!==poster){type=cardInfoMark(doc.createElement('div'));type.className='cs-card-type';poster.appendChild(type);poster.__csR36TypeBadge=type;}
+      if(cardInfoPristine(type)){var typeText=m.kind==='tv'?'Сериал':'Фильм';cardInfoWriteText(type,typeText);if(type.getAttribute('data-cs-kind')!==m.kind)type.setAttribute('data-cs-kind',m.kind);}
+    }
     if(m.kind!=='tv'){cardInfoDropFooter(poster);return;}
     var entry=cardInfoCacheRead(m),summary=entry?entry.info:cardInfoSummary(m.raw),lines=cardInfoLines(summary),status=summary.status;
     if(!lines.length&&!status){cardInfoDropFooter(poster);return;}
     // List: footer after the existing title and year; details: in the text column, never over the artwork.
     var host=detail&&root.querySelector('.full-start-new__right,.full-start__right,.files__info')||(!detail?root:poster.parentNode),age=!detail&&root.querySelector('.card__age');
     if(!host||host===poster||poster.contains(host))return;
-    var panel=poster.__csSeriesPanel,tag=poster.__csSeriesStatus;
-    if(panel&&panel.parentNode!==host){panel.remove();panel=null;delete poster.__csSeriesPanel;}
-    if(tag&&(!age||tag.parentNode!==age||!status)){tag.remove();tag=null;delete poster.__csSeriesStatus;}
-    if(age&&status){if(!tag){tag=doc.createElement('span');tag.className='cs-series-state-inline';age.appendChild(tag);poster.__csSeriesStatus=tag;}if(tag.textContent!==status)tag.textContent=status;var tagTone=status==='Завершён'?'done':status==='Закрыт'?'closed':'ongoing';if(tag.getAttribute('data-cs-series-state')!==tagTone)tag.setAttribute('data-cs-series-state',tagTone);}
-    if(!lines.length&&(!status||age)){if(panel){panel.remove();delete poster.__csSeriesPanel;}return;}
-    if(!panel){panel=doc.createElement('div');panel.className='cs-series-panel';if(detail)panel.classList.add('cs-series-panel--detail');var details=detail&&host.querySelector('.full-start-new__details');if(details&&details.parentNode===host)host.insertBefore(panel,details.nextSibling);else host.appendChild(panel);poster.__csSeriesPanel=panel;}
+    var panel=cardInfoOwned(poster.__csR36SeriesPanel)?poster.__csR36SeriesPanel:null,tag=cardInfoOwned(poster.__csR36SeriesStatus)?poster.__csR36SeriesStatus:null;
+    if(panel&&panel.parentNode!==host){if(!cardInfoPristine(panel))return;panel.remove();panel=null;delete poster.__csR36SeriesPanel;}
+    if(tag&&(!age||tag.parentNode!==age||!status)){if(!cardInfoPristine(tag))return;tag.remove();tag=null;delete poster.__csR36SeriesStatus;}
+    if(age&&status){if(!tag){tag=cardInfoMark(doc.createElement('span'));tag.className='cs-series-state-inline';age.appendChild(tag);poster.__csR36SeriesStatus=tag;}cardInfoWriteText(tag,status);var tagTone=status==='Завершён'?'done':status==='Закрыт'?'closed':'ongoing';if(tag.getAttribute('data-cs-series-state')!==tagTone)tag.setAttribute('data-cs-series-state',tagTone);}
+    if(!lines.length&&(!status||age)){if(panel){if(!cardInfoPristine(panel))return;panel.remove();delete poster.__csR36SeriesPanel;}return;}
+    if(!panel){panel=cardInfoMark(doc.createElement('div'));panel.className='cs-series-panel';if(detail)panel.classList.add('cs-series-panel--detail');var details=detail&&host.querySelector('.full-start-new__details');if(details&&details.parentNode===host)host.insertBefore(panel,details.nextSibling);else host.appendChild(panel);poster.__csR36SeriesPanel=panel;}
     var signature=lines.join('|')+'|'+status+'|'+Boolean(age);
-    if(panel.getAttribute('data-cs-signature')!==signature){panel.setAttribute('data-cs-signature',signature);panel.textContent='';if(status&&!age){var state=doc.createElement('div');state.className='cs-series-state';state.textContent=status;state.setAttribute('data-cs-series-state',status==='Завершён'?'done':status==='Закрыт'?'closed':'ongoing');panel.appendChild(state);}lines.forEach(function(line){var el=doc.createElement('div');el.className='cs-series-line';el.textContent=line;panel.appendChild(el);});panel.setAttribute('title',lines.join(' · ')+(status?' · '+status:'')+' · данные каталога');panel.setAttribute('aria-label',panel.getAttribute('title'));}
+    if(panel.getAttribute('data-cs-signature')!==signature&&cardInfoPristine(panel)){panel.setAttribute('data-cs-signature',signature);panel.textContent='';if(status&&!age){var state=cardInfoMark(doc.createElement('div'));state.className='cs-series-state';cardInfoWriteText(state,status);state.setAttribute('data-cs-series-state',status==='Завершён'?'done':status==='Закрыт'?'closed':'ongoing');panel.appendChild(state);}lines.forEach(function(line){var el=cardInfoMark(doc.createElement('div'));el.className='cs-series-line';cardInfoWriteText(el,line);panel.appendChild(el);});panel.setAttribute('title',lines.join(' · ')+(status?' · '+status:'')+' · данные каталога');panel.setAttribute('aria-label',panel.getAttribute('title'));}
   }
   function cardInfoVisible(c){if(!c||!qualityConnected(c.node))return false;if(c.detail)return true;if(cardInfoObserver)return !!c.visible;var r=c.node.getBoundingClientRect&&c.node.getBoundingClientRect();return !!(r&&r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.top<window.innerHeight&&r.left<window.innerWidth);}
   function cardInfoRelevant(m){return cardInfoCards.some(function(c){return c.movie.key===m.key&&cardInfoVisible(c);})||!!(cardInfoDetail&&cardInfoDetail.movie.key===m.key&&cardInfoVisible(cardInfoDetail));}
@@ -7619,14 +7646,14 @@ var qrcode = function() {
     if(!c){c={node:node,movie:m,visible:false};node.__csCardInfo=c;cardInfoCards.push(c);if(cardInfoObserver)cardInfoObserver.observe(node);}else c.movie=m;
     cardInfoRender(node,m,false);if(cardInfoVisible(c))cardInfoEnqueue(c);
   }
-  function cardInfoSweep(){if(!cardInfoRunning)return;cardInfoCards=cardInfoCards.filter(function(c){if(qualityConnected(c.node))return true;if(cardInfoObserver)cardInfoObserver.unobserve(c.node);delete c.node.__csCardInfo;return false;});var nodes=window.document.querySelectorAll('.card');for(var i=0;i<nodes.length;i++)cardInfoInspect(nodes[i]);if(cardInfoDetail&&cardInfoVisible(cardInfoDetail)){cardInfoRender(cardInfoDetail.node,cardInfoDetail.movie,true);cardInfoEnqueue(cardInfoDetail);}if(cardInfoJob&&!cardInfoRelevant(cardInfoJob.movie))cardInfoJob.controller.abort();cardInfoSchedule();}
+  function cardInfoSweep(){if(!cardInfoRunning)return;cardInfoCards=cardInfoCards.filter(function(c){if(qualityConnected(c.node))return true;if(cardInfoObserver)cardInfoObserver.unobserve(c.node);cardInfoRestore(qualityPoster(c.node,false));delete c.node.__csCardInfo;return false;});var nodes=window.document.querySelectorAll('.card');for(var i=0;i<nodes.length;i++)cardInfoInspect(nodes[i]);if(cardInfoDetail&&cardInfoVisible(cardInfoDetail)){cardInfoRender(cardInfoDetail.node,cardInfoDetail.movie,true);cardInfoEnqueue(cardInfoDetail);}if(cardInfoJob&&!cardInfoRelevant(cardInfoJob.movie))cardInfoJob.controller.abort();cardInfoSchedule();}
   function cardInfoDefer(){if(!cardInfoRunning||cardInfoSweepTimer)return;cardInfoSweepTimer=setTimeout(function(){cardInfoSweepTimer=null;cardInfoSweep();},180);}
-  function cardInfoFull(e){if(!cardInfoRunning||!e||e.type!=='complite'||!e.data||!e.data.movie)return;var m=cardInfoIdentity(e.data.movie),root=element(e.body);cardInfoDetail=m&&root?{movie:m,node:root,detail:true}:null;if(cardInfoDetail&&m.kind==='tv'){var info=cardInfoSummary(m.raw),old=cardInfoCacheRead(m);if(info.seasons!==null&&info.total!==null&&info.status){var progress=cardInfoTryTimetable(m,info);if(progress)info.progress=progress;else if(old&&old.info.current===info.current&&old.info.progress)info.progress=old.info.progress;cardInfoCacheWrite(m,info,info.current!==null&&!info.progress?'season':'done',false);}}cardInfoDefer();}
+  function cardInfoFull(e){if(!cardInfoRunning||!e||e.type!=='complite'||!e.data||!e.data.movie)return;var m=cardInfoIdentity(e.data.movie),root=element(e.body);if(cardInfoDetail&&cardInfoDetail.node!==root)cardInfoRestore(qualityPoster(cardInfoDetail.node,true));cardInfoDetail=m&&root?{movie:m,node:root,detail:true}:null;if(cardInfoDetail&&m.kind==='tv'){var info=cardInfoSummary(m.raw),old=cardInfoCacheRead(m);if(info.seasons!==null&&info.total!==null&&info.status){var progress=cardInfoTryTimetable(m,info);if(progress)info.progress=progress;else if(old&&old.info.current===info.current&&old.info.progress)info.progress=old.info.progress;cardInfoCacheWrite(m,info,info.current!==null&&!info.progress?'season':'done',false);}}cardInfoDefer();}
   function cardInfoStop(){cardInfoRunning=false;clearTimeout(cardInfoTimer);cardInfoTimer=null;clearTimeout(cardInfoSweepTimer);cardInfoSweepTimer=null;cardInfoQueue=[];if(cardInfoJob){cardInfoJob.controller.abort();cardInfoJob=null;}if(cardInfoObserver){cardInfoObserver.disconnect();cardInfoObserver=null;}if(cardInfoMutation){cardInfoMutation.disconnect();cardInfoMutation=null;}cardInfoCards.forEach(function(c){cardInfoRestore(qualityPoster(c.node,false));delete c.node.__csCardInfo;});cardInfoCards=[];if(cardInfoDetail){cardInfoRestore(qualityPoster(cardInfoDetail.node,true));cardInfoDetail=null;}qualitySchedule();}
   function cardInfoStart(){if(!cardInfoEnabled()){cardInfoStop();return;}if(cardInfoRunning){cardInfoDefer();return;}var doc=window.document;if(!doc||!doc.body||!doc.querySelectorAll)return;cardInfoRunning=true;
-    if(!doc.getElementById('cs-card-info-style')){var style=doc.createElement('style');style.id='cs-card-info-style';style.textContent='[data-cs-type-hidden="1"]{display:none!important}.cs-card-type,.cs-quality-badge{box-sizing:border-box;position:absolute;top:.42em;z-index:3;pointer-events:none;white-space:nowrap;line-height:1.15;font-size:.86em;font-weight:700;letter-spacing:.015em;text-shadow:0 1px 2px #0008;border:1px solid rgba(255,255,255,.30);border-radius:.5em;padding:.35em .52em;background:rgba(13,20,33,.88);color:#eaf2ff;box-shadow:0 2px 6px #0008}.cs-card-type{left:.42em}.cs-card-type[data-cs-kind="tv"]{border-color:#9bbaff88;color:#dce7ff}.cs-series-panel{pointer-events:none;position:static;box-sizing:border-box;display:block;margin-top:.38em;padding:0;border:0;background:none;color:#b9c9e7;line-height:1.24;font-size:.82em;max-width:100%;white-space:normal}.cs-series-line{white-space:normal;overflow-wrap:anywhere;font-weight:600}.cs-series-line+.cs-series-line{margin-top:.18em;color:#e0eaff;font-weight:500}.cs-series-state,.cs-series-state-inline{font-weight:700;color:#c6d9fc;line-height:1.18}.cs-series-state{margin-bottom:.20em}.cs-series-state-inline{margin-left:.5em;white-space:nowrap;font-size:.9em}.cs-series-state-inline:before{content:"·";margin-right:.45em;color:#a8b8ce}.cs-series-state[data-cs-series-state="done"],.cs-series-state-inline[data-cs-series-state="done"]{color:#8cf0b7}.cs-series-state[data-cs-series-state="closed"],.cs-series-state-inline[data-cs-series-state="closed"]{color:#ffb18e}.card--small .cs-series-panel{font-size:.72em}.card--small .cs-card-type,.card--small .cs-quality-badge{font-size:.65em}.cs-series-panel--detail{font-size:.98em;margin:.55em 0;line-height:1.4}@media(max-width:600px){.cs-card-type,.cs-quality-badge{font-size:10px;font-size:max(10px,.77em);padding:.30em .38em}.cs-series-panel{font-size:9px;font-size:max(9px,.74em)}.cs-series-state-inline{font-size:9px}.cs-series-panel--detail{font-size:12px}}';(doc.head||doc.body).appendChild(style);}
+    if(!doc.getElementById('cs-card-info-r36-owned-style')){var style=doc.createElement('style');style.id='cs-card-info-r36-owned-style';style.textContent='.cs-card-type[data-cs-info-owned="r36"],.cs-quality-badge[data-cs-quality-owner="r36"]{box-sizing:border-box;position:absolute;top:.42em;z-index:3;pointer-events:none;white-space:nowrap;line-height:1.15;font-size:.86em;font-weight:700;letter-spacing:.015em;text-shadow:0 1px 2px #0008;border:1px solid rgba(255,255,255,.30);border-radius:.5em;padding:.35em .52em;background:rgba(13,20,33,.88);color:#eaf2ff;box-shadow:0 2px 6px #0008}.cs-card-type[data-cs-info-owned="r36"]{left:.42em}.cs-card-type[data-cs-info-owned="r36"][data-cs-kind="tv"]{border-color:#9bbaff88;color:#dce7ff}.cs-series-panel[data-cs-info-owned="r36"]{pointer-events:none;position:static;box-sizing:border-box;display:block;margin-top:.38em;padding:0;border:0;background:none;color:#b9c9e7;line-height:1.24;font-size:.82em;max-width:100%;white-space:normal}.cs-series-line[data-cs-info-owned="r36"]{white-space:normal;overflow-wrap:anywhere;font-weight:600}.cs-series-line[data-cs-info-owned="r36"]+.cs-series-line[data-cs-info-owned="r36"]{margin-top:.18em;color:#e0eaff;font-weight:500}.cs-series-state[data-cs-info-owned="r36"],.cs-series-state-inline[data-cs-info-owned="r36"]{font-weight:700;color:#c6d9fc;line-height:1.18}.cs-series-state[data-cs-info-owned="r36"]{margin-bottom:.20em}.cs-series-state-inline[data-cs-info-owned="r36"]{margin-left:.5em;white-space:nowrap;font-size:.9em}.cs-series-state-inline[data-cs-info-owned="r36"]:before{content:"·";margin-right:.45em;color:#a8b8ce}.cs-series-state[data-cs-info-owned="r36"][data-cs-series-state="done"],.cs-series-state-inline[data-cs-info-owned="r36"][data-cs-series-state="done"]{color:#8cf0b7}.cs-series-state[data-cs-info-owned="r36"][data-cs-series-state="closed"],.cs-series-state-inline[data-cs-info-owned="r36"][data-cs-series-state="closed"]{color:#ffb18e}.card--small .cs-series-panel[data-cs-info-owned="r36"]{font-size:.72em}.card--small .cs-card-type[data-cs-info-owned="r36"],.card--small .cs-quality-badge[data-cs-quality-owner="r36"]{font-size:.65em}.cs-series-panel--detail[data-cs-info-owned="r36"]{font-size:.98em;margin:.55em 0;line-height:1.4}@media(max-width:600px){.cs-card-type[data-cs-info-owned="r36"],.cs-quality-badge[data-cs-quality-owner="r36"]{font-size:10px;font-size:max(10px,.77em);padding:.30em .38em}.cs-series-panel[data-cs-info-owned="r36"]{font-size:9px;font-size:max(9px,.74em)}.cs-series-state-inline[data-cs-info-owned="r36"]{font-size:9px}.cs-series-panel--detail[data-cs-info-owned="r36"]{font-size:12px}}';style.textContent=style.textContent.split('[data-cs-info-owned="r36"]').join('[data-cs-info-scope="'+cardInfoStyleToken+'"]');style.textContent=style.textContent.split('[data-cs-quality-owner="r36"]').join('[data-cs-quality-scope="'+(typeof qualityStyleToken==='string'?qualityStyleToken:'none')+'"]');(doc.head||doc.body).appendChild(style);}
     if(typeof window.IntersectionObserver==='function')cardInfoObserver=new window.IntersectionObserver(function(entries){entries.forEach(function(e){var c=e.target.__csCardInfo;if(!c)return;c.visible=e.isIntersecting&&e.intersectionRatio>=.2;if(c.visible){cardInfoRender(c.node,c.movie,false);cardInfoEnqueue(c);}});},{threshold:[.2]});
-    if(typeof window.MutationObserver==='function'){cardInfoMutation=new window.MutationObserver(function(records){var relevant=false;records.forEach(function(r){var t=r.target;if(t&&t.closest&&t.closest('.cs-card-type,.cs-series-panel,.cs-series-state-inline,.cs-quality-badge'))return;for(var i=0;i<r.addedNodes.length;i++){var n=r.addedNodes[i];if(n.nodeType!==1)continue;if(n.classList&&(n.classList.contains('cs-card-type')||n.classList.contains('cs-series-panel')||n.classList.contains('cs-series-state-inline')||n.classList.contains('cs-quality-badge')))continue;if(n.matches&&n.matches('.card,.card__type,.card-type')||n.querySelector&&n.querySelector('.card,.card__type,.card-type'))relevant=true;}for(var j=0;j<r.removedNodes.length;j++){var x=r.removedNodes[j];if(x.nodeType===1&&(x.matches&&x.matches('.card')||x.querySelector&&x.querySelector('.card')))relevant=true;}});if(relevant)cardInfoDefer();});cardInfoMutation.observe(doc.body,{childList:true,subtree:true});}
+    if(typeof window.MutationObserver==='function'){cardInfoMutation=new window.MutationObserver(function(records){var relevant=false;records.forEach(function(r){var t=r.target;if(cardInfoOwnedTree(t))return;var marker=t&&t.closest&&t.closest(CARD_TYPE_SELECTOR);function changed(n){if(cardInfoOwnedTree(n))return;if(marker){relevant=true;return;}if(n.nodeType===1&&(n.matches&&n.matches('.card,'+CARD_TYPE_SELECTOR)||n.querySelector&&n.querySelector('.card,'+CARD_TYPE_SELECTOR)))relevant=true;}for(var i=0;i<r.addedNodes.length;i++)changed(r.addedNodes[i]);for(var j=0;j<r.removedNodes.length;j++)changed(r.removedNodes[j]);});if(relevant)cardInfoDefer();});cardInfoMutation.observe(doc.body,{childList:true,subtree:true});}
     cardInfoDefer();
   }
   function cardInfoChanged(){if(cardInfoEnabled())cardInfoStart();else cardInfoStop();}
@@ -9356,7 +9383,7 @@ var qrcode = function() {
     if (Lampa.Settings && Lampa.Settings.listener) {
       Lampa.Settings.listener.follow('open', function (e) {
         var root = element(e.body);
-        if(e.name!==COMPONENT){libraryRow=null;diagnosticsRow=null;nativeSmartRow=null;searchRow=null;settingsBody=null;}
+        if(e.name!==COMPONENT){libraryRow=null;diagnosticsRow=null;nativeSmartRow=null;searchRow=null;settingsBody=null;compatibilityRow=null;}
         if (e.name === 'main') {
           detailRow = null;
           applyRow = null;
@@ -9377,7 +9404,7 @@ var qrcode = function() {
         applyRow = null;
         searchRow = null;
         speedRow = null;
-        libraryRow = null;diagnosticsRow = null;nativeSmartRow=null;settingsBody=null;
+        libraryRow = null;diagnosticsRow = null;nativeSmartRow=null;settingsBody=null;compatibilityRow=null;
         if(settingsFocusTimer!==null){clearTimeout(settingsFocusTimer);settingsFocusTimer=null;}
         if (searchTimer) {
           clearTimeout(searchTimer);
@@ -9397,10 +9424,7 @@ var qrcode = function() {
     startForegroundSelectionPoll();
     setTimeout(brandInstalledPlugin, 1000);
     setTimeout(checkPluginVersion, 1500);
-    if (window.document && window.document.addEventListener) window.document.addEventListener('visibilitychange', function () {
-      if (window.document.hidden) {cancelSelectionRecovery();invalidateLibraryPresence();}else {scheduleSelectionRecovery(500);if(libraryRow)refreshLibraryPresence();}
-    });
-    if (window.addEventListener) window.addEventListener('online', function () {scheduleSelectionRecovery(500);});
+    installLifecycleRecovery();
     reportLampaOrigin(function (ok) {
       if (!ok && nativeAvailable() && currentWebOrigin()) setTimeout(function () {
         reportLampaOrigin();
@@ -9409,6 +9433,73 @@ var qrcode = function() {
     if (smartRequested()) setTimeout(function () {
       runBandwidthTest(false);
     }, 5000);
+  }
+  // R36 candidate: one event-bound revalidation of the selected private endpoint.
+  // Network metadata is only a wake hint, not proof of a different WLAN.
+  var lifecycleRecovery=null, lifecycleLast=-1;
+  function lifecycleIdle(){
+    try{return !!(window.document&&!window.document.hidden&&Lampa.Player&&typeof Lampa.Player.opened==='function'&&!Lampa.Player.opened())&&
+      (Lampa.Platform&&Lampa.Platform.is('android')||isBrowserTV())&&
+      !(window.navigator&&window.navigator.onLine===false); }catch(ignore){return false;}
+  }
+  function cancelLifecycleRecovery(){
+    var job=lifecycleRecovery;lifecycleRecovery=null;
+    if(!job)return;clearTimeout(job.timer);clearTimeout(job.watchdog);
+    if(job.controller)try{job.controller.abort();}catch(ignore){}
+  }
+  function scheduleLifecycleRecovery(){
+    if(!lifecycleIdle()||lifecycleRecovery||typeof fetch!=='function'||typeof AbortController!=='function'||typeof TextDecoder!=='function')return;
+    var now=Date.now(),url=connectionSelectedAddress();
+    if(!url||smartServerConfig().auth||lifecycleLast>=0&&now>=lifecycleLast&&now-lifecycleLast<10000)return;
+    lifecycleLast=now;
+    var job={url:url,signature:selectionSignature(),revision:scopeRevision,attempt:0,deadline:now+7000,timer:null,watchdog:null,controller:null};
+    lifecycleRecovery=job;
+    function valid(){return lifecycleRecovery===job&&lifecycleIdle()&&job.revision===scopeRevision&&job.signature===selectionSignature()&&job.url===connectionSelectedAddress();}
+    function finish(r){
+      if(!valid()){if(lifecycleRecovery===job)cancelLifecycleRecovery();return;}
+      var response=r&&r.kind==='response'&&r.url===job.url+'/echo'&&!r.redirected;
+      var status=response?Number(r.status):0,identity=status===200&&typeof r.body==='string'?identify(r.body.trim()):null;
+      if(!identity&&(!r||r.kind==='no-response')&&job.attempt<2&&Date.now()+1500<job.deadline){job.timer=setTimeout(next,1500);return;}
+      cancelLifecycleRecovery();
+      compatibilityObserve(status,!!response);
+      if(identity){
+        recordServer({kind:identity.kind,url:job.url,detail:identity.detail});
+        current={state:'online',kind:identity.kind,url:job.url,detail:identity.detail};
+        supportJournalConnection('online',identity.kind);render();
+      }else{
+        // Never infer that a different server, router or player caused the failure.
+        parserAutoLast='';parserAutoRevision++;smartServerVerifiedSig='';invalidateLibraryPresence();
+        current={state:'offline',lifecycleUnconfirmed:true,kind:'',url:job.url,detail:status?'Ответ HTTP '+status+'; доступ к выбранному серверу из Lampa не подтверждён':'Ответ выбранного сервера из Lampa не подтверждён'};
+        supportJournalConnection('offline','');render();
+      }
+    }
+    function next(){
+      if(!valid()||Date.now()>=job.deadline){if(lifecycleRecovery===job)cancelLifecycleRecovery();return;}
+      // Do not race another status/discovery operation or explicit diagnosis.
+      if(busy||selectionBusy||connectionDiagnostic){cancelLifecycleRecovery();return;}
+      job.attempt++;job.controller=new AbortController();var settled=false;
+      function complete(r){if(settled)return;settled=true;clearTimeout(job.watchdog);job.watchdog=null;finish(r);}
+      job.watchdog=setTimeout(function(){job.controller.abort();complete({kind:'no-response'});},2100);
+      try{boundedRequest(job.url+'/echo','GET',null,256,job.controller.signal).then(complete,function(){complete({kind:'no-response'});});}catch(ignore){complete({kind:'no-response'});}
+    }
+    job.timer=setTimeout(next,500);
+  }
+  function installLifecycleRecovery(){
+    var doc=window.document;
+    if(doc&&doc.addEventListener)doc.addEventListener('visibilitychange',function(){
+      if(doc.hidden){cancelLifecycleRecovery();cancelSelectionRecovery();invalidateLibraryPresence();}
+      else{scheduleLifecycleRecovery();scheduleSelectionRecovery(1200,true);}
+    });
+    if(window.addEventListener){
+      window.addEventListener('online',function(){scheduleLifecycleRecovery();scheduleSelectionRecovery(1200,true);});
+      window.addEventListener('offline',function(){cancelLifecycleRecovery();cancelSelectionRecovery();lifecycleLast=-1;});
+      window.addEventListener('pageshow',function(e){if(e&&e.persisted)scheduleLifecycleRecovery();});
+      window.addEventListener('pagehide',cancelLifecycleRecovery);
+    }
+    try{var connection=window.navigator&&window.navigator.connection;if(connection&&typeof connection.addEventListener==='function')connection.addEventListener('change',scheduleLifecycleRecovery);}catch(ignore){}
+    if(Lampa.Storage.listener&&Lampa.Storage.listener.follow)Lampa.Storage.listener.follow('change',function(e){if(e&&/^(torrserver_url|torrserver_url_two|torrserver_use_link|torrserver_auth|player_torrent|internal_torrclient)$/.test(String(e.name||'')))cancelLifecycleRecovery();});
+    if(Lampa.Settings&&Lampa.Settings.listener&&Lampa.Settings.listener.follow)Lampa.Settings.listener.follow('close',cancelLifecycleRecovery);
+    if(Lampa.Player&&Lampa.Player.listener&&Lampa.Player.listener.follow)['create','start','ready','external','destroy','close'].forEach(function(e){Lampa.Player.listener.follow(e,cancelLifecycleRecovery);});
   }
   // R35: one explicitly requested, read-only browser check of the selected
   // local server. No discovery, alternate slot, credential or parser request.
@@ -9488,6 +9579,7 @@ var qrcode = function() {
       // Parser data is recent stored evidence, not a new check; refresh only
       // these display fields at completion. No URL/credential/body in the UI.
       var out=connectionResult(connectionSnapshot(),r);renderResult(out,false);
+      if(s.url)compatibilityObserve(r&&r.status,r&&r.kind==='response'&&r.url===s.url+'/echo'&&!r.redirected);
       if(typeof supportJournalRecord==='function')try{supportJournalRecord(out.outcome==='verified'?'connection_check_ok':out.outcome==='access-denied'?'connection_check_auth':'connection_check_unconfirmed');}catch(ignore){}
     }
     function renderResult(out,history){
@@ -9506,9 +9598,37 @@ var qrcode = function() {
       boundedRequest(s.url+'/echo','GET',null,256,t.controller.signal).then(finish,function(){finish({kind:'no-response'});});
     }catch(ignore){finish({kind:'no-response'});}
   }
+  // R36 candidate: passive compatibility guidance in the existing diagnostics
+  // row. No install-age inference, prompt, version guess, storage or new request.
+  var compatibilityRow=null, compatibilityStatus=0, compatibilitySelection=null;
+  var compatibilityDescription='Проверить выбранный сервер, доступ из Lampa, плеер и состояние парсеров. Без изменения настроек.';
+  function compatibilityHint(){
+    if(typeof fetch!=='function'||typeof AbortController!=='function'||typeof TextDecoder!=='function'||typeof URL!=='function')
+      return 'Браузерная проверка недоступна: в клиенте нет нужных API. Проверьте обновления Lampa или системного WebView.';
+    if(compatibilitySelection!==null&&compatibilitySelection!==selectionSignature())return '';
+    if(compatibilityStatus===401)return 'При проверке выбранного адреса получен HTTP 401. Проверьте параметры доступа к серверу.';
+    if(compatibilityStatus===403)return 'При проверке выбранного адреса получен HTTP 403. Проверьте разрешение доступа из Lampa; не отключайте защиту.';
+    if(compatibilityStatus===404)return 'При проверке выбранного адреса получен HTTP 404. Проверьте адрес и порт сервера.';
+    if(compatibilityStatus===429)return 'При проверке выбранного адреса получен HTTP 429. Повторите проверку позже.';
+    if(compatibilityStatus>=500&&compatibilityStatus<=599)return 'При проверке выбранного адреса получен HTTP '+compatibilityStatus+'. Проверьте состояние сервера и повторите диагностику.';
+    if(compatibilityStatus>=400&&compatibilityStatus<=499)return 'При проверке выбранного адреса получен HTTP '+compatibilityStatus+'. Откройте диагностику подключения.';
+    return '';
+  }
+  function renderCompatibilityHint(){
+    try{var row=compatibilityRow&&compatibilityRow.querySelector('.settings-param__descr');if(!row)return;
+      var hint=compatibilityHint(),text=hint||compatibilityDescription;if(row.textContent!==text)row.textContent=text;
+    }catch(ignore){}
+  }
+  function compatibilityObserve(status, confirmed){
+    compatibilityStatus=confirmed&&typeof status==='number'&&isFinite(status)&&Math.floor(status)===status&&status>=400&&status<=599?status:0;
+    compatibilitySelection=compatibilityStatus?selectionSignature():null;
+    renderCompatibilityHint();
+  }
+  function compatibilityReset(){compatibilityObserve(0,false);}
   function installConnectionDiagnostics(){
     Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_connection_diagnostics',type:'button'},
-      field:{name:'Диагностика подключения',description:'Проверить выбранный сервер, доступ из Lampa, плеер и состояние парсеров. Без изменения настроек.'},onChange:openConnectionDiagnostics});
+      field:{name:'Диагностика подключения',description:compatibilityDescription},onRender:function(item){compatibilityRow=element(item);renderCompatibilityHint();},onChange:openConnectionDiagnostics});
+    if(Lampa.Storage.listener&&Lampa.Storage.listener.follow)Lampa.Storage.listener.follow('change',function(e){if(e&&/^(torrserver_url|torrserver_url_two|torrserver_use_link|torrserver_auth)$/.test(String(e.name||'')))compatibilityReset();});
     function cancel(){connectionAbort('состояние изменилось');}
     if(Lampa.Storage.listener&&Lampa.Storage.listener.follow)Lampa.Storage.listener.follow('change',function(e){if(e&&/^(torrserver_url|torrserver_url_two|torrserver_use_link|torrserver_auth|internal_torrclient|player_torrent|parser_use|parser_torrent_type|parser_use_link|jackett_url|jackett_url_two|crabserver_parser_url_[1-4])$/.test(String(e.name||'')))cancel();});
     if(Lampa.Settings&&Lampa.Settings.listener&&Lampa.Settings.listener.follow){Lampa.Settings.listener.follow('close',cancel);Lampa.Settings.listener.follow('open',cancel);}
@@ -9551,7 +9671,7 @@ var qrcode = function() {
       }, 500);
     } else {
       started = true;
-      if (typeof console !== 'undefined' && console.warn) console.warn('CrabServer: SettingsApi недоступен');
+      if (typeof console !== 'undefined' && console.warn) console.warn('CrabServer: SettingsApi недоступен. Проверьте обновления клиента Lampa; меню плагина зарегистрировать не удалось.');
     }
   }
   tryStart(false);

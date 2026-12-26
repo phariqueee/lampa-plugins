@@ -32,7 +32,7 @@ function fixture(raw=null,opts={}){let state={now:NOW,raw,reads:0,writes:[],eras
  await test('connection state transitions only; unselected discovery never records',()=>{
    let local=null,writes=0,addr='http://192.168.0.1:8090',ctx={window:{localStorage:{getItem:()=>local,setItem:(k,v)=>{local=v;writes++;},removeItem(){}}},Lampa:{},Date,JSON,Object,Array,Math,isFinite,Promise,current:null,parserAutoLast:'',parserAutoRevision:0,smartServerVerifiedSig:'',libraryRow:null,invalidateLibraryPresence(){},render(){},scheduleAutoParser(){},activeLibraryServer:()=>addr};
    const show=range(source,'  function show(state, kind, url, detail)','  // Windows Lampa Desktop');
-   vm.runInNewContext(journalBlock+show+'\nthis.api={show};',ctx);
+   const compatibility=range(source,'  // R36 candidate: passive compatibility','  function installConnectionDiagnostics()');assert(compatibility.includes('function compatibilityReset'));vm.runInNewContext(compatibility+journalBlock+show+'\nthis.api={show};',ctx);
    ctx.api.show('found','CrabServer','http://192.168.0.2:8090','SECRET');ctx.api.show('online','CrabServer','http://192.168.0.2:8090','SECRET');assert.equal(writes,0);
    ctx.api.show('online','CrabServer',addr,'SECRET');ctx.api.show('checking');ctx.api.show('online','CrabServer',addr,'SECRET');assert.equal(writes,1);
    ctx.api.show('offline','','','Поиск отменён');assert.equal(writes,1);ctx.api.show('offline','','','SECRET');assert.equal(writes,2);
