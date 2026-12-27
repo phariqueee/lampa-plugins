@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const source=fs.readFileSync(__dirname+'/../../c.js','utf8');
+const source=require('./pinned-r40.cjs')().toString('utf8');
 const original=fs.readFileSync(__dirname+'/r31.js','utf8');
 const block=source.slice(source.indexOf('  function createPluginLinkMigration('),source.indexOf('\n  var PLUGIN_RELEASE_CODE = 40,'));
 const production=source.slice(source.indexOf('\n  var PLUGIN_RELEASE_CODE = 40,'),source.indexOf('  // No persistent timer:'));
