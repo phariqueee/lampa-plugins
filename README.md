@@ -31,7 +31,7 @@
 
 ## Prisma TV
 
-[Prisma TV 1.4.3](https://github.com/Sheinices/Prisma_TV/releases/tag/v1.4.3) можно подключить к CrabServer вручную, без плагина Lampa. Подключение подтверждено на тестовой сборке CrabServer TV 1.0.6 с ядром 0.4.5 в эмуляторе Google TV. [Как подключить](https://github.com/phariqueee/lampa-plugins/tree/crabserver-tv#prisma-tv). Автопоиск и воспроизведение пока не проверены.
+Поддерживается прямое ручное подключение [Prisma TV](https://github.com/Sheinices/Prisma_TV) к CrabServer. Отдельный плагин не требуется.
 
 ## Плагин Lampa
 
