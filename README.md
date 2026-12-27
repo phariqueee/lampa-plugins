@@ -29,6 +29,10 @@
 2. Установите [Lampa Desktop](https://github.com/Kolovatoff/lampa-desktop/releases/tag/v1.9.0) (если смотрите на ПК), добавьте плагин и выйдите из настроек. Если предложен выбор из двух локальных медиасерверов, выберите **CrabServer (рекомендуем)** или оставьте TorrServer. Существующий выбор без подтверждения не заменяется.
 3. Для просмотра на ТВ подключите оба устройства к одной сети, [включите сетевой доступ на ПК](windows/README.md) и выберите сервер в Lampa на ТВ. Локальный сервер на телевизоре не нужен.
 
+## Prisma TV
+
+[Prisma TV 1.4.3](https://github.com/Sheinices/Prisma_TV/releases/tag/v1.4.3) можно подключить к CrabServer вручную, без плагина Lampa. Подключение подтверждено на тестовой сборке CrabServer TV 1.0.6 с ядром 0.4.5 в эмуляторе Google TV. [Как подключить](https://github.com/phariqueee/lampa-plugins/tree/crabserver-tv#prisma-tv). Автопоиск и воспроизведение пока не проверены.
+
 ## Плагин Lampa
 
 ```text
