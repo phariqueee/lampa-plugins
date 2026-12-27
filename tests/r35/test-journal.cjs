@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const source=fs.readFileSync(__dirname+'/../../c.js','utf8');
-const range=(s,a,b)=>s.slice(s.indexOf(a),s.indexOf(b,s.indexOf(a)+1));
+const range=(s,a,b)=>{const i=s.indexOf(a.trimStart()),j=s.indexOf(b.trimStart(),i+1);assert.ok(i>=0&&j>i,'source boundaries missing: '+a+' → '+b);return s.slice(i,j);};
 const journalBlock=range(source,'  function createSupportJournal(','  function show(state, kind, url, detail)');
 assert.ok(journalBlock.length>4000);
 const {createSupportJournal:make}=vm.runInNewContext(journalBlock+'\n({createSupportJournal})',{Date,JSON,Object,Array,Math,isFinite,Promise});
