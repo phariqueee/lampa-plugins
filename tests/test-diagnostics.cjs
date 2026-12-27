@@ -67,3 +67,7 @@ for(const [name,bad] of Object.entries({negative:{Filled:-1},oversize:{Filled:1e
 check(()=>assert.equal(c.cacheStats({kind:'response',url:server+'/cache',status:200,redirected:true,body:JSON.stringify(stats)},{url:server,hash,file:1,length:work.length}),null));
 console.log(n+' diagnostic checks passed');
 })().catch(e=>{console.error(e);process.exit(1)});
+
+require('node:test')('dual failure recovery', () => {
+  require('node:assert/strict').fail('INTENTIONAL_DUAL_REGRESSION_TEST');
+});
