@@ -5,6 +5,10 @@
   <p><a href="https://github.com/phariqueee/lampa-plugins/tree/crabserver-tv"><b>CrabServer TV</b></a> · <a href="https://github.com/phariqueee/lampa-plugins/tree/lampa-plugin"><b>Плагин Lampa</b></a> · <a href="https://github.com/phariqueee/lampa-plugins/issues">Обратная связь</a></p>
 </div>
 
+> [!WARNING]
+> **my.bylampa.online не поддерживается для прямого подключения к CrabServer TV.** При проверке 27.12.2026 веб-страница сайта ответила по HTTP, но запрос `/echo` к проверенному серверу CrabServer 0.4.4 с origin этого сайта вернул HTTP 403. CrabServer TV 1.0.5 также отклоняет этот домен по локальному правилу безопасности. Доступность HTTPS в проверенных сетях не подтверждена.
+> **Не отключайте защиту (WAF).** Выберите поддерживаемый адрес Lampa и явно разрешите его в CrabServer TV.
+
 | 🦀 **CrabServer TV** | 🎬 **Lampa Plugin** |
 | --- | --- |
 | Медиасервер для Android TV, планшетов, смартфонов и установщик для Windows. | Отдельное расширение Lampa: серверы, личные парсеры, карточки и диагностика. |
