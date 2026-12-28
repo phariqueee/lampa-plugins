@@ -66,6 +66,10 @@ https://phariqueee.github.io/lampa-plugins/c.js
 
 [Список изменений](CHANGELOG-R41.md) · [Исходный JS](crabserver-settings.js) · [Версия R41](https://github.com/phariqueee/lampa-plugins/tree/r41) · [Главная проекта](https://github.com/phariqueee/lampa-plugins).
 
+## Проверка безопасности релизов
+
+Для новых релизов проверка финальных файлов в VirusTotal является обязательным этапом. Ссылки на отчёты приводятся в описании релиза. Результаты проверки относятся к конкретным SHA-256 файлов и не являются гарантией безопасности.
+
 ## Авторы и источники
 
 **[phariqueee](https://github.com/phariqueee)** — разработчик.
