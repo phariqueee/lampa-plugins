@@ -1,16 +1,16 @@
-# CrabServer TV 1.0.6
+# CrabServer TV 1.0.7
 
 Android TV / Google TV, планшеты и смартфоны (Android 7+). Ядро [CrabServer 0.4.5](https://github.com/Sheinices/CrabServer/releases/tag/v0.4.5), независимая оболочка от **phariqueee**.
 
 ## Установка
 
-1. Скачайте универсальный APK или сборку под архитектуру ОС вашего устройства со [страницы релиза 1.0.6](https://github.com/phariqueee/lampa-plugins/releases/tag/tv-v1.0.6).
+1. Скачайте универсальный APK или сборку под архитектуру ОС вашего устройства со [страницы релиза 1.0.7](https://github.com/phariqueee/lampa-plugins/releases/tag/tv-v1.0.7).
 2. Установите APK и Lampa. При первом запуске CrabServer выберите тему и пройдите обучающий тур. Повтор доступен в конце «О программе». Следуйте [инструкции подключения плагина](https://github.com/phariqueee/lampa-plugins/tree/crabserver-tv#android-tv).
 3. Запустите локальный сервер или подключитесь к домашнему серверу через Lampa. Если сервер находится на ПК, локальное ядро Android запускать не нужно.
 
 **Обновление:** при безопасном запуске предложение «Посмотреть» или «Позже» показывается один раз на новую версию и не запускает загрузку. Вручную: **О программе → Проверить обновления**. Откройте «Что нового» до загрузки, если подробности доступны. Этапы загрузки и проверки APK показаны отдельно. Установите предложенный APK поверх текущего, не удаляя приложение. При обновлении существующие настройки сохраняются; повторного выбора темы и обучения не требуется. Готовый скачанный APK можно удалить с подтверждением через «Проверить заново». Загруженный APK проверяется по SHA-256 и подписи. Если проверка на старом Android не проходит, скачайте APK непосредственно из релиза и установите поверх текущей версии.
 
-[Что нового в 1.0.6](CHANGELOG-1.0.6.md).
+[Что нового в 1.0.7](CHANGELOG-1.0.7.md).
 
 ## Возможности и настройки
 
@@ -25,7 +25,7 @@ Android TV / Google TV, планшеты и смартфоны (Android 7+). Я�
 
 ## Исходники и сборка
 
-[Исходники оболочки 1.0.6](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.6/CrabServer-TV-1.0.6-source.zip) · [Исходники ядра 0.4.5](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.5/CrabServer-0.4.5-source.tar.gz) · [SHA-256](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.6/SHA256SUMS) · [Лицензия](LICENSE).
+[Исходники оболочки 1.0.7](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.7/CrabServer-TV-1.0.7-source.zip) · [Исходники ядра 0.4.5](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.5/CrabServer-0.4.5-source.tar.gz) · [SHA-256](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.7/SHA256SUMS) · [Лицензия](LICENSE).
 
 Оригинальный [CrabServer](https://github.com/Sheinices/CrabServer) распространяется по GPL-3.0. Инструкции сборки находятся в архиве исходников.
 
