@@ -2,9 +2,9 @@
   <img src="assets/crabserver-tv.png" width="112" alt="CrabServer TV">
   <h1>CrabServer TV</h1>
   <p>Медиасервер для Android TV, планшетов, смартфонов и Windows.</p>
-  <p><b>APK 1.0.6</b> · <b>Rust-ядро 0.4.5</b> · Android 7+</p>
+  <p><b>APK 1.0.7</b> · <b>Rust-ядро 0.4.5</b> · Android 7+</p>
   <p><b>Ветка crabserver-tv</b> · <a href="https://github.com/phariqueee/lampa-plugins"><b>← Главная проекта</b></a> · <a href="https://github.com/phariqueee/lampa-plugins/tree/lampa-plugin"><b>Ветка lampa-plugin →</b></a></p>
-  <p><a href="https://github.com/phariqueee/lampa-plugins/releases/tag/tv-v1.0.6"><b>Скачать</b></a> · <a href="#windows"><b>Windows</b></a></p>
+  <p><a href="https://github.com/phariqueee/lampa-plugins/releases/tag/tv-v1.0.7"><b>Скачать</b></a> · <a href="#windows"><b>Windows</b></a></p>
 </div>
 
 > [!WARNING]
@@ -14,11 +14,11 @@
 
 | Платформа | Файл |
 | --- | --- |
-| Android TV, планшет или смартфон | [Универсальный APK 1.0.6](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.6/CrabServer-TV-1.0.6-universal.apk) · [Все архитектуры](https://github.com/phariqueee/lampa-plugins/releases/tag/tv-v1.0.6) |
+| Android TV, планшет или смартфон | [Универсальный APK 1.0.7](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.7/CrabServer-TV-1.0.7-universal.apk) · [Все архитектуры](https://github.com/phariqueee/lampa-plugins/releases/tag/tv-v1.0.7) |
 | Windows x64 | [CrabServer Setup 0.4.5.1](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.5/CrabServer-Windows-Setup-0.4.5.1.exe) |
 | Lampa | [Android / TV](https://github.com/lampa-app/LAMPA/releases/tag/v1.14.1) · [Windows](https://github.com/Kolovatoff/lampa-desktop/releases/tag/v1.9.0) |
 
-[Что нового в 1.0.6](android/CHANGELOG-1.0.6.md).
+[Что нового в 1.0.7](android/CHANGELOG-1.0.7.md).
 
 ## Android TV
 
@@ -34,7 +34,7 @@
 
 Для своих разрешённых источников откройте в Lampa **Настройки → CrabServer → Настроить парсеры с ПК или телефона**. QR-код, локальный адрес и код показаны вместе. Сеанс действует 5 минут; сохранение подтвердите на устройстве. В 1.0.6 потерянный ответ можно получить повторно в рамках той же сессии.
 
-**Обновление APK:** при безопасном запуске предложение посмотреть доступное обновление («Посмотреть» или «Позже») показывается один раз на новую версию и не запускает загрузку. Вручную: **О программе → Проверить обновления**. Перед загрузкой можно открыть **Что нового**. Видны этапы загрузки и проверки APK; установить обновление нужно поверх текущего приложения, не удаляя его. Если проверка на старом Android не проходит, используйте APK со [страницы релиза](https://github.com/phariqueee/lampa-plugins/releases/tag/tv-v1.0.6). [Дополнительные параметры](android/README.md).
+**Обновление APK:** при безопасном запуске предложение посмотреть доступное обновление («Посмотреть» или «Позже») показывается один раз на новую версию и не запускает загрузку. Вручную: **О программе → Проверить обновления**. Перед загрузкой можно открыть **Что нового**. Видны этапы загрузки и проверки APK; установить обновление нужно поверх текущего приложения, не удаляя его. Если проверка на старом Android не проходит, используйте APK со [страницы релиза](https://github.com/phariqueee/lampa-plugins/releases/tag/tv-v1.0.7). [Дополнительные параметры](android/README.md).
 
 ## Prisma TV
 
@@ -55,6 +55,6 @@
 
 Разработчик оболочки: **[phariqueee](https://github.com/phariqueee)**. Оригинальное Rust-ядро, CrabServerKit и логотип: [Sheinices / CrabServer](https://github.com/Sheinices/CrabServer) (GPL-3.0).
 
-[Исходники Android 1.0.6](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.6/CrabServer-TV-1.0.6-source.zip) · [Исходники ядра 0.4.5](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.5/CrabServer-0.4.5-source.tar.gz) · [Лицензия](android/LICENSE) · [SHA-256](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.6/SHA256SUMS) · [Главная проекта](https://github.com/phariqueee/lampa-plugins).
+[Исходники Android 1.0.7](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.7/CrabServer-TV-1.0.7-source.zip) · [Исходники ядра 0.4.5](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.5/CrabServer-0.4.5-source.tar.gz) · [Лицензия](android/LICENSE) · [SHA-256](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.7/SHA256SUMS) · [Главная проекта](https://github.com/phariqueee/lampa-plugins).
 
 > Независимое приложение; не предоставляет контент. Используйте свои файлы и разрешённые источники. Не открывайте порт 8090 в интернет и не отключайте защиту сервера.
