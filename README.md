@@ -13,8 +13,8 @@
 | 🦀 **CrabServer TV** | 🎬 **Lampa Plugin** |
 | --- | --- |
 | Приложение для Android TV, Google TV, планшетов и смартфонов. Отдельный установщик для Windows. | Расширение Lampa: подключение серверов, парсеры, просмотр, карточки и диагностика. |
-| **APK 1.0.7** · ядро **0.4.5** | **R41** |
-| [Скачать APK](https://github.com/phariqueee/lampa-plugins/releases/tag/tv-v1.0.7) · [Инструкция Windows](windows/README.md) | [Установить плагин](#установка-плагина) · [Что нового в R41](CHANGELOG-R41.md) |
+| **APK 1.0.8** · ядро **0.4.6** | **R41** |
+| [Скачать APK](https://github.com/phariqueee/lampa-plugins/releases/tag/tv-v1.0.8) · [Инструкция Windows](windows/README.md) | [Установить плагин](#установка-плагина) · [Что нового в R41](CHANGELOG-R41.md) |
 | **[Ветка crabserver-tv →](https://github.com/phariqueee/lampa-plugins/tree/crabserver-tv)** | **[Ветка lampa-plugin →](https://github.com/phariqueee/lampa-plugins/tree/lampa-plugin)** |
 
 Компоненты обновляются независимо. Например, CrabServer на ПК может обслуживать Lampa на телевизоре: устанавливать и запускать локальное ядро на ТВ в таком случае не нужно.
@@ -24,20 +24,20 @@
 ## 🦀 CrabServer TV — приложение и Windows
 
 **Ветка:** [crabserver-tv](https://github.com/phariqueee/lampa-plugins/tree/crabserver-tv)  
-**Приложение:** 1.0.7 · Android 7+ · [Что нового](android/CHANGELOG-1.0.7.md)  
-**Ядро:** CrabServer 0.4.5 (Rust) · **Windows Setup:** 0.4.5.1
+**Приложение:** 1.0.8 · Android 7+ · [Что нового](android/CHANGELOG-1.0.8.md)  
+**Ядро Android:** CrabServer 0.4.6 (Rust) · **Windows Setup:** 0.4.5.1 (с ядром 0.4.5)
 
 ### Скачать
 
 | Платформа | Файл |
 | --- | --- |
-| Android TV / Google TV / планшет / смартфон | [Универсальный APK 1.0.7](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.7/CrabServer-TV-1.0.7-universal.apk) · [Все архитектуры](https://github.com/phariqueee/lampa-plugins/releases/tag/tv-v1.0.7) |
+| Android TV / Google TV / планшет / смартфон | [Универсальный APK 1.0.8](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.8/CrabServer-TV-1.0.8-universal.apk) · [Все архитектуры](https://github.com/phariqueee/lampa-plugins/releases/tag/tv-v1.0.8) |
 | Windows x64 | [CrabServer Setup 0.4.5.1](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.5/CrabServer-Windows-Setup-0.4.5.1.exe) |
 | Lampa | [Android / TV](https://github.com/lampa-app/LAMPA/releases/tag/v1.14.1) · [Windows](https://github.com/Kolovatoff/lampa-desktop/releases/tag/v1.9.0) |
 
 ### Возможности приложения
 
-- **Сервер и домашняя сеть.** Запуск локального ядра или подключение к серверу другого устройства. При включённом сетевом доступе подтверждённый IP отображается на главном экране. Умный выбор домашнего сервера включается отдельно.
+- **Сервер и домашняя сеть.** Запуск локального ядра или подключение к серверу другого устройства. При включённом сетевом доступе подтверждённый IP отображается на главном экране. Bonjour помогает найти серверы при включённом объявлении, обычный IP-поиск сохранён. Умный выбор домашнего сервера включается отдельно.
 - **Управление и оформление.** Светлая и тёмная темы, управление пультом и касанием, понятные статусы и обучающий тур из 17 шагов. Повторить тур можно в конце вкладки «О программе».
 - **Диагностика и нагрузка.** Локальные показатели состояния сервера, памяти и кэша. Адаптивный кэш — отдельная необязательная настройка. После остановки службы «Возобновить поиск» не запускает локальное ядро.
 - **Обновление приложения.** При безопасном запуске предложение показывается один раз на новую версию: «Посмотреть» открывает подробности, «Позже» не запускает загрузку. В «О программе → Проверить обновления» есть версия, «Что нового» и этапы загрузки и проверки APK. Установка выполняется штатным установщиком Android; существующие настройки сохраняются при совпадающей подписи.
@@ -139,9 +139,9 @@ https://phariqueee.github.io/lampa-plugins/c.js
 | Приложение, Android и Windows | [crabserver-tv](https://github.com/phariqueee/lampa-plugins/tree/crabserver-tv) |
 | Установка и все настройки плагина | [lampa-plugin](https://github.com/phariqueee/lampa-plugins/tree/lampa-plugin) |
 | Быстрый старт CrabServer + Lampa | [QUICK-GUIDE.md](QUICK-GUIDE.md) |
-| Изменения приложения | [1.0.7](android/CHANGELOG-1.0.7.md) |
+| Изменения приложения | [1.0.8](android/CHANGELOG-1.0.8.md) |
 | Изменения плагина | [R41](CHANGELOG-R41.md) |
-| Исходники Android | [CrabServer TV 1.0.7](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.7/CrabServer-TV-1.0.7-source.zip) · [SHA-256](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.7/SHA256SUMS) |
+| Исходники Android | [CrabServer TV 1.0.8](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.8/CrabServer-TV-1.0.8-source.zip) · [SHA-256](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.8/SHA256SUMS) |
 | Исходники плагина | [crabserver-settings.js](crabserver-settings.js) |
 
 **[phariqueee](https://github.com/phariqueee)** — разработчик проекта.
