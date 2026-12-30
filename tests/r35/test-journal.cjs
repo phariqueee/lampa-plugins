@@ -1,8 +1,9 @@
 'use strict';
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const source=fs.readFileSync(__dirname+'/../../c.js','utf8');
-const range=(s,a,b)=>{const i=s.indexOf(a.trimStart()),j=s.indexOf(b.trimStart(),i+1);assert.ok(i>=0&&j>i,'source boundaries missing: '+a+' → '+b);return s.slice(i,j);};
-const journalBlock=range(source,'  function createSupportJournal(','  function show(state, kind, url, detail)');
+const start=[...source.matchAll(/^[ \t]*function[ \t]+createSupportJournal[ \t]*\(/gm)],end=[...source.matchAll(/^[ \t]*function[ \t]+show[ \t]*\(state[ \t]*,[ \t]*kind[ \t]*,[ \t]*url[ \t]*,[ \t]*detail[ \t]*\)/gm)];
+assert.ok(start.length===1&&end.length===1&&end[0].index>start[0].index,'source boundaries missing or ambiguous: createSupportJournal → show');
+const journalBlock=source.slice(start[0].index,end[0].index);
 assert.ok(journalBlock.length>4000);
 const {createSupportJournal:make}=vm.runInNewContext(journalBlock+'\n({createSupportJournal})',{Date,JSON,Object,Array,Math,isFinite,Promise});
 let count=0;async function test(name,fn){await fn();count++;console.log('PASS '+name)}
@@ -31,8 +32,8 @@ function fixture(raw=null,opts={}){let state={now:NOW,raw,reads:0,writes:[],eras
  });
  await test('connection state transitions only; unselected discovery never records',()=>{
    let local=null,writes=0,addr='http://192.168.0.1:8090',ctx={remoteModeBlocks:()=>false,window:{localStorage:{getItem:()=>local,setItem:(k,v)=>{local=v;writes++;},removeItem(){}}},Lampa:{},Date,JSON,Object,Array,Math,isFinite,Promise,current:null,parserAutoLast:'',parserAutoRevision:0,smartServerVerifiedSig:'',libraryRow:null,invalidateLibraryPresence(){},render(){},scheduleAutoParser(){},activeLibraryServer:()=>addr};
-   const show=range(source,'  function show(state, kind, url, detail)','  // Windows Lampa Desktop');
-   const compatibility=range(source,'  // R36 candidate: passive compatibility','  function installConnectionDiagnostics()');assert(compatibility.includes('function compatibilityReset'));vm.runInNewContext(compatibility+journalBlock+show+'\nthis.api={show};',ctx);
+   const showEnd=source.indexOf('// Windows Lampa Desktop',end[0].index);assert.ok(showEnd>end[0].index,'show boundary missing');const show=source.slice(end[0].index,showEnd);
+   const compatibilityStart=source.indexOf('// R36 candidate: passive compatibility'),compatibilityEnd=source.indexOf('function installConnectionDiagnostics()',compatibilityStart+1);assert.ok(compatibilityStart>=0&&compatibilityEnd>compatibilityStart,'compatibility boundaries missing');const compatibility=source.slice(compatibilityStart,compatibilityEnd);assert(compatibility.includes('function compatibilityReset'));vm.runInNewContext(compatibility+journalBlock+show+'\nthis.api={show};',ctx);
    ctx.api.show('found','CrabServer','http://192.168.0.2:8090','SECRET');ctx.api.show('online','CrabServer','http://192.168.0.2:8090','SECRET');assert.equal(writes,0);
    ctx.api.show('online','CrabServer',addr,'SECRET');ctx.api.show('checking');ctx.api.show('online','CrabServer',addr,'SECRET');assert.equal(writes,1);
    ctx.api.show('offline','','','Поиск отменён');assert.equal(writes,1);ctx.api.show('offline','','','SECRET');assert.equal(writes,2);

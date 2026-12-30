@@ -3,7 +3,9 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const source=fs.readFileSync(__dirname+'/../../c.js','utf8'),baseline=fs.readFileSync(__dirname+'/baseline-r34.js','utf8');
 const range=(s,a,b)=>s.slice(s.indexOf(a),s.indexOf(b,s.indexOf(a)+1));
 assert.equal(range(fs.readFileSync(__dirname+'/../r37/baseline-r36.js','utf8'),'  async function boundedRequest(','  var FAILOVER_AUTO'),range(baseline,'  async function boundedRequest(','  var FAILOVER_AUTO'),'original boundedRequest unchanged before deterministic downlevel build');
-const block=range(source,'  function createPlaybackDiagnostics(','  function installPlaybackDiagnostics(');
+const start=[...source.matchAll(/^[ \t]*function[ \t]+createPlaybackDiagnostics[ \t]*\(/gm)],end=[...source.matchAll(/^[ \t]*function[ \t]+installPlaybackDiagnostics[ \t]*\(/gm)];
+assert.ok(start.length===1&&end.length===1&&end[0].index>start[0].index,'diagnostic source boundaries missing or ambiguous');
+const block=source.slice(start[0].index,end[0].index);
 const {createPlaybackDiagnostics:make}=vm.runInNewContext(block+'\n({createPlaybackDiagnostics})',{URL,AbortController,Promise,Number,Array,JSON,Math});
 const srv='http://192.168.0.10:8090',hash='a'.repeat(40),url=srv+'/stream?link='+hash+'&index=1&play';
 function fixture(opts={}){

@@ -1,0 +1,313 @@
+  function createPluginLinkMigration(d) {
+'use strict';
+var PAGE='https://phariqueee.github.io/lampa-plugins/c.js';
+var CDN_PREFIX='https://cdn.jsdelivr.net/gh/phariqueee/lampa-plugins@';
+var RAW_PREFIX='https://raw.githubusercontent.com/phariqueee/lampa-plugins/';
+var COMPONENT=CDN_PREFIX + 'lampa-plugin/c.js';
+var RAW_MAIN=RAW_PREFIX + 'main/c.js';
+var MANIFESTS=[
+RAW_PREFIX + 'main/plugin-update.json',
+'https://phariqueee.github.io/lampa-plugins/plugin-update.json',
+CDN_PREFIX + 'lampa-plugin/plugin-update.json'
+];
+var EXACT=[
+PAGE,CDN_PREFIX + 'cs/c.js',COMPONENT,RAW_MAIN,
+RAW_PREFIX + 'lampa-plugin/c.js',
+RAW_PREFIX + 'crabserver-settings/crabserver-check-header.js',
+CDN_PREFIX + '9e0b59b9f3d32bc039378cfc59bdb426212fddd1/c.js'
+];
+var MIN=25,MAX=999999,SIZE=1024 * 1024;
+  function integer(v) { return typeof v === 'number' && isFinite(v) && Math.floor(v) === v && v >= MIN && v <= MAX; }
+  function manifest(value) {
+try{
+var m=JSON.parse(value);
+if(!m||Object.keys(m).length!==2||!integer(m.versionCode)||m.ref!=='r' + m.versionCode)return 0;
+// Reject duplicate keys, escaped keys and extra fields instead of relying
+// on JSON.parse's last-key-wins behaviour.
+var flat=value.replace(/\s+/g,'');
+var forward=JSON.stringify({versionCode:m.versionCode,ref:m.ref});
+var reverse=JSON.stringify({ref:m.ref,versionCode:m.versionCode});
+return flat===forward||flat===reverse?m.versionCode:0;
+}catch(ignore){return 0;}
+}
+  function pin(v) { return integer(v) ? CDN_PREFIX + 'r' + v + '/c.js' : ''; }
+  function rawPin(v) { return integer(v) ? RAW_PREFIX + 'r' + v + '/c.js' : ''; }
+  function own(url, running, target) {
+// Match exact strings only. Arbitrary query/fragment, hostname or SHA is
+// never writable, even if the rest resembles our repository.
+if(typeof url!=='string')return false;
+if(EXACT.indexOf(url)!==-1)return true;
+var prefix=url.indexOf(CDN_PREFIX + 'r')===0?CDN_PREFIX:
+url.indexOf(RAW_PREFIX + 'r')===0?RAW_PREFIX:'';
+if(!prefix||!/\/c\.js$/.test(url))return false;
+var n=url.slice(prefix.length + 1,-5);
+return /^\d+$/.test(n)&&integer(+n)&&String(+n)===n&&
+(+n<=running||+n===target)&&(url===pin(+n)||url===rawPin(+n));
+}
+  function looksLikeOwn(url) {
+if(typeof url!=='string')return false;
+var base=url.split(/[?#]/)[0];
+if(base===PAGE||EXACT.indexOf(base)!==-1)return true;
+if(base.indexOf(CDN_PREFIX)===0&&/\/c\.js$/.test(base)||
+base.indexOf(RAW_PREFIX)===0&&/\/(?:c|crabserver-settings|crabserver-check-header)\.js$/.test(base))return true;
+// Normalized or encoded lookalikes count as ambiguous, never as writable.
+try{
+var parsed=new URL(url),host=parsed.hostname.toLowerCase(),path=decodeURIComponent(parsed.pathname);
+return host==='phariqueee.github.io'&&path.toLowerCase()==='/lampa-plugins/c.js'||
+host==='cdn.jsdelivr.net'&&/^\/gh\/phariqueee\/lampa-plugins@[^/]+\/c\.js$/i.test(path)||
+host==='raw.githubusercontent.com'&&/^\/phariqueee\/lampa-plugins\/[^/]+\/(?:c|crabserver-settings|crabserver-check-header)\.js$/i.test(path);
+}catch(ignore){return false;}
+}
+  function readSnapshot(running, target) {
+try{
+if(!d.plugins||typeof d.plugins.get!=='function'||
+typeof d.plugins.save!=='function'||
+!d.storage||typeof d.storage.value!=='function')return null;
+var list=d.plugins.get();
+if(!Array.isArray(list))return null;
+var live=JSON.stringify(list);
+var stored=JSON.parse(d.storage.value('plugins',''));
+if(!Array.isArray(stored)||JSON.stringify(stored)!==live)return null;
+var matching=list.filter(function(p){
+return looksLikeOwn(typeof p==='string'?p:p&&p.url);
+});
+if(matching.length!==1)return null;
+var entry=matching[0];
+if(!entry||typeof entry!=='object'||
+!own(entry.url,running,target)||
+!(entry.status===1||entry.status===true))return null;
+return{entry:entry,url:entry.url,json:live,list:list};
+}catch(ignore){return null;}
+}
+  function artifactVersion(code) {
+if(typeof code!=='string'||code.length<24||code.length>SIZE)return 0;
+// The production release marker must appear exactly once as a declaration.
+var matches = code.match(/^  var PLUGIN_RELEASE_CODE = [0-9]+,$/gm);
+if(!matches||matches.length!==1)return 0;
+var n=+(matches[0].match(/= ([0-9]+),$/)||[])[1];
+return integer(n)?n:0;
+}
+  function read(url, max) {
+return Promise.resolve().then(function(){
+return d.read(url,max);
+}).then(function(value){
+return typeof value==='string'&&value.length<=max?value:null;
+},function(){return null;});
+}
+  function readManifest() {
+return Promise.all(MANIFESTS.map(function(url){
+return read(url,2048).then(function(value){return manifest(value);});
+})).then(function(values){return Math.max.apply(null,values);});
+}
+  function chooseArtifact(version, current) {
+var urls=[PAGE,RAW_MAIN,COMPONENT,pin(version),rawPin(version)];
+return Promise.all(urls.map(function(url){return read(url,SIZE);}))
+.then(function(codes){
+var stable=codes.slice(0,3).filter(function(code){
+return artifactVersion(code)===version;
+});
+// A version-pinned URL is accepted only with stable corroboration.
+// Any reachable conflicting copy of that version blocks all writes.
+if(!stable.length)return '';
+var reference=stable[0];
+if(codes.some(function(code){
+return artifactVersion(code)===version&&code!==reference;
+}))return '';
+if(current===PAGE&&codes[0]===reference)return PAGE;
+var cdnReady=codes[3]===reference,rawReady=codes[4]===reference;
+if(!cdnReady&&!rawReady)return '';
+if(codes[0]===reference)return PAGE;
+// Prefer the already proven fallback while Pages is unavailable.
+if(cdnReady&&current===urls[3])return urls[3];
+if(rawReady&&current===urls[4])return urls[4];
+return cdnReady?urls[3]:urls[4];
+});
+}
+  function write(snapshot, running, target, url) {
+// Re-check the exact list after asynchronous network checks. Do not
+// overwrite any concurrent changes or a disabled/newly duplicated entry.
+if(!d.approved())return 'not-approved';
+var now=readSnapshot(running,target);
+if(!now||now.entry!==snapshot.entry||now.json!==snapshot.json)
+return 'changed';
+if(now.url===url)return 'already-current';
+var expected=JSON.parse(now.json);
+var index=now.list.indexOf(now.entry);
+expected[index].url=url;
+var expectedJson=JSON.stringify(expected);
+try{
+now.entry.url=url;
+if(now.entry.url!==url)return 'not-writable';
+d.plugins.save();
+var after=readSnapshot(running,target);
+if(after&&after.entry===now.entry&&after.json===expectedJson)
+return 'updated';
+}catch(ignore){}
+// Best-effort restore only our own prior URL. Never replay a stale full list.
+try{
+var list=d.plugins.get();
+if(!Array.isArray(list)||list.indexOf(now.entry)<0||
+now.entry.url!==url)return 'save-unverified';
+now.entry.url=snapshot.url;
+if(JSON.stringify(list)===snapshot.json){
+d.plugins.save();
+var restored=readSnapshot(running,target);
+if(restored&&restored.json===snapshot.json)return 'save-rolled-back';
+}
+}catch(ignore){}
+return 'save-unverified';
+}
+  function migrate(version, running) {
+if(!integer(version)||!integer(running)||version<=running)
+return Promise.resolve('not-newer');
+if(!d.approved())return Promise.resolve('not-approved');
+var snapshot=readSnapshot(running,version);
+if(!snapshot)return Promise.resolve('ambiguous-or-unsupported');
+return chooseArtifact(version,snapshot.url).then(function(url){
+if(!url)return 'artifact-unverified';
+return write(snapshot,running,version,url);
+});
+}
+  function fallbackURL(version) {
+var s=readSnapshot(version,version);
+return s&&(s.url===pin(version)||s.url===rawPin(version))?s.url:'';
+}
+  function repair(version,tracked) {
+if(!integer(version)||!tracked||!d.approved())
+return Promise.resolve('not-approved');
+var s=readSnapshot(version,version);
+// Restore only a fallback that this updater previously persisted itself.
+// An independently installed pinned link must not be rewritten at the same version.
+if(!s||s.url!==tracked||(tracked!==pin(version)&&tracked!==rawPin(version)))
+return Promise.resolve('not-tracked');
+return chooseArtifact(version,s.url).then(function(url){
+return url?write(s,version,version,url):'artifact-unverified';
+});
+}
+  function brand(running) {
+if(!integer(running))return 'unsupported';
+var snapshot=readSnapshot(running,running);
+if(!snapshot)return 'ambiguous-or-unsupported';
+var entry=snapshot.entry,patch={};
+// Respect names explicitly edited by the user; replace only absent or
+// well-known default/old project labels on the unique own enabled row.
+if(!entry.name||['Без названия','No name','CrabServer / TorrServer','Краб'].indexOf(entry.name)>=0)patch.name='CrabServer';
+if(!entry.author||entry.author==='@lampa'||entry.author==='phariqueee')patch.author='@phariqueee';
+if(!Object.keys(patch).length)return 'already-branded';
+var expected=JSON.parse(snapshot.json),index=snapshot.list.indexOf(entry),keys=Object.keys(patch);
+keys.forEach(function(k){expected[index][k]=patch[k];});
+var expectedJson=JSON.stringify(expected);
+try{
+keys.forEach(function(k){entry[k]=patch[k];});
+if(JSON.stringify(snapshot.list)!==expectedJson)throw new Error('metadata write');
+d.plugins.save();
+var after=readSnapshot(running,running);
+if(after&&after.entry===entry&&after.json===expectedJson)return 'branded';
+}catch(ignore){}
+// Restore only the fields we changed, never replay a stale whole list.
+try{
+var list=d.plugins.get(),previous=JSON.parse(snapshot.json)[index];
+if(!Array.isArray(list)||list.indexOf(entry)<0||entry.url!==snapshot.url)return 'save-unverified';
+keys.forEach(function(k){
+if(entry[k]!==patch[k])return;
+if(Object.prototype.hasOwnProperty.call(previous,k))entry[k]=previous[k];else delete entry[k];
+});
+if(JSON.stringify(list)===snapshot.json){d.plugins.save();return 'save-rolled-back';}
+}catch(ignore){}
+return 'save-unverified';
+}
+return{readManifest:readManifest,migrate:migrate,brand:brand,own:own,
+manifest:manifest,artifactVersion:artifactVersion,pin:pin,
+chooseArtifact:chooseArtifact,fallbackURL:fallbackURL,repair:repair};
+}
+
+  var PLUGIN_RELEASE_CODE = 41,
+PLUGIN_LINK_AUTO='crabserver_plugin_auto_link',
+PLUGIN_LINK_FALLBACK='crabserver_plugin_auto_fallback';
+var pluginVersionBusy=false;
+  function pluginLinkApproved() {
+try{return String(Lampa.Storage.get(PLUGIN_LINK_AUTO,true))==='true';}
+catch(ignore){return false;}
+}
+// Bounded unauthenticated read of fixed project-owned HTTPS URLs only.
+// Never create a script element or evaluate downloaded bytes.
+  function readPluginPublicText(url, max) {
+var abort=new AbortController(),timer;
+  function consume() {
+return fetch(url,{method:'GET',mode:'cors',credentials:'omit',
+cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:abort.signal})
+.then(function(res){
+if(!res||res.status!==200||res.redirected!==false||res.url!==url||
+!res.body||typeof res.body.getReader!=='function')return null;
+var length=res.headers&&res.headers.get('content-length');
+if(length&&(/^\d+$/.test(length)&&+length>max)){
+abort.abort();return null;
+}
+var reader=res.body.getReader(),
+decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}),
+text='',total=0;
+  function readNext() {
+return reader.read().then(function(chunk){
+if(chunk.done)return text + decoder.decode();
+total += chunk.value.byteLength;
+if(total>max){abort.abort();return null;}
+text += decoder.decode(chunk.value,{stream:true});
+return readNext();
+});
+}
+return readNext();
+});
+}
+var timeout=new Promise(function(resolve){
+timer=setTimeout(function(){abort.abort();resolve(null);},max<=2048?4000:7000);
+});
+return Promise.race([Promise.resolve().then(consume).catch(function(){return null;}),timeout])
+.then(function(value){clearTimeout(timer);return value;},
+  function () { clearTimeout(timer); return null; });
+}
+  function brandInstalledPlugin() {
+try {return createPluginLinkMigration({plugins:Lampa.Plugins,storage:Lampa.Storage}).brand(PLUGIN_RELEASE_CODE);}
+catch(ignore){return 'unsupported';}
+}
+  function checkPluginVersion() {
+if(pluginVersionBusy||typeof fetch!=='function'||
+typeof AbortController!=='function'||typeof TextDecoder!=='function')return;
+pluginVersionBusy=true;
+var updater=createPluginLinkMigration({
+plugins:Lampa.Plugins,storage:Lampa.Storage,approved:pluginLinkApproved,
+read:readPluginPublicText
+});
+  function rememberFallback(version) {
+try{Lampa.Storage.set(PLUGIN_LINK_FALLBACK,updater.fallbackURL(version));}catch(ignore){}
+}
+return updater.readManifest().then(function(version){
+if (version === PLUGIN_RELEASE_CODE) {
+var tracked=Lampa.Storage.get(PLUGIN_LINK_FALLBACK,'');
+if(!tracked||!pluginLinkApproved())return;
+return updater.repair(version,tracked).then(function(result){
+if(result==='updated'){
+rememberFallback(version);
+libraryNotice('Проверенная ссылка плагина восстановлена. Перезапустите Lampa.');
+}
+});
+}
+if (!(version > PLUGIN_RELEASE_CODE)) return;
+var last=Number(Lampa.Storage.get('crabserver_plugin_notice_version',0));
+return updater.migrate(version, PLUGIN_RELEASE_CODE).then(function (result) {
+if(result==='updated'){
+rememberFallback(version);
+Lampa.Storage.set('crabserver_plugin_notice_version',version);
+libraryNotice('Ссылка плагина проверена и обновлена. Новая версия загрузится при следующем запуске Lampa.');
+}else if(version>last){
+Lampa.Storage.set('crabserver_plugin_notice_version',version);
+libraryNotice(result==='already-current'?
+'Новая версия плагина доступна по текущей ссылке. Перезапустите Lampa.':
+'Доступна новая версия плагина CrabServer. Откройте CrabServer TV → Плагин и обновите ссылку.');
+}
+});
+}).then(function(){pluginVersionBusy=false;},
+  function () { pluginVersionBusy = false; });
+}
+
+// No persistent timer: a bounded read of the ongoing companion scan during
+// an explicit search/autostart only. This endpoint never starts a scan.
