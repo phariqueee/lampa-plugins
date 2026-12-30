@@ -13,8 +13,8 @@
 | 🦀 **CrabServer TV** | 🎬 **Lampa Plugin** |
 | --- | --- |
 | Приложение для Android TV, Google TV, планшетов и смартфонов. Отдельный установщик для Windows. | Расширение Lampa: подключение серверов, парсеры, просмотр, карточки и диагностика. |
-| **APK 1.0.8** · ядро **0.4.6** | **R41** |
-| [Скачать APK](https://github.com/phariqueee/lampa-plugins/releases/tag/tv-v1.0.8) · [Инструкция Windows](windows/README.md) | [Установить плагин](#установка-плагина) · [Что нового в R41](CHANGELOG-R41.md) |
+| **APK 1.0.8** · ядро **0.4.6** | **R42** |
+| [Скачать APK](https://github.com/phariqueee/lampa-plugins/releases/tag/tv-v1.0.8) · [Инструкция Windows](windows/README.md) | [Установить плагин](#установка-плагина) · [Что нового в R42](CHANGELOG-R42.md) |
 | **[Ветка crabserver-tv →](https://github.com/phariqueee/lampa-plugins/tree/crabserver-tv)** | **[Ветка lampa-plugin →](https://github.com/phariqueee/lampa-plugins/tree/lampa-plugin)** |
 
 Компоненты обновляются независимо. Например, CrabServer на ПК может обслуживать Lampa на телевизоре: устанавливать и запускать локальное ядро на ТВ в таком случае не нужно.
@@ -24,7 +24,8 @@
 ## 🦀 CrabServer TV — приложение и Windows
 
 **Ветка:** [crabserver-tv](https://github.com/phariqueee/lampa-plugins/tree/crabserver-tv)  
-**Приложение:** 1.0.8 · Android 7+ · [Что нового](android/CHANGELOG-1.0.8.md)  
+**Стабильный канал:** 1.0.8 · Android 7+ · [Что нового](android/CHANGELOG-1.0.8.md)  
+**[CrabServer TV 1.0.9](https://github.com/phariqueee/lampa-plugins/releases/tag/tv-v1.0.9)** · ядро 0.4.9 · ручная установка при переходе с 1.0.8; последующие версии обновляются через отдельный канал.  
 **Ядро Android:** CrabServer 0.4.6 (Rust) · **Windows Setup:** 0.4.5.1 (с ядром 0.4.5)
 
 ### Скачать
@@ -65,7 +66,7 @@
 ## 🎬 CrabServer / TorrServer — плагин Lampa
 
 **Ветка:** [lampa-plugin](https://github.com/phariqueee/lampa-plugins/tree/lampa-plugin)  
-**Версия:** R41 · [Список изменений](CHANGELOG-R41.md)
+**Версия:** R42 · [Список изменений](CHANGELOG-R42.md)
 
 Плагин связывает Lampa с вашим CrabServer или TorrServer. Работает отдельно от APK и сохраняет существующие настройки Lampa. Заранее установленный рабочий сервер и выбранный плеер не заменяются автоматически.
 
@@ -77,7 +78,7 @@
 https://phariqueee.github.io/lampa-plugins/c.js
 ```
 
-[Резервная ссылка R41 через jsDelivr](https://cdn.jsdelivr.net/gh/phariqueee/lampa-plugins@r41/c.js) · [GitHub Raw](https://raw.githubusercontent.com/phariqueee/lampa-plugins/r41/c.js)
+[Резервная ссылка R42 через jsDelivr](https://cdn.jsdelivr.net/gh/phariqueee/lampa-plugins@r42/c.js) · [GitHub Raw](https://raw.githubusercontent.com/phariqueee/lampa-plugins/r42/c.js)
 
 1. В Lampa откройте **Настройки → Расширения → Добавить плагин**.
 2. Вставьте ссылку, подтвердите установку и перезапустите Lampa.
@@ -103,7 +104,7 @@ https://phariqueee.github.io/lampa-plugins/c.js
 
 ### Просмотр, карточки и диагностика
 
-- **Качество:** 4K, Full HD и другие параметры по метаданным однозначно выбранного настроенного источника, не по TMDB. Для сериала указывается последняя проверенная серия; CAMRip/TS выделяются отдельно. Карточка в фокусе получает приоритет в существующей очереди. При собственном качестве распознанная штатная плашка Lampa скрывается только визуально и возвращается при выключении; чужие плашки сохраняются. Свежие подтверждённые результаты фильмов могут храниться локально до 30 минут, с временной памятью в качестве резерва.
+- **Качество:** 4K, Full HD и другие параметры по метаданным однозначно выбранного настроенного источника, не по TMDB. Для сериала указывается последняя проверенная серия; CAMRip/TS выделяются отдельно. Карточка в фокусе получает приоритет в существующей очереди. Штатная плашка Lampa сохраняется, пока нет подтверждённой собственной; при исчезновении результата или выключении возвращается. Чужие плашки сохраняются. Свежие подтверждённые результаты фильмов могут храниться локально до 30 минут, с временной памятью в качестве резерва.
 - **Фильм / сериал:** сезоны, серии и статус завершения по данным каталога. Для однозначно распознанного одиночного видео окно файлов компактнее, а MediaInfo разделяет данные ffprobe и подсказки из имени файла.
 - **Смотреть через CrabServer:** кнопка карточки первая по умолчанию; явный приоритет Lampa и порядок других кнопок сохраняются.
 - **Предзагрузка:** процент, фактический буфер, скорость, сиды, пиры и доступная оценка времени ожидания во встроенном режиме Lampa. Если режим не поддерживается, используется штатный экран.
@@ -120,17 +121,13 @@ https://phariqueee.github.io/lampa-plugins/c.js
 
 Внутри настроек CrabServer четыре видимых раздела: «Подключение», «Парсеры», «Просмотр», «Дополнительно». Они используют оформление Lampa, заголовки не выделяются пультом. Чужие пункты и прежние значения сохраняются.
 
-**Подробнее:** [Гайд плагина и Samsung/LG](https://github.com/phariqueee/lampa-plugins/tree/lampa-plugin) · [Быстрый старт](QUICK-GUIDE.md) · [Что нового в R41](CHANGELOG-R41.md) · [Предыдущая стабильная версия R40](https://cdn.jsdelivr.net/gh/phariqueee/lampa-plugins@r40/c.js)
+**Подробнее:** [Гайд плагина и Samsung/LG](https://github.com/phariqueee/lampa-plugins/tree/lampa-plugin) · [Быстрый старт](QUICK-GUIDE.md) · [Что нового в R42](CHANGELOG-R42.md) · [Предыдущая версия R41](https://cdn.jsdelivr.net/gh/phariqueee/lampa-plugins@r41/c.js)
 
 ---
 
 ## Prisma TV
 
 Поддерживается прямое ручное подключение [Prisma TV](https://github.com/Sheinices/Prisma_TV) к CrabServer. Отдельный плагин не требуется.
-
-## Проверка безопасности релизов
-
-Для новых релизов проверка финальных файлов в VirusTotal является обязательным этапом. Ссылки на отчёты приводятся в описании релиза. Результаты проверки относятся к конкретным SHA-256 файлов и не являются гарантией безопасности.
 
 ## Документация и исходники
 
@@ -140,7 +137,7 @@ https://phariqueee.github.io/lampa-plugins/c.js
 | Установка и все настройки плагина | [lampa-plugin](https://github.com/phariqueee/lampa-plugins/tree/lampa-plugin) |
 | Быстрый старт CrabServer + Lampa | [QUICK-GUIDE.md](QUICK-GUIDE.md) |
 | Изменения приложения | [1.0.8](android/CHANGELOG-1.0.8.md) |
-| Изменения плагина | [R41](CHANGELOG-R41.md) |
+| Изменения плагина | [R42](CHANGELOG-R42.md) |
 | Исходники Android | [CrabServer TV 1.0.8](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.8/CrabServer-TV-1.0.8-source.zip) · [SHA-256](https://github.com/phariqueee/lampa-plugins/releases/download/tv-v1.0.8/SHA256SUMS) |
 | Исходники плагина | [crabserver-settings.js](crabserver-settings.js) |
 
