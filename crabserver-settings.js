@@ -38,7 +38,7 @@ detail:''
 // slot, no search or implicit fallback. Previous origin only in private IndexedDB.
 var REMOTE_KEY='crabserver_remote_mode_v1',REMOTE_POINTER='crabserver_remote_backup_v2',remoteMode=null,remoteBroken=false,remoteAvailable=false,
 remoteOwnedWrite=false,remoteJob=null,remoteRow=null,remoteStatus='unchecked',remoteRaw=null,remotePending=false;
-  function remoteUrl(raw){
+function remoteUrl(raw){
 if(typeof raw!=='string'||raw.length>254||typeof URL!=='function')return '';
 var m=/^https:\/\/([a-z0-9.-]+)(?::([0-9]{1,5}))?\/?$/i.exec(raw.trim());if(!m)return '';
 var h=m[1].toLowerCase(),port=m[2];if(h.length>253||port&&(+port<1||+port>65535||String(+port)!==port))return '';
@@ -50,12 +50,12 @@ if(a===0||a===10||a===127||a>=224||a===100&&b>=64&&b<=127||a===169&&b===254||a==
 }else if(!/[a-z]/.test(labels[labels.length-1])||/\.(?:local|localhost|home|lan|internal|onion)$/i.test(h))return '';
 try{var u=new URL(raw.trim());if(u.protocol!=='https:'||u.hostname!==h||u.username||u.password||u.pathname!=='/'||u.search||u.hash)return '';return u.origin;}catch(_){return '';}
 }
-  function remoteSlotKey(s){return s==='two'?'torrserver_url_two':'torrserver_url';}
-  function remoteRead(k,d){try{return Lampa.Storage.get(k,d);}catch(_){return d;}}
-  function remoteCredentials(){
+function remoteSlotKey(s){return s==='two'?'torrserver_url_two':'torrserver_url';}
+function remoteRead(k,d){try{return Lampa.Storage.get(k,d);}catch(_){return d;}}
+function remoteCredentials(){
 try{var auth=Lampa.Storage.get('torrserver_auth',false),login=Lampa.Storage.get('torrserver_login',''),password=Lampa.Storage.get('torrserver_password','');if(typeof Lampa.Storage.value==='function'&&(Lampa.Storage.value('torrserver_auth',auth)!==auth||Lampa.Storage.value('torrserver_login',login)!==login||Lampa.Storage.value('torrserver_password',password)!==password))return true;return !(auth===false||auth==='false'||auth==='')||login!==''||password!=='';}catch(_){return true;}
 }
-  function remoteSnapshot(){
+function remoteSnapshot(){
 var one,two,selected;try{one=Lampa.Storage.get('torrserver_url','');two=Lampa.Storage.get('torrserver_url_two','');selected=Lampa.Storage.get('torrserver_use_link','one');}catch(_){return null;}
 if(typeof one!=='string'||typeof two!=='string'||(selected!=='one'&&selected!=='two'))return null;
 try{if(typeof Lampa.Storage.value==='function'&&[['torrserver_url',one],['torrserver_url_two',two],['torrserver_use_link',selected]].some(function(x){return Lampa.Storage.value(x[0],x[1])!==x[1];}))return null;}catch(_){return null;}
@@ -63,26 +63,26 @@ var vacant=selected==='one'?'two':'one',present=null;
 try{if(typeof Lampa.Storage.keys==='function'&&typeof Lampa.Storage.erase==='function'){var keys=Lampa.Storage.keys();if(Array.isArray(keys))present=keys.indexOf(remoteSlotKey(vacant))>=0;}}catch(_){}
 return{one:one,two:two,selected:selected,vacant:vacant,present:present,credentials:remoteCredentials()};
 }
-  function remoteSnapshotSame(a,b){return !!a&&!!b&&a.one===b.one&&a.two===b.two&&a.selected===b.selected&&a.present===b.present&&a.credentials===b.credentials;}
-  function remoteLocalBefore(v){
+function remoteSnapshotSame(a,b){return !!a&&!!b&&a.one===b.one&&a.two===b.two&&a.selected===b.selected&&a.present===b.present&&a.credentials===b.credentials;}
+function remoteLocalBefore(v){
 if(v==='')return true;if(typeof v!=='string'||v.length>100)return false;
 var n=normalize(v);if(!n||!/^(?:http|https):\/\/(?:localhost|\[::1\]|\d{1,3}(?:\.\d{1,3}){3})(?::\d{1,5})?$/i.test(n))return false;
 if(smartServerLocal(n))return true;
 var m=/^https?:\/\/(\d{1,3}\.\d{1,3}\.\d{1,3})\.(\d{1,3})(?::\d{1,5})?$/.exec(n);return !!m&&!!privatePrefix(m[1])&&+m[2]>=1&&+m[2]<=254;
 }
-  function remoteReserve(v){return v===''||typeof v==='string'&&v.length<=254&&/^(?:https?:\/\/)?[a-z0-9.\[\]:-]+\/?$/i.test(v)&&(remoteLocalBefore(v)||!!remoteUrl(v));}
-  function remotePointer(id,op){try{var s=window.localStorage,v=s.getItem(REMOTE_POINTER);if(op==='read')return v;if(op==='set'&&v===null){s.setItem(REMOTE_POINTER,id);return s.getItem(REMOTE_POINTER)===id;}if(op==='remove'&&v===id){s.removeItem(REMOTE_POINTER);return s.getItem(REMOTE_POINTER)===null;}return !op&&v===id;}catch(_){return false;}}
-  function remoteBackupAvailable(){try{return !!window.indexedDB&&!!window.crypto&&typeof window.crypto.getRandomValues==='function';}catch(_){return false;}}
-  function remoteBackupId(){try{var b=new Uint8Array(16);window.crypto.getRandomValues(b);return Array.prototype.map.call(b,function(v){return ('0'+v.toString(16)).slice(-2);}).join('');}catch(_){return '';}}
-  function remoteBackup(x,mode,done){
+function remoteReserve(v){return v===''||typeof v==='string'&&v.length<=254&&/^(?:https?:\/\/)?[a-z0-9.\[\]:-]+\/?$/i.test(v)&&(remoteLocalBefore(v)||!!remoteUrl(v));}
+function remotePointer(id,op){try{var s=window.localStorage,v=s.getItem(REMOTE_POINTER);if(op==='read')return v;if(op==='set'&&v===null){s.setItem(REMOTE_POINTER,id);return s.getItem(REMOTE_POINTER)===id;}if(op==='remove'&&v===id){s.removeItem(REMOTE_POINTER);return s.getItem(REMOTE_POINTER)===null;}return !op&&v===id;}catch(_){return false;}}
+function remoteBackupAvailable(){try{return !!window.indexedDB&&!!window.crypto&&typeof window.crypto.getRandomValues==='function';}catch(_){return false;}}
+function remoteBackupId(){try{var b=new Uint8Array(16);window.crypto.getRandomValues(b);return Array.prototype.map.call(b,function(v){return('0'+v.toString(16)).slice(-2);}).join('');}catch(_){return '';}}
+function remoteBackup(x,mode,done){
 var id=x.backup,db,ended=false,timer=setTimeout(function(){finish(false);},4000);
-  function finish(v){if(ended)return;ended=true;clearTimeout(timer);if(db)db.close();done(v);}
+function finish(v){if(ended)return;ended=true;clearTimeout(timer);if(db)db.close();done(v);}
 try{var req=window.indexedDB.open('crabserver-private-remote',1);
 req.onupgradeneeded=function(){if(!req.result.objectStoreNames.contains('reserve'))req.result.createObjectStore('reserve');};
 req.onerror=req.onblocked=function(){finish(false);};
 req.onsuccess=function(){db=req.result;if(ended){db.close();return;}try{
 var tx=db.transaction('reserve',mode==='read'||mode==='recover'?'readonly':'readwrite'),st=tx.objectStore('reserve'),result=false,record={url:x.url,home:x.home,slot:x.slot,homeValue:x.homeValue,present:x.present,prior:x.prior};
-  function same(v){return v&&v.url===x.url&&v.home===x.home&&v.slot===x.slot&&v.homeValue===x.homeValue&&v.present===x.present&&remoteReserve(v.prior)&&v.prior!==''&&v.prior!==x.url;}
+function same(v){return v&&v.url===x.url&&v.home===x.home&&v.slot===x.slot&&v.homeValue===x.homeValue&&v.present===x.present&&remoteReserve(v.prior)&&v.prior!==''&&v.prior!==x.url;}
 tx.onabort=tx.onerror=function(){finish(false);};tx.oncomplete=function(){finish(result);};
 if(mode==='write')st.add(record,id);
 var q=st.get(id);q.onsuccess=function(){var v=q.result;if(mode==='recover'){if(v){v.v=2;v.backup=id;if(remoteMarkerValid(v)&&v.prior!==undefined)result=v;}return;}if(!same(v))return;
@@ -91,8 +91,8 @@ if(mode==='read')result=v.prior;else if(v.prior===x.prior){result=true;if(mode==
 }catch(_){finish(false);}};
 }catch(_){finish(false);}
 }
-  function remoteSlotView(s,k){var v=s[k],label=k==='one'?'Основной':'Резервный';return label+' · '+(k===s.selected?'выбран · ':'')+(v===''?'свободен':remoteReserve(v)?v.replace(/^https?:\/\//i,'').replace(/\/$/,''):'адрес скрыт');}
-  function remotePlan(){
+function remoteSlotView(s,k){var v=s[k],label=k==='one'?'Основной':'Резервный';return label+' · '+(k===s.selected?'выбран · ':'')+(v===''?'свободен':remoteReserve(v)?v.replace(/^https?:\/\//i,'').replace(/\/$/,''):'адрес скрыт');}
+function remotePlan(){
 var s=remoteSnapshot();if(!Lampa.Storage.listener||typeof Lampa.Storage.listener.follow!=='function')return{error:'Клиент не поддерживает надёжное отслеживание настроек.'};if(!remoteAvailable)return{error:'Локальное сохранение настроек недоступно. Удалённый режим не включён.'};
 if(!s)return{error:'Не удалось прочитать настройки серверов. Ничего не изменено.'};
 if(s.credentials)return{error:'В Lampa есть общая авторизация. Не меняем и не передаём её. Нужен клиент без этих данных.'};
@@ -100,39 +100,39 @@ if(s[s.vacant]!==''&&(!s[s.selected]||!remoteReserve(s[s.vacant])))return{snapsh
 if(!remoteLocalBefore(s[s.selected]))return{error:'Текущий адрес не распознан как домашний. Сначала выберите домашний сервер или пустой слот.'};
 return{snapshot:s};
 }
-  function remoteMarkerValid(x){return !!x&&(x.v===1&&x.backup===undefined||x.v===2&&!!x.backup)&&!!x.url&&remoteUrl(x.url)===x.url&&(x.slot==='one'||x.slot==='two')&&(x.home==='one'||x.home==='two')&&x.home!==x.slot&&remoteLocalBefore(x.homeValue)&&(x.present===true||x.present===false||x.present===null)&&(x.backup===undefined?x.prior===undefined:typeof x.backup==='string'&&/^[a-f0-9]{32}$/.test(x.backup)&&x.present!==false&&!!x.homeValue&&(x.prior===undefined||x.prior!==''&&x.prior!==x.url&&remoteReserve(x.prior)));}
-  function remoteInitMarker(){
+function remoteMarkerValid(x){return !!x&&(x.v===1&&x.backup===undefined||x.v===2&&!!x.backup)&&!!x.url&&remoteUrl(x.url)===x.url&&(x.slot==='one'||x.slot==='two')&&(x.home==='one'||x.home==='two')&&x.home!==x.slot&&remoteLocalBefore(x.homeValue)&&(x.present===true||x.present===false||x.present===null)&&(x.backup===undefined?x.prior===undefined:typeof x.backup==='string'&&/^[a-f0-9]{32}$/.test(x.backup)&&x.present!==false&&!!x.homeValue&&(x.prior===undefined||x.prior!==''&&x.prior!==x.url&&remoteReserve(x.prior)));}
+function remoteInitMarker(){
 try{var store=window.localStorage;if(!store||typeof store.getItem!=='function'||typeof store.setItem!=='function'||typeof store.removeItem!=='function')return;
 var raw=store.getItem(REMOTE_KEY);remoteRaw=raw;remoteAvailable=true;if(raw===null||raw===undefined||raw===''){var id=remotePointer(null,'read');if(id===null)return;if(typeof id!=='string'||!/^[a-f0-9]{32}$/.test(id)){remoteBroken=true;return;}remotePending=true;remoteBackup({backup:id},'recover',function(m){remotePending=false;if(!m||!remotePointer(id)||!remoteOwnMarker()){remoteBroken=true;remoteRender();return;}remoteMode=m;if(!remotePersist(m)){remoteBroken=true;remoteRender();return;}remoteReconcile(false);remoteRender();render();});return;}
 var x=typeof raw==='string'&&raw.length<=1024?JSON.parse(raw):null;if(!remoteMarkerValid(x)||x.v===1&&remotePointer(null,'read')!==null){remoteBroken=true;return;}remoteMode={v:x.v,url:x.url,slot:x.slot,home:x.home,homeValue:x.homeValue,present:x.present,detached:x.detached===true};if(x.backup!==undefined){remoteMode.backup=x.backup;if(!remotePointer(x.backup)){remoteBroken=true;return;}var m=remoteMode;remotePending=true;remoteBackup(m,'read',function(v){remotePending=false;if(remoteMode!==m||!remoteOwnMarker()||!remotePointer(m.backup)||!v){remoteBroken=true;remoteRender();return;}m.prior=v;remoteReconcile(false);remoteRender();render();});}
 }catch(_){if(remoteAvailable)remoteBroken=true;else remoteAvailable=false;}
 }
-  function remoteOwnMarker(){try{return remoteAvailable&&window.localStorage.getItem(REMOTE_KEY)===remoteRaw&&(!remoteMode||!remoteMode.backup||remotePointer(remoteMode.backup));}catch(_){return false;}}
-  function remotePersist(x){try{if(!remoteOwnMarker())return false;var m={};Object.keys(x).forEach(function(k){if(k!=='prior')m[k]=x[k];});var data=JSON.stringify(m);window.localStorage.setItem(REMOTE_KEY,data);if(window.localStorage.getItem(REMOTE_KEY)!==data)return false;remoteRaw=data;return true;}catch(_){return false;}}
-  function remoteForget(){
+function remoteOwnMarker(){try{return remoteAvailable&&window.localStorage.getItem(REMOTE_KEY)===remoteRaw&&(!remoteMode||!remoteMode.backup||remotePointer(remoteMode.backup));}catch(_){return false;}}
+function remotePersist(x){try{if(!remoteOwnMarker())return false;var m={};Object.keys(x).forEach(function(k){if(k!=='prior')m[k]=x[k];});var data=JSON.stringify(m);window.localStorage.setItem(REMOTE_KEY,data);if(window.localStorage.getItem(REMOTE_KEY)!==data)return false;remoteRaw=data;return true;}catch(_){return false;}}
+function remoteForget(){
 try{if(!remoteOwnMarker()||!remoteMode&&remotePointer(null,'read')!==null)return false;window.localStorage.removeItem(REMOTE_KEY);if(window.localStorage.getItem(REMOTE_KEY)!==null)return false;
 var old=remoteMode;remoteRaw=null;if(old&&old.backup){if(!remotePointer(old.backup,'remove')){remoteBroken=true;return false;}if(old.prior!==undefined)remoteBackup(old,'remove',function(){});}remoteMode=null;remoteBroken=false;remoteStatus='unchecked';return true;}catch(_){return false;}
 }
-  function remoteModeBlocks(){return !!remoteMode||remoteBroken||remotePending;}
-  function remoteMatch(x,s){return !!x&&!!s&&s[x.slot]===x.url&&s[x.home]===x.homeValue&&s.selected===x.slot;}
-  function remoteIsActive(){return !remoteBroken&&!remotePending&&!!remoteMode&&remoteOwnMarker()&&!remoteMode.detached&&remoteMatch(remoteMode,remoteSnapshot())&&!remoteCredentials();}
-  function remoteIdle(){try{return !busy&&!selectionBusy&&!smartServerTask&&!connectionDiagnostic&&!parserAutoPending&&!speedTestRunning&&!lifecycleRecovery&&!(window.document&&window.document.hidden)&&!!(Lampa.Player&&typeof Lampa.Player.opened==='function'&&!Lampa.Player.opened());}catch(_){return false;}}
-  function remoteCancel(){var j=remoteJob;remoteJob=null;if(j&&j.cancel)j.cancel();}
-  function remoteInvalidate(){remoteCancel();if(remoteModeBlocks()&&remoteStatus!=='detached'){remoteStatus='unchecked';remoteRender();render();}}
-  function remoteQuietHome(){
+function remoteModeBlocks(){return !!remoteMode||remoteBroken||remotePending;}
+function remoteMatch(x,s){return !!x&&!!s&&s[x.slot]===x.url&&s[x.home]===x.homeValue&&s.selected===x.slot;}
+function remoteIsActive(){return !remoteBroken&&!remotePending&&!!remoteMode&&remoteOwnMarker()&&!remoteMode.detached&&remoteMatch(remoteMode,remoteSnapshot())&&!remoteCredentials();}
+function remoteIdle(){try{return !busy&&!selectionBusy&&!smartServerTask&&!connectionDiagnostic&&!parserAutoPending&&!speedTestRunning&&!lifecycleRecovery&&!(window.document&&window.document.hidden)&&!!(Lampa.Player&&typeof Lampa.Player.opened==='function'&&!Lampa.Player.opened());}catch(_){return false;}}
+function remoteCancel(){var j=remoteJob;remoteJob=null;if(j&&j.cancel)j.cancel();}
+function remoteInvalidate(){remoteCancel();if(remoteModeBlocks()&&remoteStatus!=='detached'){remoteStatus='unchecked';remoteRender();render();}}
+function remoteQuietHome(){
 scopeRevision++;cancelSelectionRecovery();cancelLifecycleRecovery();smartServerStop('replaced');cancelSmartStartup();connectionAbort();
 if(parserAutoTimer){clearTimeout(parserAutoTimer);parserAutoTimer=null;}parserAutoRevision++;parserAutoLast='';
 invalidateLibraryPresence();found=null;servers=[];current={state:'checking',kind:'',url:'',detail:''};
 }
-  function remoteSet(k,v){Lampa.Storage.set(k,v);return Lampa.Storage.get(k,'')===v;}
-  function remoteClearSlot(x){
+function remoteSet(k,v){Lampa.Storage.set(k,v);return Lampa.Storage.get(k,'')===v;}
+function remoteClearSlot(x){
 var k=remoteSlotKey(x.slot);if(Lampa.Storage.get(k,'')!==x.url)return false;
 if(x.prior!==undefined)return remoteSet(k,x.prior);
 if(x.present===false&&typeof Lampa.Storage.erase==='function')Lampa.Storage.erase(k);else if(!remoteSet(k,''))return false;
 return Lampa.Storage.get(k,'')==='';
 }
-  function remoteDetachNotice(){remoteStatus='detached';if(remoteMode&&!remoteMode.detached){remoteMode.detached=true;remotePersist(remoteMode);}remoteRender();}
-  function remoteRestoreIfOwned(x,automatic){
+function remoteDetachNotice(){remoteStatus='detached';if(remoteMode&&!remoteMode.detached){remoteMode.detached=true;remotePersist(remoteMode);}remoteRender();}
+function remoteRestoreIfOwned(x,automatic){
 var s=remoteSnapshot();if(remotePending||remoteBroken||!remoteOwnMarker()||!s||s[x.slot]!==x.url||x.backup&&x.prior===undefined)return false;
 if(x.prior!==undefined&&(s[x.home]!==x.homeValue||x.detached))return false;
 // Never change a selection made elsewhere, or restore a changed home slot.
@@ -147,7 +147,7 @@ var end=remoteSnapshot();if(!end||end[x.slot]!==(x.prior||'')||end[x.home]!==s[x
 return remoteForget();
 }catch(_){return false;}finally{smartServerOwnedWrite=old;remoteOwnedWrite=false;}
 }
-  function remoteReconcile(notify){
+function remoteReconcile(notify){
 if(remoteOwnedWrite||remotePending||remoteBroken||!remoteMode||remoteMode.backup&&remoteMode.prior===undefined)return;
 var x=remoteMode,s=remoteSnapshot();if(!remoteOwnMarker()){remoteBroken=true;remoteCancel();remoteRender();return;}if(!s){remoteDetachNotice();return;}
 if(s[x.slot]!==x.url){
@@ -161,34 +161,34 @@ else remoteDetachNotice();return;
 }
 if(!remoteMatch(x,s)||s.credentials){remoteCancel();if(!(x.prior!==undefined&&s[x.home]===x.homeValue&&s.selected===x.home&&!s.credentials))remoteDetachNotice();else remoteStatus='unchecked';if(notify)libraryNotice('Настройки Lampa изменились. Автоматические проверки приостановлены. Проверьте раздел «Удалённый сервер».');}
 }
-  function remoteLabel(){return remoteBroken||!remoteIsActive()?'Удалённый режим: нужна проверка':remoteStatus==='verified'?'Удалённый сервер: отвечает':remoteStatus==='failed'?'Удалённый сервер: связь не подтверждена':'Удалённый сервер: проверка вручную';}
-  function remoteDescription(){return remoteBroken?'Сохранённое состояние не распознано. Настройки Lampa не меняем.':!remoteIsActive()?'Настройки изменились. Проверьте выбор в Lampa и завершите режим вручную.':remoteStatus==='verified'?'Последняя ручная проверка /echo успешна. Воспроизведение не проверено. Домашний автопоиск приостановлен.':remoteStatus==='failed'?'Ответ не подтверждён. Не переключаем на другой сервер.':'Домашний автопоиск приостановлен. Проверка только вручную.';}
+function remoteLabel(){return remoteBroken||!remoteIsActive()?'Удалённый режим: нужна проверка':remoteStatus==='verified'?'Удалённый сервер: отвечает':remoteStatus==='failed'?'Удалённый сервер: связь не подтверждена':'Удалённый сервер: проверка вручную';}
+function remoteDescription(){return remoteBroken?'Сохранённое состояние не распознано. Настройки Lampa не меняем.':!remoteIsActive()?'Настройки изменились. Проверьте выбор в Lampa и завершите режим вручную.':remoteStatus==='verified'?'Последняя ручная проверка /echo успешна. Воспроизведение не проверено. Домашний автопоиск приостановлен.':remoteStatus==='failed'?'Ответ не подтверждён. Не переключаем на другой сервер.':'Домашний автопоиск приостановлен. Проверка только вручную.';}
 var REMOTE_DESCRIPTION='Свой HTTPS-сервер без общей авторизации; другой слот можно занять временно. Аренда TorrServer: tsarea.tv (ограниченный демодоступ). Условия на сайте стороннего сервиса.';
-  function remoteRender(){try{var d=remoteRow&&remoteRow.querySelector('.settings-param__descr');if(d)d.textContent=remoteModeBlocks()?remoteDescription():REMOTE_DESCRIPTION;}catch(_){} }
-  function remoteProbe(url,done){
+function remoteRender(){try{var d=remoteRow&&remoteRow.querySelector('.settings-param__descr');if(d)d.textContent=remoteModeBlocks()?remoteDescription():REMOTE_DESCRIPTION;}catch(_){}}
+function remoteProbe(url,done){
 if(!url||remoteUrl(url)!==url||typeof fetch!=='function'||typeof AbortController!=='function'||typeof TextDecoder!=='function'){done({kind:'unsupported'});return function(){};}
 var endpoint=url+'/echo',ctl=new AbortController(),ended=false,reader=null,timer=null;
-  function finish(r){if(ended)return;ended=true;clearTimeout(timer);done(r);}
-  function stop(r){if(ended)return;try{ctl.abort();if(reader&&reader.cancel){var p=reader.cancel();if(p&&p.catch)p.catch(function(){});}}catch(_){}finish(r);}
+function finish(r){if(ended)return;ended=true;clearTimeout(timer);done(r);}
+function stop(r){if(ended)return;try{ctl.abort();if(reader&&reader.cancel){var p=reader.cancel();if(p&&p.catch)p.catch(function(){});}}catch(_){}finish(r);}
 timer=setTimeout(function(){stop({kind:'no-response'});},4500);
 try{fetch(endpoint,{method:'GET',mode:'cors',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:ctl.signal}).then(function(res){
 if(ended)return;if(!res||res.url!==endpoint||res.redirected||res.type==='opaque'||res.type==='opaqueredirect'){stop({kind:'unknown'});return;}
 if(res.status!==200){stop(typeof res.status==='number'&&res.status>=100&&res.status<=599&&Math.floor(res.status)===res.status?{kind:'http',status:res.status}:{kind:'unknown'});return;}
 if(!res.body||typeof res.body.getReader!=='function'){stop({kind:'unsupported'});return;}
 var size=0,decoder=new TextDecoder(),text='';reader=res.body.getReader();
-  function next(){return reader.read().then(function(x){if(ended)return;if(x.done){text+=decoder.decode();var id=identify(text.trim());finish(id?{kind:'verified',identity:id}:{kind:'unknown'});return;}
+function next(){return reader.read().then(function(x){if(ended)return;if(x.done){text+=decoder.decode();var id=identify(text.trim());finish(id?{kind:'verified',identity:id}:{kind:'unknown'});return;}
 var len=x.value&&x.value.byteLength;if(typeof len!=='number'||len<1||size+len>512){stop({kind:'unknown'});return;}size+=len;text+=decoder.decode(x.value,{stream:true});return next();});}
 return next();
 }).catch(function(){stop({kind:'no-response'});});}catch(_){stop({kind:'no-response'});}
 return function(){stop({kind:'cancelled'});};
 }
-  function remoteAdvice(r){
+function remoteAdvice(r){
 if(r.kind==='unsupported')return 'Клиент не поддерживает безопасную HTTPS-проверку. Обновите Lampa или WebView.';
 if(r.kind==='http')return 'Получен HTTP '+r.status+'. Доступ к серверу не подтверждён. Общие логин и пароль не передавались.';
 if(r.kind==='unknown')return 'Не удалось подтвердить тип сервера по /echo. Настройки не изменены.';
 return 'HTTPS-ответ не подтверждён. Проверьте адрес, доступность, сертификат и разрешение CORS. Точную причину определить нельзя.';
 }
-  function remoteCommit(job,url){
+function remoteCommit(job,url){
 if(remoteJob!==job||job.phase!=='confirm'||remoteModeBlocks()||!remoteIdle()||!remoteSnapshotSame(job.snapshot,remoteSnapshot())||remoteCredentials())return false;
 var s=job.snapshot;if(!s[s.vacant]&&remotePointer(null,'read')!==null)return false;var x={v:1,url:url,slot:s.vacant,home:s.selected,homeValue:s[s.selected],present:s.present,detached:false};
 if(s[s.vacant]!==''){x.v=2;x.prior=s[s.vacant];x.backup=job.backup;if(!x.backup||!remotePointer(x.backup)||job.prior!==x.prior)return false;}
@@ -205,7 +205,7 @@ var a=remoteSnapshot();try{if(remoteOwnMarker()&&a&&a[x.home]===x.homeValue&&a[x
 remoteStatus='detached';remoteRender();return false;
 }finally{smartServerOwnedWrite=old;remoteOwnedWrite=false;}
 }
-  function remoteActivate(job,url,done){
+function remoteActivate(job,url,done){
 var s=job.snapshot,prior=s[s.vacant];if(!prior){done(remoteCommit(job,url));return;}
 var id=remoteBackupId(),x={backup:id,url:url,home:s.selected,slot:s.vacant,homeValue:s[s.selected],present:s.present,prior:prior};
 if(!id||!remoteOwnMarker()||!remoteSnapshotSame(s,remoteSnapshot())||remoteJob!==job){done(false);return;}
@@ -214,12 +214,12 @@ if(v!==prior||remoteJob!==job||!remoteOwnMarker()){remoteBackup(x,'remove',funct
 if(!remotePointer(id,'set')){if(!remotePointer(id))remoteBackup(x,'remove',function(){});else remoteBroken=true;done(false);return;}job.backup=id;job.prior=prior;var result=remoteCommit(job,url);if(!result&&(!remoteMode||remoteMode.backup!==id)&&remoteOwnMarker()&&remotePointer(id,'remove'))remoteBackup(x,'remove',function(){});done(result);
 });});
 }
-  function remoteConfirm(title,items,choose,onBack){
+function remoteConfirm(title,items,choose,onBack){
 if(!Lampa.Select||typeof Lampa.Select.show!=='function'){libraryNotice('В этом клиенте Lampa нет окна подтверждения. Ничего не изменено.');return false;}
 try{Lampa.Select.show({title:title,items:items,onBack:function(){if(onBack)onBack();returnToSettings();},onSelect:function(a){returnToSettings();if(a)choose(a.value);}});return true;}catch(_){return false;}
 }
-  function remoteSlots(s,msg){remoteConfirm('Слоты TorrServer',[{title:remoteSlotView(s,'one'),subtitle:remoteSlotView(s,'two')+' · '+msg,value:'no'}],function(){});}
-  function remoteInput(approved){
+function remoteSlots(s,msg){remoteConfirm('Слоты TorrServer',[{title:remoteSlotView(s,'one'),subtitle:remoteSlotView(s,'two')+' · '+msg,value:'no'}],function(){});}
+function remoteInput(approved){
 var plan=remotePlan();if(plan.error){if(plan.snapshot)remoteSlots(plan.snapshot,plan.error);else libraryNotice(plan.error);return;}
 var s=plan.snapshot;if(s[s.vacant]!==''&&!approved){if(!remoteBackupAvailable()){remoteSlots(s,'Копия недоступна. Освободите другой слот вручную.');return;}remoteConfirm('Временно использовать другой слот?',[{title:remoteSlotView(s,s.selected),subtitle:'Домашний адрес не меняется.',value:'no'},{title:remoteSlotView(s,s.vacant),subtitle:'Временно заменить; прежний адрес сохраним и восстановим, если настройки не менялись.',value:'next'},{title:'Отмена',value:'no'}],function(v){if(v==='next'&&remoteSnapshotSame(s,remoteSnapshot()))remoteInput(true);});return;}if(!remoteIdle()||remoteJob){libraryNotice('Дождитесь окончания проверки или воспроизведения.');return;}
 if(typeof fetch!=='function'||typeof AbortController!=='function'||typeof TextDecoder!=='function'||typeof URL!=='function'||!Lampa.Input||typeof Lampa.Input.edit!=='function'){libraryNotice('Клиент не поддерживает безопасную HTTPS-проверку.');return;}
@@ -237,12 +237,12 @@ job.phase='confirm';if(!remoteConfirm('Сервер отвечает: '+r.identi
 });
 });}catch(_){remoteCancel();libraryNotice('Не удалось открыть ввод.');}
 }
-  function remoteCheck(){
+function remoteCheck(){
 if(!remoteIsActive()||!remoteIdle()||remoteJob){libraryNotice('Сначала завершите воспроизведение и проверьте настройки режима.');return;}
 var x=remoteMode,job={snapshot:remoteSnapshot(),cancel:null};remoteJob=job;job.cancel=remoteProbe(x.url,function(r){if(remoteJob!==job)return;remoteJob=null;if(!remoteIsActive()||!remoteSnapshotSame(job.snapshot,remoteSnapshot()))return;
 remoteStatus=r.kind==='verified'?'verified':'failed';remoteRender();render();libraryNotice(r.kind==='verified'?r.identity.kind+' ответил на /echo. Воспроизведение не проверено.':remoteAdvice(r));});
 }
-  function remoteExit(){
+function remoteExit(){
 if(!remoteIdle()){libraryNotice('Сначала завершите воспроизведение или проверку.');return;}
 var x=remoteMode,broken=remoteBroken;
 remoteConfirm('Завершить удалённый режим?',[{title:broken?'Сбросить отметку режима':'Вернуться к домашнему серверу',subtitle:x&&x.prior?'Сохранённый '+(x.slot==='one'?'основной':'резервный')+' адрес: '+x.prior+' · при изменениях восстановите адрес вручную.':'Только ранее сохранённый слот, если его не меняли. Другие настройки не затрагиваем.',value:'yes'},{title:'Отмена',value:'no'}],function(v){
@@ -252,13 +252,13 @@ if(!x)return;if(!remoteRestoreIfOwned(x,false)){remoteReconcile(false);libraryNo
 remoteQuietHome();render();libraryNotice('Удалённый режим выключен. Домашний выбор сохранён.');startForegroundSelectionPoll();check(false);
 });
 }
-  function remoteMenu(){
+function remoteMenu(){
 if(remotePending){libraryNotice('Проверяем локальную копию…');return;}if(!remoteModeBlocks()){remoteInput();return;}
 var items=[];if(remoteIsActive())items.push({title:'Проверить соединение',subtitle:'Только выбранный HTTPS /echo, без поиска и авторизации.',value:'check'});
 items.push({title:'Завершить удалённый режим',value:'exit'},{title:'Отмена',value:'cancel'});
 remoteConfirm('Удалённый сервер',items,function(v){if(v==='check')remoteCheck();else if(v==='exit')remoteExit();});
 }
-  function installRemoteMode(){
+function installRemoteMode(){
 remoteInitMarker();remoteReconcile(false);if(remoteMode&&(!Lampa.Storage.listener||typeof Lampa.Storage.listener.follow!=='function'))remoteDetachNotice();
 Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_remote_server_v1',type:'button'},field:{name:'Удалённый сервер',description:REMOTE_DESCRIPTION},onRender:function(item){remoteRow=element(item);remoteRender();},onChange:remoteMenu});
 if(Lampa.Storage.listener&&Lampa.Storage.listener.follow)Lampa.Storage.listener.follow('change',function(e){if(!remoteOwnedWrite&&e&&/^(torrserver_url|torrserver_url_two|torrserver_use_link|torrserver_auth|torrserver_login|torrserver_password|player_torrent)$/.test(String(e.name||''))){remoteCancel();remoteReconcile(true);remoteRender();}});
@@ -267,17 +267,17 @@ if(window.addEventListener){window.addEventListener('storage',function(e){if(e&&
 try{var connection=window.navigator&&(window.navigator.connection||window.navigator.mozConnection||window.navigator.webkitConnection);if(connection&&connection.addEventListener)connection.addEventListener('change',remoteInvalidate);}catch(_){} 
 if(Lampa.Player&&Lampa.Player.listener&&Lampa.Player.listener.follow)['create','start','ready','external','close','destroy'].forEach(function(e){Lampa.Player.listener.follow(e,remoteCancel);});
 }
-  function normalize(url) {
+function normalize(url){
 url=String(url||'').replace(/^\s+|\s+$/g,'').replace(/\/+$/,'');
 if(url&&!/^https?:\/\//i.test(url))url='http://' + url;
 // Do not send requests to other protocols or embedded credentials.
 return /^https?:\/\/[^\s/@?#]+(?:\/[^\s?#]*)?$/i.test(url)?url:'';
 }
-  function addresses() {
+function addresses(){
 if(remoteModeBlocks())return[];
 var list=[],
 seen={};
-  function add(url, configured, slot) {
+function add(url,configured,slot){
 url=normalize(url);
 if(url&&!seen[url]){
 seen[url]=true;
@@ -303,7 +303,7 @@ return list;
 
 // A single, explicitly selected RFC1918 IPv4 /24. No public addresses, ranges
 // larger than /24, DNS guessing, credentials, or additional ports.
-  function privatePrefix(value) {
+function privatePrefix(value){
 var m=/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\.0(?:\/24)?)?$/.exec(String(value||'').replace(/^\s+|\s+$/g,''));
 if(!m)return '';
 var a=+m[1],
@@ -315,7 +315,7 @@ return a + '.' + b + '.' + c;
 }
 // Fetch rejects redirects and omits credentials. The app/browser's own
 // network permissions and CORS still apply; do not bypass them.
-  function probe(url, done) {
+function probe(url,done){
 if(typeof fetch!=='function'||typeof AbortController!=='function'){
 done(null);
 return function(){};
@@ -323,7 +323,7 @@ return function(){};
 var controller=new AbortController(),
 finished=false,
 timer;
-  function finish(result) {
+function finish(result){
 if(finished)return;
 finished=true;
 clearTimeout(timer);
@@ -364,7 +364,7 @@ finish(null);
 }
 };
 }
-  function nativeAvailable() {
+function nativeAvailable(){
 try{
 return typeof AndroidJS!=='undefined'&&typeof AndroidJS.httpReq==='function'&&Lampa.Platform&&Lampa.Platform.is('android')&&typeof Lampa.Reguest==='function';
 }catch(e){
@@ -374,7 +374,7 @@ return false;
 
 // R29: ordinary Smart-TV browser discovery, no Android bridge required.
 // Use only known platform APIs and a bounded private subnet, never guess a range.
-  function isBrowserTV() {
+function isBrowserTV(){
 try{
 if(nativeAvailable()||Lampa.Platform&&Lampa.Platform.is('android'))return false;
 if(Lampa.Platform&&['tizen','webos','orsay','netcast'].some(function(p){return Lampa.Platform.is(p);}))return true;
@@ -382,20 +382,20 @@ var ua=String(window.navigator&&window.navigator.userAgent||'').toLowerCase();
 return /(?:tizen|web0s|webos|netcast|maple|smart-tv|smarttv)/.test(ua)&&!/android/.test(ua);
 }catch(e){return false;}
 }
-  function privateTvAddress(raw) {
+function privateTvAddress(raw){
 var m=/^(?:http:\/\/)?(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?::(\d{1,5}))?\/?$/i.exec(String(raw||'').trim());
 if(!m)return '';
 var a=+m[1],b=+m[2],c=+m[3],d=+m[4],port=m[5]?+m[5]:8090;
 if(m.slice(1,5).some(function(part){return String(+part)!==part;})||d<1||d>254||!privatePrefix(a+'.'+b+'.'+c)||!port||port>65535||port===8091)return '';
 return 'http://'+a+'.'+b+'.'+c+'.'+d+':'+port;
 }
-  function ipv4Number(raw) {
+function ipv4Number(raw){
 var p=String(raw||'').split('.');
 if(p.length!==4||p.some(function(v){return !/^\d{1,3}$/.test(v)||+v>255||String(+v)!==v;}))return null;
 return(((+p[0]<<24)|(+p[1]<<16)|(+p[2]<<8)|+p[3])>>>0);
 }
-  function ipv4String(n) {return [n>>>24,(n>>>16)&255,(n>>>8)&255,n&255].join('.');}
-  function tvNetwork(ip,mask) {
+function ipv4String(n){return[n>>>24,(n>>>16)&255,(n>>>8)&255,n&255].join('.');}
+function tvNetwork(ip,mask){
 var address=ipv4Number(ip),m=ipv4Number(mask);
 if(address===null||m===null||!privateTvAddress(ip))return null;
 var bits=(~m)>>>0;
@@ -404,9 +404,9 @@ var first=(address&m)>>>0,last=(first+bits)>>>0;
 if(address===first||address===last)return null;
 return{ip:String(ip),mask:String(mask),first:first,last:last};
 }
-  function readTvNetwork(done) {
+function readTvNetwork(done){
 var stopped=false,request=null,timer=null;
-  function finish(home){if(stopped)return;stopped=true;clearTimeout(timer);done(home);}
+function finish(home){if(stopped)return;stopped=true;clearTimeout(timer);done(home);}
 timer=setTimeout(function(){try{if(request&&request.cancel)request.cancel();}catch(e){}finish(null);},1800);
 if(!isBrowserTV()){finish(null);return function(){};}
 try{
@@ -423,11 +423,11 @@ finish(homes.length===1?homes[0]:null);
 }catch(e){finish(null);}
 return function(){if(!stopped){stopped=true;clearTimeout(timer);try{if(request&&request.cancel)request.cancel();}catch(e){}}};
 }
-  function tvProbe(url,done) {
+function tvProbe(url,done){
 if(privateTvAddress(url)!==url||typeof fetch!=='function'){done(null);return function(){};}
 var ended=false,controller=typeof AbortController==='function'?new AbortController():null,timer=null,reader=null,endpoint=url+'/echo';
-  function end(result){if(ended)return;ended=true;clearTimeout(timer);done(result);}
-  function stop(){if(ended)return;try{if(reader)reader.cancel().catch(function(){});if(controller)controller.abort();}catch(e){}end(null);}
+function end(result){if(ended)return;ended=true;clearTimeout(timer);done(result);}
+function stop(){if(ended)return;try{if(reader)reader.cancel().catch(function(){});if(controller)controller.abort();}catch(e){}end(null);}
 timer=setTimeout(stop,SCAN_TIMEOUT);
 var options={method:'GET',credentials:'omit',redirect:'error',cache:'no-store',targetAddressSpace:'local'};
 if(controller)options.signal=controller.signal;
@@ -437,17 +437,17 @@ var len=response.headers&&response.headers.get('Content-Length');
 if(len!==null&&len!==undefined&&(!/^\d+$/.test(len)||Number(len)>512))return null;
 if(response.body&&typeof response.body.getReader==='function'){
 reader=response.body.getReader();var bytes=[];
-  function read(){return reader.read().then(function(x){if(ended)return null;if(x.done)return bytes.map(function(n){return String.fromCharCode(n);}).join('');if(bytes.length+x.value.length>512){stop();return null;}for(var i=0;i<x.value.length;i++)bytes.push(x.value[i]);return read();});}return read();
+function read(){return reader.read().then(function(x){if(ended)return null;if(x.done)return bytes.map(function(n){return String.fromCharCode(n);}).join('');if(bytes.length+x.value.length>512){stop();return null;}for(var i=0;i<x.value.length;i++)bytes.push(x.value[i]);return read();});}return read();
 }
 // Without a streaming reader require an explicitly small response length.
 if(len===null||len===undefined)return null;return response.text();
 }).then(function(text){var identity=typeof text==='string'&&text.length<=512&&identify(text.trim());end(identity?{url:url,kind:identity.kind,detail:identity.detail}:null);},function(){end(null);});}catch(e){end(null);}
 return stop;
 }
-  function scanBrowserTV(known,onResult,done) {
+function scanBrowserTV(known,onResult,done){
 var cancelled=false,cancelNetwork=null,active=[],next=0,timer=null,begin=null,urls=[],count=0;
-  function finish(reason){if(cancelled)return;cancelled=true;clearTimeout(begin);clearTimeout(timer);if(cancelNetwork)cancelNetwork();active.forEach(function(a){if(a.cancel)a.cancel();});done(reason,count);}
-  function pump(){if(cancelled)return;while(active.length<12 && next<urls.length){
+function finish(reason){if(cancelled)return;cancelled=true;clearTimeout(begin);clearTimeout(timer);if(cancelNetwork)cancelNetwork();active.forEach(function(a){if(a.cancel)a.cancel();});done(reason,count);}
+function pump(){if(cancelled)return;while(active.length<12 && next<urls.length){
 (function(url){var task={cancel:null};active.push(task);task.cancel=tvProbe(url,function(r){
 if(cancelled)return;var i=active.indexOf(task);if(i>=0)active.splice(i,1);
 if(r){r.source='tv-browser';count++;onResult(r);}setTimeout(pump,0);
@@ -460,8 +460,8 @@ timer=setTimeout(function(){finish('timeout');},42000);pump();
 });},0);
 return function(){finish('cancelled');};
 }
-  function tvFallbackNote(reason) {return reason==='unavailable'?'Автопоиск недоступен на этом телевизоре':'Автопоиск не нашёл сервер';}
-  function fallbackTvInput(reason,revision) {
+function tvFallbackNote(reason){return reason==='unavailable'?'Автопоиск недоступен на этом телевизоре':'Автопоиск не нашёл сервер';}
+function fallbackTvInput(reason,revision){
 if(!isBrowserTV()||revision!==scopeRevision||servers.length||busy||!Lampa.Input||typeof Lampa.Input.edit!=='function')return;
 var open=true,previous=addresses().filter(function(x){return x.configured;}).map(function(x){return x.url+'|'+x.slot;}).join(',');
 libraryNotice(tvFallbackNote(reason)+'. Введите IP сервера один раз.');
@@ -481,7 +481,7 @@ result.source='tv-browser';recordServer(result);found=result;show('found',result
 // Native companion snapshots may include services announced on non-default
 // ports. Only canonical RFC1918 IPv4 and exact loopback are accepted, with
 // explicit ports and without credentials, hostnames, paths or query strings.
-  function companionAddress(value) {
+function companionAddress(value){
 if(typeof value!=='string'||value.length>35)return '';
 var m=/^http:\/\/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}):(\d{1,5})$/.exec(value);
 if(!m)return '';
@@ -495,7 +495,7 @@ if(value!=='http://' + a + '.' + b + '.' + c + '.' + d + ':' + port)return '';
 if(a===127&&b===0&&c===0&&d===1)return value;
 return d>=1&&d<=254&&privatePrefix(a + '.' + b + '.' + c)?value:'';
 }
-  function companionIdentity(item) {
+function companionIdentity(item){
 if(!item||typeof item.version!=='string'||item.version.length>120)return null;
 if(item.name==='CrabServer'){
 var crab=identify(item.version);
@@ -512,7 +512,7 @@ return null;
 // A read-only local companion endpoint: no subnet probes or credentials are
 // issued through Android's redirect-following native HTTP bridge. Validate
 // the final response URL as well as a bounded protocol payload.
-  function readCompanion(done) {
+function readCompanion(done){
 if(!nativeAvailable()){
 done(null);
 return function(){};
@@ -520,7 +520,7 @@ return function(){};
 var finished=false,
 timer,
 req;
-  function finish(snapshot) {
+function finish(snapshot){
 if(finished)return;
 finished=true;
 clearTimeout(timer);
@@ -591,7 +591,7 @@ var SELECTION_URL='http://127.0.0.1:8091/selection',
 SELECTION_LAST='crabserver_selection_revision',
 SELECTION_SLOT='crabserver_selection_slot',
 selectionBusy=false;
-  function parseSelection(body) {
+function parseSelection(body){
 if(!body||body.protocol!==1||!body.selection)return null;
 var selected=body.selection,
 url=companionAddress(selected.url),
@@ -604,7 +604,7 @@ kind:identity.kind,
 revision:revision
 };
 }
-  function readAppSelection(done, includeEmpty) {
+function readAppSelection(done,includeEmpty){
 if(!nativeAvailable()){
 done(null);
 return;
@@ -612,7 +612,7 @@ return;
 var finished=false,
 req,
 timer;
-  function finish(value) {
+function finish(value){
 if(finished)return;
 finished=true;
 clearTimeout(timer);
@@ -651,7 +651,7 @@ headers:{}
 finish(null);
 }
 }
-  function canSyncSelection() {
+function canSyncSelection(){
 if(remoteModeBlocks())return false;
 try{
 if(!nativeAvailable()||!Lampa.Player||typeof Lampa.Player.opened!=='function'||Lampa.Player.opened()||window.document&&window.document.hidden)return false;
@@ -661,14 +661,14 @@ return !!active&&['main','category','full'].indexOf(active.component)>=0&&String
 return false;
 }
 }
-  function selectionHandled(selection) {
+function selectionHandled(selection){
 var last=Lampa.Storage.get(SELECTION_LAST,null);
 return !!last&&typeof last==='object'&&Number(last.revision)===selection.revision&&last.url===selection.url;
 }
-  function selectionSlot(selection) {
+function selectionSlot(selection){
 var slots=['one','two'],
 managed=Lampa.Storage.get(SELECTION_SLOT,null);
-  function url(slot) {
+function url(slot){
 return normalize(Lampa.Storage.get(slot==='one'?'torrserver_url':'torrserver_url_two',''));
 }
 for(var i=0;i<slots.length;i++)if(url(slots[i])===selection.url)return slots[i];
@@ -678,7 +678,7 @@ for(var j=0;j<slots.length;j++)if(!url(slots[j]))return slots[j];
 // address locally so this action is reversible; never overwrite credentials.
 return String(Lampa.Storage.get('torrserver_use_link','one'))==='two'?'two':'one';
 }
-  function commitAppSelection(selection) {
+function commitAppSelection(selection){
 if(!canSyncSelection()||selectionHandled(selection))return false;
 var ordered=nativeSelectionPrecedesOn(selection),mode=ordered?nativeModeFresh():null,
 priorGuard=ordered?smartGuardRead():null;
@@ -716,19 +716,19 @@ return true;
 // The Android companion may start before its core has bound the local port.
 // Retry only this read-only explicit-selection handshake, never scan/replace a
 // server speculatively. Every attempt is bounded and tied to the saved settings.
-  function selectionSignature() {
+function selectionSignature(){
 return JSON.stringify(['torrserver_url','torrserver_url_two','torrserver_use_link','torrserver_auth'].map(function(key){
 return Lampa.Storage.get(key,'');
 }));
 }
 var selectionRecoveryTimer,selectionRecoveryEpoch=0,selectionRecoveryState=null;
-  function cancelSelectionRecovery() {
+function cancelSelectionRecovery(){
 selectionRecoveryEpoch++;
 clearTimeout(selectionRecoveryTimer);
 selectionRecoveryTimer=null;
 selectionRecoveryState=null;
 }
-  function scheduleSelectionRecovery(delay, resumeOnly) {
+function scheduleSelectionRecovery(delay,resumeOnly){
 if(remoteModeBlocks())return;
 // A mobile bridge may itself appear after Lampa initializes.
 try{
@@ -742,12 +742,12 @@ selectionRecoveryState.revision===revision)return;
 cancelSelectionRecovery();
 var epoch=selectionRecoveryEpoch,deadline=Date.now()+(resumeOnly?12000:30000),retryDelay=1000,resumeAttempts=0;
 selectionRecoveryState={signature:signature,revision:revision};
-  function alive() {
+function alive(){
 return epoch===selectionRecoveryEpoch&&revision===scopeRevision&&
 signature===selectionSignature()&&!(window.document&&window.document.hidden)&&
 !(Lampa.Player&&Lampa.Player.opened&&Lampa.Player.opened());
 }
-  function finish(result) {
+function finish(result){
 if(epoch!==selectionRecoveryEpoch)return;
 if(result!=='retry'||!alive()||Date.now()+ retryDelay>=deadline){
 cancelSelectionRecovery();return;
@@ -755,7 +755,7 @@ cancelSelectionRecovery();return;
 selectionRecoveryTimer=setTimeout(next,retryDelay);
 retryDelay=Math.min(5000,retryDelay * 2);
 }
-  function next() {
+function next(){
 if(!alive()||Date.now()>=deadline){finish('stop');return;}
 if(!canSyncSelection()||busy||selectionBusy){finish('retry');return;}
 if(resumeOnly&&lifecycleRecovery){finish('retry');return;}
@@ -770,21 +770,21 @@ selectionRecoveryTimer=setTimeout(next,delay||0);
 // first actual native snapshot establishes a floor, only a later revision wins.
 var foregroundSelectionTimer=null,foregroundSelectionSig='',
 foregroundSelectionFence=false,foregroundSelectionFloor=null;
-  function foregroundSelectionOwned() {
+function foregroundSelectionOwned(){
 if(foregroundSelectionTimer!==null||foregroundSelectionSig)
 foregroundSelectionSig=selectionSignature();
 }
-  function foregroundSelectionAllows(selection) {
+function foregroundSelectionAllows(selection){
 if(!foregroundSelectionFence)return true;
 if(foregroundSelectionFloor===null){foregroundSelectionFloor=selection.revision;return false;}
 return selection.revision>foregroundSelectionFloor;
 }
-  function startForegroundSelectionPoll() {
+function startForegroundSelectionPoll(){
 if(remoteModeBlocks())return;
 try{if(!Lampa.Platform||!Lampa.Platform.is('android'))return;}catch(ignore){return;}
 if(foregroundSelectionTimer!==null)return;
 if(!foregroundSelectionSig)foregroundSelectionSig=selectionSignature();
-  function tick(){
+function tick(){
 foregroundSelectionTimer=null;
 var signature=selectionSignature();
 if(signature!==foregroundSelectionSig){
@@ -796,19 +796,19 @@ syncAppSelection(function(){schedule();},function(){
 return canSyncSelection()&&revision===scopeRevision&&signature===selectionSignature();
 },true);
 }
-  function schedule(){if(foregroundSelectionTimer===null)foregroundSelectionTimer=setTimeout(tick,15000);}
+function schedule(){if(foregroundSelectionTimer===null)foregroundSelectionTimer=setTimeout(tick,15000);}
 schedule();
 }
-  function syncAppSelection(done, valid, localOnly, resumeOnly) {
+function syncAppSelection(done,valid,localOnly,resumeOnly){
 done=done||function(){};
 valid=valid||function(){return true;};
 if(selectionBusy||!canSyncSelection()||!valid()){done('retry');return;}
 selectionBusy=true;
 var signature=selectionSignature(),revision=scopeRevision;
-  function stillValid() {
+function stillValid(){
 return valid()&&canSyncSelection()&&revision===scopeRevision&&signature===selectionSignature();
 }
-  function finish(result) {selectionBusy = false; done(result);}
+function finish(result){selectionBusy=false;done(result);}
 readAppSelection(function(selection){
 if(!stillValid()){finish('stop');return;}
 if(resumeOnly&&selection){if(!selection.selection){finish('done');return;}selection=selection.selection;}
@@ -835,7 +835,7 @@ probe(selection.url,function(result){
 if(!stillValid()){finish('stop');return;}
 if(!result||result.kind!==selection.kind){finish('retry');return;}
 // The user may select a different server in the companion during probe.
-  function verifyLatest(){
+function verifyLatest(){
 if(!stillValid()){finish('stop');return;}
 readAppSelection(function(latest){
 if(!stillValid()){finish('stop');return;}
@@ -861,7 +861,7 @@ else verifyLatest();
 // CrabServer plugin-link updater: fixed public stable sources only.
 // Does not load, execute or install a script. Only edits the existing enabled
 // own entry after opt-in, verified newer version, and exact persistence checks.
-  function createPluginLinkMigration(d) {
+function createPluginLinkMigration(d){
 'use strict';
 var PAGE='https://phariqueee.github.io/lampa-plugins/c.js';
 var CDN_PREFIX='https://cdn.jsdelivr.net/gh/phariqueee/lampa-plugins@';
@@ -880,8 +880,8 @@ RAW_PREFIX + 'crabserver-settings/crabserver-check-header.js',
 CDN_PREFIX + '9e0b59b9f3d32bc039378cfc59bdb426212fddd1/c.js'
 ];
 var MIN=25,MAX=999999,SIZE=1024 * 1024;
-  function integer(v) { return typeof v === 'number' && isFinite(v) && Math.floor(v) === v && v >= MIN && v <= MAX; }
-  function manifest(value) {
+function integer(v){return typeof v === 'number' && isFinite(v)&& Math.floor(v)=== v && v >= MIN && v <= MAX;}
+function manifest(value){
 try{
 var m=JSON.parse(value);
 if(!m||Object.keys(m).length!==2||!integer(m.versionCode)||m.ref!=='r' + m.versionCode)return 0;
@@ -893,9 +893,9 @@ var reverse=JSON.stringify({ref:m.ref,versionCode:m.versionCode});
 return flat===forward||flat===reverse?m.versionCode:0;
 }catch(ignore){return 0;}
 }
-  function pin(v) { return integer(v) ? CDN_PREFIX + 'r' + v + '/c.js' : ''; }
-  function rawPin(v) { return integer(v) ? RAW_PREFIX + 'r' + v + '/c.js' : ''; }
-  function own(url, running, target) {
+function pin(v){return integer(v)? CDN_PREFIX + 'r' + v + '/c.js':'';}
+function rawPin(v){return integer(v)? RAW_PREFIX + 'r' + v + '/c.js':'';}
+function own(url,running,target){
 // Match exact strings only. Arbitrary query/fragment, hostname or SHA is
 // never writable, even if the rest resembles our repository.
 if(typeof url!=='string')return false;
@@ -907,7 +907,7 @@ var n=url.slice(prefix.length + 1,-5);
 return /^\d+$/.test(n)&&integer(+n)&&String(+n)===n&&
 (+n<=running||+n===target)&&(url===pin(+n)||url===rawPin(+n));
 }
-  function looksLikeOwn(url) {
+function looksLikeOwn(url){
 if(typeof url!=='string')return false;
 var base=url.split(/[?#]/)[0];
 if(base===PAGE||EXACT.indexOf(base)!==-1)return true;
@@ -921,7 +921,7 @@ host==='cdn.jsdelivr.net'&&/^\/gh\/phariqueee\/lampa-plugins@[^/]+\/c\.js$/i.tes
 host==='raw.githubusercontent.com'&&/^\/phariqueee\/lampa-plugins\/[^/]+\/(?:c|crabserver-settings|crabserver-check-header)\.js$/i.test(path);
 }catch(ignore){return false;}
 }
-  function readSnapshot(running, target) {
+function readSnapshot(running,target){
 try{
 if(!d.plugins||typeof d.plugins.get!=='function'||
 typeof d.plugins.save!=='function'||
@@ -942,27 +942,27 @@ if(!entry||typeof entry!=='object'||
 return{entry:entry,url:entry.url,json:live,list:list};
 }catch(ignore){return null;}
 }
-  function artifactVersion(code) {
+function artifactVersion(code){
 if(typeof code!=='string'||code.length<24||code.length>SIZE)return 0;
 // The production release marker must appear exactly once as a declaration.
-var matches = code.match(/^  var PLUGIN_RELEASE_CODE = [0-9]+,$/gm);
+var matches=code.match(/^  var PLUGIN_RELEASE_CODE = [0-9]+,$/gm);
 if(!matches||matches.length!==1)return 0;
 var n=+(matches[0].match(/= ([0-9]+),$/)||[])[1];
 return integer(n)?n:0;
 }
-  function read(url, max) {
+function read(url,max){
 return Promise.resolve().then(function(){
 return d.read(url,max);
 }).then(function(value){
 return typeof value==='string'&&value.length<=max?value:null;
 },function(){return null;});
 }
-  function readManifest() {
+function readManifest(){
 return Promise.all(MANIFESTS.map(function(url){
 return read(url,2048).then(function(value){return manifest(value);});
 })).then(function(values){return Math.max.apply(null,values);});
 }
-  function chooseArtifact(version, current) {
+function chooseArtifact(version,current){
 var urls=[PAGE,RAW_MAIN,COMPONENT,pin(version),rawPin(version)];
 return Promise.all(urls.map(function(url){return read(url,SIZE);}))
 .then(function(codes){
@@ -986,7 +986,7 @@ if(rawReady&&current===urls[4])return urls[4];
 return cdnReady?urls[3]:urls[4];
 });
 }
-  function write(snapshot, running, target, url) {
+function write(snapshot,running,target,url){
 // Re-check the exact list after asynchronous network checks. Do not
 // overwrite any concurrent changes or a disabled/newly duplicated entry.
 if(!d.approved())return 'not-approved';
@@ -1020,7 +1020,7 @@ if(restored&&restored.json===snapshot.json)return 'save-rolled-back';
 }catch(ignore){}
 return 'save-unverified';
 }
-  function migrate(version, running) {
+function migrate(version,running){
 if(!integer(version)||!integer(running)||version<=running)
 return Promise.resolve('not-newer');
 if(!d.approved())return Promise.resolve('not-approved');
@@ -1031,11 +1031,11 @@ if(!url)return 'artifact-unverified';
 return write(snapshot,running,version,url);
 });
 }
-  function fallbackURL(version) {
+function fallbackURL(version){
 var s=readSnapshot(version,version);
 return s&&(s.url===pin(version)||s.url===rawPin(version))?s.url:'';
 }
-  function repair(version,tracked) {
+function repair(version,tracked){
 if(!integer(version)||!tracked||!d.approved())
 return Promise.resolve('not-approved');
 var s=readSnapshot(version,version);
@@ -1047,7 +1047,7 @@ return chooseArtifact(version,s.url).then(function(url){
 return url?write(s,version,version,url):'artifact-unverified';
 });
 }
-  function brand(running) {
+function brand(running){
 if(!integer(running))return 'unsupported';
 var snapshot=readSnapshot(running,running);
 if(!snapshot)return 'ambiguous-or-unsupported';
@@ -1084,19 +1084,19 @@ manifest:manifest,artifactVersion:artifactVersion,pin:pin,
 chooseArtifact:chooseArtifact,fallbackURL:fallbackURL,repair:repair};
 }
 
-  var PLUGIN_RELEASE_CODE = 41,
+  var PLUGIN_RELEASE_CODE = 42,
 PLUGIN_LINK_AUTO='crabserver_plugin_auto_link',
 PLUGIN_LINK_FALLBACK='crabserver_plugin_auto_fallback';
 var pluginVersionBusy=false;
-  function pluginLinkApproved() {
+function pluginLinkApproved(){
 try{return String(Lampa.Storage.get(PLUGIN_LINK_AUTO,true))==='true';}
 catch(ignore){return false;}
 }
 // Bounded unauthenticated read of fixed project-owned HTTPS URLs only.
 // Never create a script element or evaluate downloaded bytes.
-  function readPluginPublicText(url, max) {
+function readPluginPublicText(url,max){
 var abort=new AbortController(),timer;
-  function consume() {
+function consume(){
 return fetch(url,{method:'GET',mode:'cors',credentials:'omit',
 cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:abort.signal})
 .then(function(res){
@@ -1109,7 +1109,7 @@ abort.abort();return null;
 var reader=res.body.getReader(),
 decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}),
 text='',total=0;
-  function readNext() {
+function readNext(){
 return reader.read().then(function(chunk){
 if(chunk.done)return text + decoder.decode();
 total += chunk.value.byteLength;
@@ -1126,13 +1126,13 @@ timer=setTimeout(function(){abort.abort();resolve(null);},max<=2048?4000:7000);
 });
 return Promise.race([Promise.resolve().then(consume).catch(function(){return null;}),timeout])
 .then(function(value){clearTimeout(timer);return value;},
-  function () { clearTimeout(timer); return null; });
+function(){clearTimeout(timer);return null;});
 }
-  function brandInstalledPlugin() {
-try {return createPluginLinkMigration({plugins:Lampa.Plugins,storage:Lampa.Storage}).brand(PLUGIN_RELEASE_CODE);}
+function brandInstalledPlugin(){
+try{return createPluginLinkMigration({plugins:Lampa.Plugins,storage:Lampa.Storage}).brand(PLUGIN_RELEASE_CODE);}
 catch(ignore){return 'unsupported';}
 }
-  function checkPluginVersion() {
+function checkPluginVersion(){
 if(pluginVersionBusy||typeof fetch!=='function'||
 typeof AbortController!=='function'||typeof TextDecoder!=='function')return;
 pluginVersionBusy=true;
@@ -1140,11 +1140,11 @@ var updater=createPluginLinkMigration({
 plugins:Lampa.Plugins,storage:Lampa.Storage,approved:pluginLinkApproved,
 read:readPluginPublicText
 });
-  function rememberFallback(version) {
+function rememberFallback(version){
 try{Lampa.Storage.set(PLUGIN_LINK_FALLBACK,updater.fallbackURL(version));}catch(ignore){}
 }
 return updater.readManifest().then(function(version){
-if (version === PLUGIN_RELEASE_CODE) {
+if(version === PLUGIN_RELEASE_CODE){
 var tracked=Lampa.Storage.get(PLUGIN_LINK_FALLBACK,'');
 if(!tracked||!pluginLinkApproved())return;
 return updater.repair(version,tracked).then(function(result){
@@ -1154,9 +1154,9 @@ libraryNotice('Проверенная ссылка плагина восстан
 }
 });
 }
-if (!(version > PLUGIN_RELEASE_CODE)) return;
+if(!(version > PLUGIN_RELEASE_CODE))return;
 var last=Number(Lampa.Storage.get('crabserver_plugin_notice_version',0));
-return updater.migrate(version, PLUGIN_RELEASE_CODE).then(function (result) {
+return updater.migrate(version,PLUGIN_RELEASE_CODE).then(function(result){
 if(result==='updated'){
 rememberFallback(version);
 Lampa.Storage.set('crabserver_plugin_notice_version',version);
@@ -1169,25 +1169,25 @@ libraryNotice(result==='already-current'?
 }
 });
 }).then(function(){pluginVersionBusy=false;},
-  function () { pluginVersionBusy = false; });
+function(){pluginVersionBusy=false;});
 }
 
 // No persistent timer: a bounded read of the ongoing companion scan during
 // an explicit search/autostart only. This endpoint never starts a scan.
-  function collectCompanion(onSnapshot, done) {
+function collectCompanion(onSnapshot,done){
 var stopped=false,
 attempts=0,
 timer,
 cancel,
 mostRecent=null,
 deadline=Date.now()+ COMPANION_WINDOW;
-  function finish(snapshot) {
+function finish(snapshot){
 if(stopped)return;
 stopped=true;
 clearTimeout(timer);
 done(snapshot);
 }
-  function next() {
+function next(){
 if(stopped)return;
 attempts++;
 cancel=readCompanion(function(snapshot){
@@ -1216,17 +1216,17 @@ if(cancel)cancel();
 }
 };
 }
-  function configuredAuth(item) {
+function configuredAuth(item){
 if(remoteModeBlocks())return '';
 if(!item.configured||String(Lampa.Storage.get('torrserver_auth',false))!=='true')return '';
 var pair=Lampa.Storage.get('torrserver_login','')+ ':' + Lampa.Storage.get('torrserver_password','');
 return 'Basic ' + btoa(unescape(encodeURIComponent(pair)));
 }
-  function browserEcho(item, done) {
+function browserEcho(item,done){
 if(remoteModeBlocks()){done(0,'',false);return;}
 var xhr,
 finished=false;
-  function end(status, text, confirmed) {
+function end(status,text,confirmed){
 if(finished)return;
 finished=true;
 done(status,String(text||'').replace(/^\s+|\s+$/g,''),confirmed===true);
@@ -1253,7 +1253,7 @@ end(0);
 // The Android client exposes a native HTTP bridge. Use it only for the
 // user's configured endpoints and loopback, not for a range of unknown IPs:
 // the bridge does not expose a no-redirect setting.
-  function getEcho(item, done) {
+function getEcho(item,done){
 if(remoteModeBlocks()){done(0,'',false);return;}
 if(!nativeAvailable()){
 browserEcho(item,done);
@@ -1263,13 +1263,13 @@ var finished=false,
 timer,
 url=item.url + '/echo',
 headers={};
-  function finish(status, text, fallback, confirmed) {
+function finish(status,text,fallback,confirmed){
 if(finished)return;
 finished=true;
 clearTimeout(timer);
 if(fallback)browserEcho(item,done);else done(status,String(text||'').replace(/^\s+|\s+$/g,''),confirmed===true);
 }
-  function sameUrl(a, b) {
+function sameUrl(a,b){
 if(a===b)return true;
 try{
 return new URL(a).href===new URL(b).href;
@@ -1313,7 +1313,7 @@ headers:headers
 finish(0,'',true);
 }
 }
-  function identify(text) {
+function identify(text){
 var crab=/^(?:1\.2\s+)?CrabServer[\s.:_-]+v?(\d+(?:\.\d+)*(?:[-+][\w.-]+)?)$/i.exec(text);
 if(crab)return{
 kind:'CrabServer',
@@ -1331,20 +1331,20 @@ detail:legacy[1]
 };
 return null;
 }
-  function element(value) {
+function element(value){
 return value&&(value.nodeType?value:value[0]);
 }
-  function label() {
+function label(){
 if(remoteModeBlocks())return remoteLabel();
 if(current.lifecycleUnconfirmed)return 'CrabServer / TorrServer: связь не подтверждена';
 return(current.kind||'CrabServer / TorrServer')+ ': ' +(current.state==='online'?'доступен':current.state==='found'?'найден — подключить':current.state==='scanning'?'поиск в сети…':current.state==='auth'?'нужна авторизация':current.state==='offline'?'нет связи':'проверка…');
 }
-  function color() {
+function color(){
 if(remoteModeBlocks())return remoteIsActive()&&remoteStatus==='verified'?'#25c768':'#e5b34d';
 if(current.lifecycleUnconfirmed)return '#e5b34d';
 return current.state==='online'?'#25c768':current.state==='found'||current.state==='scanning'?'#e5b34d':current.state==='auth'?'#e5b34d':current.state==='offline'?'#ed4545':'';
 }
-  function recordServer(result) {
+function recordServer(result){
 if(remoteModeBlocks())return;
 if(!result||!result.url)return;
 if(smartServerEnabled()&&result.source==='tv-browser'){result.smartSeen=Date.now();result.smartScope=scopeRevision;}
@@ -1356,16 +1356,16 @@ return;
 }
 servers.push(result);
 }
-  function searchRemaining(now) {
+function searchRemaining(now){
 var last=Number(Lampa.Storage.get(SEARCH_AT,0)),
 age=(now===undefined?Date.now():now)- last;
 return last>0&&age>=0?Math.max(0,Math.ceil((SEARCH_INTERVAL - age)/ 1000)):0;
 }
-  function markSearchStarted() {
+function markSearchStarted(){
 Lampa.Storage.set(SEARCH_AT,Date.now());
 renderSearchControl();
 }
-  function refreshOwnSettingsFocus() {
+function refreshOwnSettingsFocus(){
 // Official Settings component binds every .selector after onRender. Keep
 // the class intact even for hidden rows, then rebuild only this component's
 // visible focus collection once the controller is active.
@@ -1385,7 +1385,7 @@ c.collectionFocus(last,body,true);
 }catch(ignore){}
 },0);
 }
-  function setOwnRowVisible(row, visible) {
+function setOwnRowVisible(row,visible){
 if(!row)return;
 visible=!!visible;
 if(row._csVisible===visible)return;
@@ -1396,21 +1396,21 @@ if(row.classList&&row.classList.toggle)row.classList.toggle('hide',!visible);
 if(row.setAttribute)row.setAttribute('aria-hidden',visible?'false':'true');
 refreshOwnSettingsFocus();
 }
-  function statusAvailable() {return current.state==='online'||current.state==='found';}
-  function smartChooserHidden() {
+function statusAvailable(){return current.state==='online'||current.state==='found';}
+function smartChooserHidden(){
 return !busy&&current.state==='online'&&current.kind==='CrabServer'&&
 current.url===activeLibraryServer()&&smartServerEnabled()&&smartServerConsent()&&
 (smartServerLocal(current.url)||(smartServerVerifiedSig===smartServerSignature(smartServerConfig())&&
 Date.now()-smartServerVerifiedAt>=0&&Date.now()-smartServerVerifiedAt<SMART_SERVER_COOLDOWN));
 }
-  function torrentPlayerInner() {
+function torrentPlayerInner(){
 try{
 var configured=readParser('player_torrent','inner');
 if(configured===undefined||configured===null||configured==='')configured=Lampa.Storage.get('player_torrent','inner');
 return String(configured)==='inner';
 }catch(ignore){return false;}
 }
-  function placeOwnSettingsRow(root) {
+function placeOwnSettingsRow(root){
 if(!root||!root.querySelectorAll)return false;
 var own=root.querySelectorAll('[data-component="'+COMPONENT+'"]'),
 torr=root.querySelectorAll('[data-component="server"], [data-component="torrserver"]'),tmdb=root.querySelectorAll('[data-component="tmdb"]');
@@ -1424,12 +1424,12 @@ if(after!==node)parent.insertBefore(node,after);
 return true;
 }
 var mainLayoutRoot=null,mainLayoutObserver=null,mainLayoutTimer=null;
-  function stopMainLayout(){
+function stopMainLayout(){
 mainLayoutRoot=null;
 if(mainLayoutObserver){mainLayoutObserver.disconnect();mainLayoutObserver=null;}
 if(mainLayoutTimer!==null){clearTimeout(mainLayoutTimer);mainLayoutTimer=null;}
 }
-  function placeOwnCatalogRow(root){
+function placeOwnCatalogRow(root){
 if(!catalogRegistered||!root||!root.querySelectorAll)return false;
 var own=root.querySelectorAll('[data-component="'+COMPONENT+'"]'),extra=root.querySelectorAll('[data-component="'+CATALOG_COMPONENT+'"]');
 if(own.length!==1||extra.length!==1)return false;
@@ -1438,10 +1438,10 @@ if(!parent||parent!==cat.parentNode||typeof parent.insertBefore!=='function'||no
 parent.insertBefore(cat,node.nextSibling);
 return true;
 }
-  function watchMainLayout(root){
+function watchMainLayout(root){
 stopMainLayout();if(!root||!root.querySelectorAll)return;
 mainLayoutRoot=root;
-  function layout(late){
+function layout(late){
 if(mainLayoutRoot!==root)return;
 if(late&&root.isConnected===false){stopMainLayout();return;}
 try{
@@ -1461,10 +1461,10 @@ mainLayoutObserver.observe(root,{childList:true,subtree:true});return;
 }
 }catch(ignore){if(mainLayoutObserver){mainLayoutObserver.disconnect();mainLayoutObserver=null;}}
 var tries=0;
-  function retry(){mainLayoutTimer=null;if(mainLayoutRoot!==root)return;layout(true);if(++tries<3)mainLayoutTimer=setTimeout(retry,250);}
+function retry(){mainLayoutTimer=null;if(mainLayoutRoot!==root)return;layout(true);if(++tries<3)mainLayoutTimer=setTimeout(retry,250);}
 mainLayoutTimer=setTimeout(retry,250);
 }
-  function renderSearchControl() {
+function renderSearchControl(){
 if(remoteModeBlocks()){if(searchTimer){clearTimeout(searchTimer);searchTimer=null;}setOwnRowVisible(searchRow,false);return;}
 if(searchTimer){
 clearTimeout(searchTimer);
@@ -1491,7 +1491,7 @@ if(searchRow.style)searchRow.style.opacity=remaining||busy?'.45':'';
 if(searchRow.setAttribute)searchRow.setAttribute('aria-disabled',remaining||busy?'true':'false');
 if(remaining)searchTimer=setTimeout(renderSearchControl,1000);
 }
-  function detailStatus(status) {
+function detailStatus(status){
 if(remoteModeBlocks())return{name:remoteLabel(),description:remoteDescription()};
 if(status.lifecycleUnconfirmed)return{name:'CrabServer / TorrServer: связь не подтверждена',description:status.detail};
 return{
@@ -1499,7 +1499,7 @@ name:(status.kind||'CrabServer')+ ': ' +(status.state==='online'||status.state==
 description:(status.url?status.url:'')+(status.state==='found'?' · ещё не выбран':'')+(status.state==='offline'&&status.detail?' · ' + status.detail:'')+ smartServerExplanation(status)
 };
 }
-  function render() {
+function render(){
 remoteRender();
 renderSearchControl();
 renderNativeSmartMode();
@@ -1538,7 +1538,7 @@ descr.style.color=color();
 }
 // R35 local support journal. Only fixed event codes, bounded numeric HTTP
 // status and local timestamps. No raw detail, URLs, file or device identity.
-  function createSupportJournal(d) {
+function createSupportJournal(d){
 var MAX=30,AGE=86400000,DEDUP=60000,MAX_BYTES=8192,rows=[],storageFailed=false;
 var labels=Object.create(null);
 labels.connection_online_crab='Проверка: CrabServer доступен';
@@ -1564,10 +1564,10 @@ labels.play_error_network='Плеер сообщил об ошибке полу�
 labels.play_error_decode='Плеер сообщил об ошибке декодирования (код 3)';
 labels.play_error_unsupported='Плеер сообщил о неподдерживаемом источнике (код 4)';
 labels.play_error_other='Плеер сообщил об ошибке, причина не установлена';
-  function own(obj,k){return Object.prototype.hasOwnProperty.call(obj,k);}
-  function validTime(v){return typeof v==='number'&&isFinite(v)&&Math.floor(v)===v&&v>0&&v<=8640000000000000;}
-  function validHttp(v){return typeof v==='number'&&isFinite(v)&&Math.floor(v)===v&&v>=100&&v<=599;}
-  function compact(input,now){
+function own(obj,k){return Object.prototype.hasOwnProperty.call(obj,k);}
+function validTime(v){return typeof v==='number'&&isFinite(v)&&Math.floor(v)===v&&v>0&&v<=8640000000000000;}
+function validHttp(v){return typeof v==='number'&&isFinite(v)&&Math.floor(v)===v&&v>=100&&v<=599;}
+function compact(input,now){
 if(!Array.isArray(input)||!validTime(now))return[];
 var clean=[];
 // A bounded tail, even for an injected in-memory array.
@@ -1583,8 +1583,8 @@ var kept=[],last=Object.create(null);
 clean.forEach(function(e){var key=e.code+':'+(e.status||0);if(own(last,key)&&e.at-last[key]<DEDUP)return;last[key]=e.at;kept.push(e);});
 return kept.slice(-MAX);
 }
-  function write(){try{if(!storageFailed)d.write(JSON.stringify(rows));}catch(_){storageFailed=true;}}
-  function read(now){
+function write(){try{if(!storageFailed)d.write(JSON.stringify(rows));}catch(_){storageFailed=true;}}
+function read(now){
 rows=compact(rows,now);
 if(storageFailed)return rows;
 try{
@@ -1597,7 +1597,7 @@ if(raw!==null&&raw!==undefined&&raw!==JSON.stringify(rows))write();
 }catch(_){storageFailed=true;}
 return rows;
 }
-  function record(code,status){
+function record(code,status){
 if(typeof code!=='string'||!own(labels,code)||code==='play_cache_http'&&!validHttp(status)||code!=='play_cache_http'&&status!==undefined)return false;
 var now=d.now();if(!validTime(now))return false;
 read(now);
@@ -1608,11 +1608,11 @@ if(e.code===code&&e.status===status)return false;
 var item={code:code,at:now};if(code==='play_cache_http')item.status=status;
 rows=compact(rows.concat([item]),now);write();return true;
 }
-  function clear(){
+function clear(){
 rows=[];
 try{d.erase();storageFailed=false;return true;}catch(_){storageFailed=true;return false;}
 }
-  function report(){
+function report(){
 var now=d.now(),list=read(now),out=['CrabServer — локальный журнал','Последние 24 часа, не более 30 событий. Время относительно момента отчёта.','Адреса, имена файлов, ключи и данные устройств не записываются.','Причина сбоев указывается только если она подтверждена; журнал содержит наблюдения.'];
 if(storageFailed)out.push('Локальное хранилище недоступно: показаны записи только текущей сессии.');
 if(!list.length)out.push('Событий пока нет.');
@@ -1625,7 +1625,7 @@ return out.join('\n');
 return{record:record,clear:clear,report:report};
 }
 var supportJournalInstance=null,supportConnectionLast='';
-  function supportJournal(){
+function supportJournal(){
 if(!supportJournalInstance)supportJournalInstance=createSupportJournal({
 now:function(){return Date.now();},
 read:function(){return window.localStorage.getItem('crabserver_support_journal_v1');},
@@ -1634,13 +1634,13 @@ erase:function(){window.localStorage.removeItem('crabserver_support_journal_v1')
 });
 return supportJournalInstance;
 }
-  function supportJournalRecord(code,status){if(remoteModeBlocks())return false;try{return supportJournal().record(code,status);}catch(_){return false;}}
-  function supportJournalConnection(state,kind){
+function supportJournalRecord(code,status){if(remoteModeBlocks())return false;try{return supportJournal().record(code,status);}catch(_){return false;}}
+function supportJournalConnection(state,kind){
 var code=state==='online'&&kind==='CrabServer'?'connection_online_crab':state==='online'&&kind==='TorrServer'?'connection_online_torr':state==='auth'?'connection_auth':state==='offline'?'connection_unconfirmed':'';
 if(code&&code!==supportConnectionLast){supportConnectionLast=code;supportJournalRecord(code);}
 }
-  function supportJournalCopy(box,text){
-  function fallback(){
+function supportJournalCopy(box,text){
+function fallback(){
 var ok=false;try{var area=element(box.find('textarea'));if(area){area.focus();area.select();if(area.setSelectionRange)area.setSelectionRange(0,text.length);if(window.document&&window.document.execCommand)ok=window.document.execCommand('copy')===true;}}catch(_){}
 libraryNotice(ok?'Отчёт скопирован':'Выделите отчёт и скопируйте вручную');
 }
@@ -1648,15 +1648,15 @@ try{var clip=window.navigator&&window.navigator.clipboard;if(clip&&typeof clip.w
 fallback();
 }
 // One submenu opened only from connection diagnostics. No independent settings row.
-  function openSupportJournal(back){
+function openSupportJournal(back){
 var leave=typeof back==='function'?back:returnToSettings;
 if(!Lampa.Modal||typeof Lampa.Modal.open!=='function'||typeof Lampa.Modal.close!=='function'||typeof window.$!=='function'){libraryNotice('Журнал недоступен в этой версии Lampa');return;}
 var text=supportJournal().report(),box=window.$('<div style="line-height:1.45"><p>Только локальные события. Без адресов, имён файлов и ключей. Отчёт не отправляется автоматически.</p><textarea readonly spellcheck="false" style="width:100%;height:13em;font-size:.95em;word-break:break-word"></textarea></div>');
 box.find('textarea').val(text);
 var closed=false;
-  function close(){if(closed)return false;closed=true;Lampa.Modal.close();return true;}
-  function exit(){if(close())leave();}
-  function clearConfirm(){
+function close(){if(closed)return false;closed=true;Lampa.Modal.close();return true;}
+function exit(){if(close())leave();}
+function clearConfirm(){
 if(!Lampa.Select||typeof Lampa.Select.show!=='function'){libraryNotice('Подтверждение очистки недоступно');return;}
 if(!close())return;
 Lampa.Select.show({title:'Очистить локальный журнал?',items:[{title:'Отмена',value:'no'},{title:'Очистить',value:'yes'}],onBack:function(){openSupportJournal(leave);},onSelect:function(item){
@@ -1669,7 +1669,7 @@ Lampa.Modal.open({title:'Журнал и отчёт',html:box,size:'medium',alig
 {name:'Очистить журнал',onSelect:clearConfirm},{name:'Закрыть',onSelect:exit}
 ]});
 }
-  function show(state, kind, url, detail) {
+function show(state,kind,url,detail){
 if(remoteModeBlocks()){render();return;}
 if(state==='offline'||state==='auth'){parserAutoLast='';parserAutoRevision++;smartServerVerifiedSig='';invalidateLibraryPresence();}
 if(state==='online'&&url===activeLibraryServer())compatibilityReset();
@@ -1692,7 +1692,7 @@ if(libraryRow)refreshLibraryPresence();
 // otherwise offer one explicit choice, keeping the original slot untouched.
 var DESKTOP_LOCAL_CHOICE='crabserver_desktop_local_choice_v1',desktopLocalAttempted=false;
 var DESKTOP_HOST='http://localhost:8090',DESKTOP_CRAB='http://127.0.0.1:8090';
-  function desktopLocalPrefs(initial) {
+function desktopLocalPrefs(initial){
 try{
 var ua=String(window.navigator&&window.navigator.userAgent||''),electron=window.electronAPI,storage=Lampa.Storage;
 if(!/Windows NT/i.test(ua)||!/\bLampa\/\d/i.test(ua)||!/\bElectron\/\d/i.test(ua)||
@@ -1715,14 +1715,14 @@ if(!exists('torrserver_url')&&storage.value('torrserver_url',missing)!==missing|
 return{primary:primary,slot:slot,unconfigured:primary===missing,signature:selectionSignature()};
 }catch(ignore){return null;}
 }
-  function desktopLocalSame(before){
+function desktopLocalSame(before){
 var now=desktopLocalPrefs(false);
 return !!now&&now.primary===before.primary&&now.slot===before.slot&&now.signature===before.signature;
 }
-  function desktopLocalIdle(){
+function desktopLocalIdle(){
 try{return smartServerIdle(Lampa.Activity.active());}catch(ignore){return false;}
 }
-  function desktopLocalCommit(before,detail){
+function desktopLocalCommit(before,detail){
 if(!desktopLocalSame(before)||!desktopLocalIdle())return false;
 var storage=Lampa.Storage,slot='torrserver_use_link',secondary='torrserver_url_two';
 try{
@@ -1743,17 +1743,17 @@ recordServer({kind:'CrabServer',url:DESKTOP_CRAB,detail:detail});
 found=null;show('online','CrabServer',DESKTOP_CRAB,detail);
 libraryNotice('CrabServer выбран: '+DESKTOP_CRAB);return true;
 }
-  function desktopLocalStartupChoice(){
+function desktopLocalStartupChoice(){
 if(desktopLocalAttempted)return;
 var before=desktopLocalPrefs(true);
 if(!before)return;
 desktopLocalAttempted=true;
 var deadline=Date.now()+30000,retry=1000,storage=Lampa.Storage;
-  function mark(){
+function mark(){
 try{storage.set(DESKTOP_LOCAL_CHOICE,1);return String(storage.value(DESKTOP_LOCAL_CHOICE,''))==='1';}catch(ignore){return false;}
 }
-  function eligible(){return desktopLocalSame(before)&&current.state==='online'&&current.kind==='TorrServer'&&current.url===DESKTOP_HOST;}
-  function attempt(){
+function eligible(){return desktopLocalSame(before)&&current.state==='online'&&current.kind==='TorrServer'&&current.url===DESKTOP_HOST;}
+function attempt(){
 if(!eligible()||Date.now()>=deadline)return;
 if(!desktopLocalIdle()){
 setTimeout(attempt,retry);retry=Math.min(retry*2,5000);return;
@@ -1766,7 +1766,7 @@ var control=Lampa.Controller.enabled&&Lampa.Controller.enabled(),previous=contro
 if(!previous||/^(?:settings|select|input|keyboard|modal|player)/.test(previous)||!mark())return;
 recordServer(result);
 var closed=false;
-  function restore(){if(closed)return false;closed=true;Lampa.Controller.toggle(previous);return true;}
+function restore(){if(closed)return false;closed=true;Lampa.Controller.toggle(previous);return true;}
 try{Lampa.Select.show({title:'Выберите локальный медиасервер',items:[
 {title:'CrabServer (рекомендуем)',subtitle:DESKTOP_CRAB,value:'crab'},
 {title:'Оставить TorrServer',subtitle:DESKTOP_HOST,value:'keep'}
@@ -1780,7 +1780,7 @@ if(eligible()&&latest&&latest.kind==='CrabServer')desktopLocalCommit(before,late
 }
 attempt();
 }
-  function check(allowScan, manual, startup) {
+function check(allowScan,manual,startup){
 if(remoteModeBlocks()){render();return;}
 if(busy)return;
 // Cooldown limits only a new discovery scan, not checking saved addresses.
@@ -1791,12 +1791,12 @@ show('checking');
 var list=addresses(),
 i=0,
 auth=null,compatibilitySignature=selectionSignature();
-  function fail(detail) {
+function fail(detail){
 busy=false;
 if(auth)show('auth','',auth,detail||'');else show('offline','','',detail||'');
 if(startup)smartServerStartup();
 }
-  function remember(result) {
+function remember(result){
 if(result){
 found=result;
 recordServer(result);
@@ -1806,7 +1806,7 @@ show('found',result.kind,result.url,result.detail);
 if(startup)smartServerStartup();
 }
 }
-  function fallback() {
+function fallback(){
 if(!allowScan||!nativeAvailable()){
 if(allowScan&&isBrowserTV()){
 markSearchStarted();
@@ -1825,7 +1825,7 @@ return;
 markSearchStarted();
 var revision=scopeRevision;
 show('scanning','','','Проверка CrabServer TV');
-  function stop() {
+function stop(){
 if(scanCancel===stop)scanCancel=null;
 cancel();
 fail('Поиск отменён');
@@ -1848,10 +1848,10 @@ if(startup)smartServerStartup();
 });
 scanCancel=stop;
 }
-  function browserFallback() {
+function browserFallback(){
 fail(allowScan&&manual?'Откройте CrabServer TV для поиска в домашней сети':'');
 }
-  function next() {
+function next(){
 if(i===list.length){
 fallback();
 return;
@@ -1893,7 +1893,7 @@ next();
 
 // Manual search checks saved addresses and the local companion's discovery snapshot.
 // Never guess a subnet in the browser.
-  function manualFind() {
+function manualFind(){
 if(remoteModeBlocks()){remoteMenu();return;}
 if(busy||searchRemaining())return;
 markSearchStarted();
@@ -1905,7 +1905,7 @@ i=0,
 primaryOnline=null,compatibilitySignature=selectionSignature();
 var revision=scopeRevision,
 cancelled=false;
-  function done(note) {
+function done(note){
 busy=false;
 scanCancel=null;
 if(primaryOnline)show('online',primaryOnline.kind,primaryOnline.url,primaryOnline.detail +(note?' · ' + note:''));else if(servers.length){
@@ -1913,16 +1913,16 @@ found=servers[0];
 show('found',found.kind,found.url,found.detail +(note?' · ' + note:''));
 }else show('offline','','',note||'Серверы не найдены');
 }
-  function alive() {
+function alive(){
 return !cancelled&&revision===scopeRevision;
 }
-  function cancel() {
+function cancel(){
 cancelled=true;
 done('Поиск отменён');
 }
 scanCancel=cancel;
 show('scanning','','','Проверка сохранённых адресов');
-  function next() {
+function next(){
 if(!alive())return;
 if(i===list.length){
 if(nativeAvailable()){
@@ -1962,7 +1962,7 @@ render();
 next();
 });
 }
-  function browserScan(companionNote) {
+function browserScan(companionNote){
 if(!alive())return;
 if(!isBrowserTV()){done(companionNote||'Откройте CrabServer TV для поиска в домашней сети');return;}
 show('scanning','','','Поиск в домашней сети');
@@ -1983,7 +1983,7 @@ next();
 // mobile cores reject WebView origins. Only switch after the same direct,
 // read-only settings API call used by Lampa succeeds in the WebView.
 var playbackCheck=0;
-  function activateInternalClient(kind, url) {
+function activateInternalClient(kind,url){
 var ticket=++playbackCheck;
 if(kind!=='CrabServer'||internalClientEnabled()||url!==activeLibraryServer())return;
 try{
@@ -1996,7 +1996,7 @@ var revision=scopeRevision,
 completed=false,
 ctrl,
 timer;
-  function finish(ok) {
+function finish(ok){
 if(completed)return;
 completed=true;
 clearTimeout(timer);
@@ -2038,13 +2038,13 @@ finish(false);
 finish(false);
 }
 }
-  function originHelp() {
+function originHelp(){
 var origin=currentWebOrigin();
 if(/^https?:\/\/(?:[a-z0-9-]+\.)*bylampa\.online\.?(?::[0-9]+)?$/i.test(origin))
 return 'Домен Lampa '+escapeText(origin)+' может блокироваться WAF CrabServer. Выберите поддерживаемый источник Lampa; защиту отключать не нужно.';
 return 'CrabServer недоступен из Lampa. Адрес сайта: '+escapeText(origin||'не определён')+'. Проверьте соединение и разрешите точный адрес в CrabServer TV.';
 }
-  function currentWebOrigin() {
+function currentWebOrigin(){
 try{
 var origin=String(window.location&&window.location.origin||'');
 return /^https?:\/\/[^\s/?#@]+$/i.test(origin)?origin:'';
@@ -2055,13 +2055,13 @@ return '';
 
 // Report only the current WebView origin to this device's loopback companion.
 // This is a hint, not authorization; CrabServer TV must ask before allowing it.
-  function originReportPath(origin) {
+function originReportPath(origin){
 if(typeof origin!=='string'||origin.length>253||!/^https?:\/\/[^\s/?#@]+$/i.test(origin)||!/^[\x21-\x7e]+$/.test(origin))return '';
 var encoded='';
 for(var i=0;i<origin.length;i++)encoded +=('0' + origin.charCodeAt(i).toString(16)).slice(-2);
 return '/origin/report/' + encoded;
 }
-  function reportLampaOrigin(done) {
+function reportLampaOrigin(done){
 if(remoteModeBlocks()){if(done)done(false);return;}
 var path=originReportPath(currentWebOrigin());
 if(!path||!nativeAvailable()){
@@ -2072,7 +2072,7 @@ var endpoint='http://127.0.0.1:8091' + path,
 req,
 timer,
 ended=false;
-  function finish(ok) {
+function finish(ok){
 if(ended)return;
 ended=true;
 clearTimeout(timer);
@@ -2106,7 +2106,7 @@ headers:{}
 finish(false);
 }
 }
-  function connectCandidate(candidate, replaceSlot) {
+function connectCandidate(candidate,replaceSlot){
 if(remoteModeBlocks())return;
 if(busy||!candidate)return;
 if(smartServerRequested()||smartModeAndroid()&&smartGuardRead())smartServerDisable();
@@ -2163,7 +2163,7 @@ connectCandidate(candidate,item.value);
 return;
 }
 busy=true;
-  function apply(result) {
+function apply(result){
 busy=false;
 if(revision!==scopeRevision){
 show('offline','','','Подсеть изменена, повторите поиск');
@@ -2201,7 +2201,7 @@ busy=false;
 show('offline','','','Повторите поиск в CrabServer TV');
 }
 }
-  function escapeText(text) {
+function escapeText(text){
 return String(text||'').replace(/[&<>"']/g,function(ch){
 return{
 '&':'&amp;',
@@ -2212,10 +2212,10 @@ return{
 }[ch];
 });
 }
-  function returnToSettings() {
+function returnToSettings(){
 if(Lampa.Controller&&typeof Lampa.Controller.toggle==='function')Lampa.Controller.toggle('settings_component');
 }
-  function useFound() {
+function useFound(){
 if(remoteModeBlocks()){remoteMenu();return;}
 if(busy)return;
 if(found)recordServer(found);
@@ -2234,7 +2234,7 @@ var i=0,
 rev=scopeRevision,
 row=applyRow;
 busy=true;
-  function next() {
+function next(){
 if(rev!==scopeRevision||row&&row!==applyRow){
 busy=false;
 return;
@@ -2277,7 +2277,7 @@ next();
 }
 next();
 }
-  function showChooser() {
+function showChooser(){
 if(remoteModeBlocks())return;
 if(!servers.length)return;
 if(Lampa.Select&&typeof Lampa.Select.show==='function'){
@@ -2288,7 +2288,7 @@ controller=Lampa.Controller.enabled().name||controller;
 var options=servers.slice();
 var list=addresses(),
 active=list[0]&&list[0].configured?list[0].url:'';
-  function back() {
+function back(){
 if(Lampa.Controller&&typeof Lampa.Controller.toggle==='function')Lampa.Controller.toggle(controller);
 }
 Lampa.Select.show({
@@ -2324,18 +2324,18 @@ smartServerSamples={},smartServerStartupDone=false,smartServerCardTicket=0,
 smartServerVerifiedSig='',smartServerVerifiedAt=0,smartStartupPending=null,smartServerDecision=null;
 var nativeSmartMode=null,nativeSmartModeAt=-1,nativeModeRead=null,nativeSmartRow=null,
 nativeManualPending=false,nativeLegacyBlocked=false,nativeSmartSeenAt=-1,nativeSmartUnsupported=false;
-  function smartModeAndroid(){
+function smartModeAndroid(){
 try{return !!(Lampa.Platform&&Lampa.Platform.is('android'));}catch(ignore){return false;}
 }
-  function legacySmartEnabled(){return String(Lampa.Storage.get(SMART_SERVER,false))==='true';}
-  function nativeModeFresh(){
+function legacySmartEnabled(){return String(Lampa.Storage.get(SMART_SERVER,false))==='true';}
+function nativeModeFresh(){
 var age=Date.now()-nativeSmartModeAt;
 return nativeSmartMode&&nativeSmartModeAt>=0&&age>=0&&age<SMART_MODE_TTL?nativeSmartMode:null;
 }
-  function smartModeToken(mode){
+function smartModeToken(mode){
 return mode?String(mode.configured)+':'+String(mode.enabled)+':'+mode.revision+':'+String(mode.selectionRevisionAtChoice):'missing';
 }
-  function parseNativeSmartMode(body){
+function parseNativeSmartMode(body){
 if(!body||typeof body!=='object'||Array.isArray(body)||body.protocol!==1||
 typeof body.configured!=='boolean'||typeof body.enabled!=='boolean'||!Number.isSafeInteger(body.revision)||
 (body.configured?body.revision<1:body.revision!==0||body.enabled))return null;
@@ -2346,12 +2346,12 @@ if(keys.length!==(hasChoice?5:4)||choice!==null&&(!Number.isSafeInteger(choice)|
 return{protocol:1,configured:body.configured,enabled:body.enabled,revision:body.revision,
 selectionRevisionAtChoice:choice};
 }
-  function nativeSelectionPrecedesOn(selection){
+function nativeSelectionPrecedesOn(selection){
 var mode=smartModeAndroid()?nativeModeFresh():null;
 return !!mode&&mode.configured&&mode.enabled&&mode.selectionRevisionAtChoice!==null&&
 !!selection&&Number.isSafeInteger(selection.revision)&&selection.revision>0&&selection.revision<=mode.selectionRevisionAtChoice;
 }
-  function smartGuardRead(){
+function smartGuardRead(){
 try{
 var raw=Lampa.Storage.get(SMART_NATIVE_GUARD,'');
 if(typeof raw!=='string'||raw.indexOf('v1:')!==0)return null;
@@ -2360,31 +2360,31 @@ return Array.isArray(p)&&p.length===3&&Number.isSafeInteger(p[0])&&p[0]>0&&typeo
 p[1].indexOf('v1:')===0&&typeof p[2]==='boolean'?{revision:p[0],signature:p[1],blocked:p[2],raw:raw}:null;
 }catch(ignore){return null;}
 }
-  function smartGuardWrite(revision,signature,blocked){
+function smartGuardWrite(revision,signature,blocked){
 var raw='v1:'+JSON.stringify([revision,signature,!!blocked]);
 Lampa.Storage.set(SMART_NATIVE_GUARD,raw);
 return Lampa.Storage.get(SMART_NATIVE_GUARD,'')===raw&&
 (typeof Lampa.Storage.value!=='function'||Lampa.Storage.value(SMART_NATIVE_GUARD,'')===raw);
 }
-  function smartServerEnabled() {
+function smartServerEnabled(){
 if(remoteModeBlocks())return false;
 if(!smartModeAndroid())return legacySmartEnabled();
 var mode=nativeModeFresh();
 if(!mode)return false;
 return mode.configured?mode.enabled:legacySmartEnabled()&&!nativeLegacyBlocked;
 }
-  function smartServerRequested() {
+function smartServerRequested(){
 if(!smartModeAndroid())return legacySmartEnabled();
 return nativeSmartMode?nativeSmartMode.configured?nativeSmartMode.enabled:legacySmartEnabled():legacySmartEnabled()||!!smartGuardRead();
 }
-  function smartPluginCapable(){
+function smartPluginCapable(){
 return typeof Promise==='function'&&typeof fetch==='function'&&typeof AbortController==='function'&&
 typeof TextDecoder==='function'&&typeof Number.isFinite==='function'&&typeof Object.assign==='function';
 }
-  function smartNativeReadable(){
+function smartNativeReadable(){
 return nativeAvailable()&&typeof Promise==='function'&&typeof Number.isSafeInteger==='function';
 }
-  function renderNativeSmartMode(){
+function renderNativeSmartMode(){
 var row=nativeSmartRow,desc=row&&row.querySelector&&row.querySelector('.settings-param__descr');
 if(!row||!desc)return;
 if(!smartModeAndroid()){
@@ -2401,7 +2401,7 @@ if(mode&&mode.configured&&mode.enabled&&!smartServerConsent()&&!remoteModeBlocks
 if(mode&&mode.configured&&mode.enabled&&remoteModeBlocks())text='Вкл в CrabServer TV · удалённый режим, умный выбор приостановлен.';
 if(desc.textContent!==text)desc.textContent=text;
 }
-  function acceptNativeSmartMode(mode){
+function acceptNativeSmartMode(mode){
 if(remoteModeBlocks())return false;
 var old=nativeSmartMode;
 if(old&&old.configured&&mode.configured&&old.revision===mode.revision&&smartModeToken(old)!==smartModeToken(mode))return false;
@@ -2425,7 +2425,7 @@ if(smartServerTask)smartServerTask.controller.abort();
 renderNativeSmartMode();render();
 return true;
 }
-  function refreshNativeSmartMode(){
+function refreshNativeSmartMode(){
 if(remoteModeBlocks())return Promise.resolve(null);
 if(!smartModeAndroid())return Promise.resolve(null);
 if(nativeModeRead)return nativeModeRead;
@@ -2433,7 +2433,7 @@ if(!smartNativeReadable()){nativeSmartModeAt=-1;renderNativeSmartMode();render()
 var endpoint='http://127.0.0.1:8091/smart-mode';
 nativeModeRead=new Promise(function(resolve){
 var request,timer,ended=false;
-  function finish(mode){
+function finish(mode){
 if(ended)return;ended=true;clearTimeout(timer);
 if(request&&request.clear)request.clear();
 try{if(!mode||!acceptNativeSmartMode(mode)){nativeSmartModeAt=-1;renderNativeSmartMode();render();mode=null;}}
@@ -2454,27 +2454,27 @@ finish(parseNativeSmartMode(JSON.parse(res.body)));
 }).then(function(mode){nativeModeRead=null;return mode;});
 return nativeModeRead;
 }
-  function smartServerAddress(value) {
+function smartServerAddress(value){
 var url=companionAddress(normalize(value));
 // These are home-network alternatives, not an instruction to abandon a
 // selected same-device server. Localhost is never a candidate here.
 return url&&!/^http:\/\/127\./.test(url)?url:'';
 }
-  function smartServerLocal(value) {
+function smartServerLocal(value){
 return /^https?:\/\/(?:127(?:\.\d{1,3}){3}|localhost|\[::1\])(?::\d{1,5})?$/i.test(normalize(value));
 }
-  function smartServerConfig() {
+function smartServerConfig(){
 var one=String(Lampa.Storage.get('torrserver_url','')||''),
 two=String(Lampa.Storage.get('torrserver_url_two','')||''),
 slot=String(Lampa.Storage.get('torrserver_use_link','one'))==='two'?'two':'one';
 return{one:one,two:two,slot:slot,auth:String(Lampa.Storage.get('torrserver_auth',false))==='true'};
 }
-  function smartServerSignature(config) {
+function smartServerSignature(config){
 // Persist only canonical home IPs. Never copy credentials or public URLs.
-  function endpoint(value) {return !value ? '' : smartServerAddress(value) || (smartServerLocal(value) ? 'local' : 'other');}
+function endpoint(value){return !value ? '':smartServerAddress(value)||(smartServerLocal(value)? 'local':'other');}
 return 'v1:' + JSON.stringify([endpoint(config.one),endpoint(config.two),config.slot,config.auth]);
 }
-  function smartServerConsent() {
+function smartServerConsent(){
 var expected=smartServerSignature(smartServerConfig());
 if(!smartServerEnabled())return false;
 var mode=smartModeAndroid()?nativeModeFresh():null;
@@ -2486,20 +2486,20 @@ return !!guard&&guard.revision===mode.revision&&!guard.blocked&&guard.signature=
 return Lampa.Storage.get(SMART_SERVER_EXPECTED,'')===expected&&
 (typeof Lampa.Storage.value!=='function'||Lampa.Storage.value(SMART_SERVER_EXPECTED,'')===expected);
 }
-  function smartWriteConsent(config){
+function smartWriteConsent(config){
 var signature=smartServerSignature(config),mode=smartModeAndroid()?nativeModeFresh():null;
 if(mode&&mode.configured)return smartGuardWrite(mode.revision,signature,false);
 Lampa.Storage.set(SMART_SERVER_EXPECTED,signature);return true;
 }
-  function cancelSmartStartup() {
+function cancelSmartStartup(){
 if(smartStartupPending){clearTimeout(smartStartupPending.timer);smartStartupPending=null;}
 smartServerStartupDone=true;
 }
-  function smartServerStop(reason) {
+function smartServerStop(reason){
 if(smartStartupPending&&(!reason||reason==='playback'||reason==='hidden'||reason==='replaced'))cancelSmartStartup();
 if(smartServerTask){smartServerTask.cancelReason=reason||'';smartServerTask.controller.abort();}
 }
-  function smartServerDisable() {
+function smartServerDisable(){
 smartServerStop();
 smartServerLast=-1;smartServerVerifiedSig='';smartServerDecision=null;
 if(smartModeAndroid()){
@@ -2514,7 +2514,7 @@ if(legacySmartEnabled())Lampa.Storage.set(SMART_SERVER,false);
 if(Lampa.Storage.get(SMART_SERVER_EXPECTED,''))Lampa.Storage.set(SMART_SERVER_EXPECTED,'');
 renderNativeSmartMode();render();
 }
-  function smartServerIdle(activity) {
+function smartServerIdle(activity){
 try{
 var doc=window.document,player=Lampa.Player;
 if(!doc||doc.hidden||!player||typeof player.opened!=='function'||player.opened()||
@@ -2529,24 +2529,24 @@ var control=Lampa.Controller&&Lampa.Controller.enabled&&Lampa.Controller.enabled
 return !control||!/^(?:settings|select|input|keyboard|modal|player)/.test(control.name||'');
 }catch(ignore){return false;}
 }
-  function smartServerClock() {
+function smartServerClock(){
 try{return window.performance&&typeof window.performance.now==='function'?window.performance.now():Date.now();}
 catch(ignore){return Date.now();}
 }
-  function smartServerRequest(endpoint, settings, signal) {
+function smartServerRequest(endpoint,settings,signal){
 // Bounded exact WebView response, no credentials or redirects. The settings
 // POST is the same read-only action used for Lampa client compatibility.
 return new Promise(function(resolve){
 if(signal.aborted){resolve(null);return;}
 var ctrl=new AbortController(),finished=false,reader,timer,
 start=smartServerClock(),limit=settings?65536:512;
-  function finish(result) {
+function finish(result){
 if(finished)return;
 finished=true;clearTimeout(timer);signal.removeEventListener('abort',cancel);
 if(!result){try{ctrl.abort();}catch(ignore){}try{if(reader)reader.cancel().catch(function(){});}catch(ignore){}}
 resolve(result);
 }
-  function cancel() {finish(null);}
+function cancel(){finish(null);}
 signal.addEventListener('abort',cancel,{once:true});
 timer=setTimeout(cancel,settings?1400:850);
 var options={method:settings?'POST':'GET',credentials:'omit',cache:'no-store',redirect:'error',
@@ -2560,7 +2560,7 @@ var declared=response.headers&&response.headers.get('Content-Length');
 if(declared!==null&&declared!==undefined&&(!/^\d+$/.test(declared)||Number(declared)>limit))return null;
 var total=0,decoder=new TextDecoder('utf-8',{fatal:true}),text='';
 reader=response.body.getReader();
-  function next() {return reader.read().then(function(x) {
+function next(){return reader.read().then(function(x){
 if(finished)return null;
 if(x.done)return text+decoder.decode();
 if(!x.value||typeof x.value.byteLength!=='number'||(total+=x.value.byteLength)>limit)return null;
@@ -2575,9 +2575,9 @@ finish({text:text,ms:Math.round(elapsed)});
 }catch(ignore){cancel();}
 });
 }
-  function smartServerSample(candidate, signal) {
+function smartServerSample(candidate,signal){
 var samples=[],detail='',failedIdentity=false,lastSampleAt=null;
-  function ping() {
+function ping(){
 return smartServerRequest(candidate.url+'/echo',false,signal).then(function(result){
 if(!result)return;
 var identity=identify(result.text.trim());
@@ -2605,7 +2605,7 @@ return result;
 // A nonempty remote slot may be reused only when the companion explicitly
 // selected it, our own selection bookkeeping owns it, the other slot is
 // reserved for localhost, and the user subsequently opted into Smart.
-  function smartServerManagedRemote(config, state) {
+function smartServerManagedRemote(config,state){
 if(!state||!state.snapshot||!state.selection||config.auth||
 !selectionHandled(state.selection)||state.selection.kind!=='CrabServer')return null;
 var active=smartServerAddress(config[config.slot]),other=config.slot==='one'?'two':'one',
@@ -2614,7 +2614,7 @@ if(!active||active!==config[config.slot]||!smartServerLocal(config[other])||
 !smartServerAddress(selection.url)||
 !state.snapshot.servers.some(function(row){return row.kind==='CrabServer'&&row.url===active;})||
 !state.snapshot.servers.some(function(row){return row.kind==='CrabServer'&&row.url===selection.url;}))return null;
-  function owns(key) {
+function owns(key){
 var m=Lampa.Storage.get(key,null);
 if(!m||typeof m!=='object'||m.slot!==config.slot||m.url!==active||
 typeof m.previous!=='string')return null;
@@ -2639,9 +2639,9 @@ if(selection.url!==active||old!==null&&old!==''&&
 return{slot:config.slot,key:SMART_NATIVE_REMOTE,previous:old,backup:active,
 base:{url:selection.url,revision:selection.revision}};
 }
-  function smartServerCandidates(config, snapshot, now, nativeState) {
+function smartServerCandidates(config,snapshot,now,nativeState){
 var list=[],seen={};
-  function add(value,slot,discovered,managed) {
+function add(value,slot,discovered,managed){
 var url=smartServerAddress(value);
 if(!url||seen[url]||list.length>=SMART_SERVER_MAX)return;
 seen[url]=true;list.push({url:url,slot:slot||'',discovered:!!discovered,managed:managed||null});
@@ -2660,7 +2660,7 @@ available.filter(function(s){return s.kind==='CrabServer';}).sort(function(a,b){
 }
 return list;
 }
-  function smartServerWinner(results, active) {
+function smartServerWinner(results,active){
 var viable=results.filter(function(r){return r.compatible&&r.successes===3&&Number.isFinite(r.score);});
 viable.sort(function(a,b){return a.score-b.score||(a.url===active?-1:b.url===active?1:a.url<b.url?-1:a.url>b.url?1:0);});
 var best=viable[0];
@@ -2674,7 +2674,7 @@ return best;
 // R34 display-only explanation: never launch a probe or change a choice.
 // Record only the decision already made by R33 and measured echo durations;
 // retain no addresses, measurements or reasons in persistent storage.
-  function smartServerDecisionReason(results,active,winner){
+function smartServerDecisionReason(results,active,winner){
 var viable=results.filter(function(r){return r.compatible&&r.successes===3&&Number.isFinite(r.score);}),
 current=viable.filter(function(r){return r.url===active;})[0];
 if(winner)return current?'better':active?'previous-unverified':'first-verified';
@@ -2682,7 +2682,7 @@ if(!current)return 'none-verified';
 if(viable.length===1)return 'only-verified';
 return viable.some(function(r){return r.url!==active&&r.score<current.score;})?'small-gain':'current-best';
 }
-  function smartRememberDecision(reason,results,active,lastVerificationMs,lastVerificationAt){
+function smartRememberDecision(reason,results,active,lastVerificationMs,lastVerificationAt){
 try{
 var config=smartServerConfig(),url=normalize(config[config.slot]);
 var sample=results.filter(function(r){return r.url===url;})[0],last=sample&&sample.lastMs,lastAt=sample&&sample.lastAt;
@@ -2694,7 +2694,7 @@ median:sample&&Number.isFinite(sample.median)&&sample.median>=0?sample.median:nu
 successes:sample?sample.successes:0,compatible:!!(sample&&sample.compatible)};
 }catch(ignore){smartServerDecision=null;}
 }
-  function smartServerExplanation(status){
+function smartServerExplanation(status){
 try{
 if(!status||status.state!=='online'||status.kind!=='CrabServer'||status.url!==activeLibraryServer()||
 !smartServerEnabled()||!smartServerConsent())return '';
@@ -2728,7 +2728,7 @@ var when=measuredAge<60000?Math.floor(measuredAge/1000)+' с назад':Math.fl
 return tag+reason+suffix+' · '+when;
 }catch(ignore){return '';}
 }
-  function smartServerNativeState(signal, reason) {
+function smartServerNativeState(signal,reason){
 reason=reason||function(){};
 if(!nativeAvailable())return Promise.resolve({selection:null,snapshot:null});
 // Only the two existing read-only companion routes. The snapshot can
@@ -2751,18 +2751,18 @@ reason('native-ready');
 return{selection:selection,snapshot:snapshot};
 });
 }
-  function smartServerSameNative(a,b,winner) {
+function smartServerSameNative(a,b,winner){
 if(!a||!b||JSON.stringify(a.selection)!==JSON.stringify(b.selection))return false;
 if(a.snapshot&&b.snapshot&&winner.discovered&&!b.snapshot.servers.some(function(s){return s.kind==='CrabServer'&&s.url===winner.url;}))return false;
 return !!a.snapshot===!!b.snapshot;
 }
-  function smartServerBrowserMembership(winner, signal) {
+function smartServerBrowserMembership(winner,signal){
 if(nativeAvailable()||!winner.discovered)return Promise.resolve(true);
 if(!isBrowserTV()||signal.aborted)return Promise.resolve(false);
 return new Promise(function(resolve){
 var ended=false,stop=function(){};
-  function finish(value){if(ended)return;ended=true;signal.removeEventListener('abort',cancel);resolve(value);}
-  function cancel(){stop();finish(false);}
+function finish(value){if(ended)return;ended=true;signal.removeEventListener('abort',cancel);resolve(value);}
+function cancel(){stop();finish(false);}
 signal.addEventListener('abort',cancel,{once:true});
 stop=readTvNetwork(function(home){
 var match=/^http:\/\/(\d+\.\d+\.\d+\.\d+):\d+$/.exec(winner.url),ip=match&&ipv4Number(match[1]);
@@ -2770,7 +2770,7 @@ finish(!!home&&ip!==null&&ip!==undefined&&match[1]!==home.ip&&ip>home.first&&ip<
 });
 });
 }
-  function smartServerCommit(winner, config, valid) {
+function smartServerCommit(winner,config,valid){
 if(!valid()||!winner||smartServerAddress(winner.url)!==winner.url||
 (winner.slot!=='one'&&winner.slot!=='two'))return false;
 var old=config[winner.slot],owned=winner.managed,oldManaged=owned&&owned.previous,key=winner.slot==='two'?'torrserver_url_two':'torrserver_url',
@@ -2782,7 +2782,7 @@ JSON.stringify(Lampa.Storage.get(owned.key,null))!==JSON.stringify(oldManaged)))
 expected[winner.slot]=owned?winner.url:old||winner.url;expected.slot=winner.slot;
 var nextManaged=owned?{slot:winner.slot,url:winner.url,previous:owned.backup,smartBase:owned.base}:null;
 smartServerOwnedWrite=true;
-  function rollback() {
+function rollback(){
 var actual=smartServerConfig();
 // Roll back only our own values; do not clobber any concurrent change.
 if(actual[other]!==config[other]||actual.auth!==config.auth||
@@ -2815,7 +2815,7 @@ try{rollback();}catch(ignore2){}
 return false;
 }finally{smartServerOwnedWrite=false;}
 }
-  function smartServerRun(activity, done, startupOnly) {
+function smartServerRun(activity,done,startupOnly){
 if(remoteModeBlocks()){if(done)done('remote-mode');return;}
 if(!smartModeAndroid())return smartServerRunAuthorized(activity,done,startupOnly,null);
 if(window.document&&window.document.hidden){if(done)done('hidden');return;}
@@ -2830,8 +2830,8 @@ if(done)done('not-idle');return;
 smartServerRunAuthorized(activity,done,startupOnly,mode);
 });
 }
-  function smartServerRunAuthorized(activity, done, startupOnly, mode) {
-  function finishWithoutRun(reason){if(done)done(reason);}
+function smartServerRunAuthorized(activity,done,startupOnly,mode){
+function finishWithoutRun(reason){if(done)done(reason);}
 if(!smartServerEnabled())return finishWithoutRun('disabled');
 if(smartServerTask)return finishWithoutRun('task-pending');
 if(!smartServerConsent()){smartServerDisable();return finishWithoutRun('consent');}
@@ -2847,7 +2847,7 @@ smartServerVerifiedSig='';render();
 var controller=new AbortController(),rev=scopeRevision,task={controller:controller},signature=JSON.stringify(config),
 outcome='native-unavailable',sampled=false,measured=null,pendingWinner=null,decisionRecorded=false;
 smartServerTask=task;
-  function valid() {
+function valid(){
 return !controller.signal.aborted&&smartServerTask===task&&rev===scopeRevision&&smartServerConsent()&&
 signature===JSON.stringify(smartServerConfig())&&smartServerIdle(activity)&&
 (!smartModeAndroid()||smartModeToken(nativeModeFresh())===smartModeToken(mode));
@@ -2855,7 +2855,7 @@ signature===JSON.stringify(smartServerConfig())&&smartServerIdle(activity)&&
 // A hard overall deadline prevents blocking an explicit card action on
 // slow or absent companion responses, even on a broken transport promise.
 var deadline=setTimeout(function(){controller.abort();},6500),ended=false;
-  function finish() {
+function finish(){
 if(ended)return;ended=true;clearTimeout(deadline);controller.signal.removeEventListener('abort',finish);
 try{if(!decisionRecorded&&valid()){
 if(measured&&pendingWinner){smartRememberDecision('recheck-failed',measured,active);render();}
@@ -2909,7 +2909,7 @@ if(!valid()||!smartServerSameNative(state,finalState,winner)||
 winner.managed&&JSON.stringify(smartServerManagedRemote(config,finalState))!==JSON.stringify(winner.managed))return;
 return smartServerBrowserMembership(winner,controller.signal).then(function(member){
 if(!valid()||!member)return;
-  function commit(){
+function commit(){
 if(!valid())return;
 if(smartServerCommit(winner,config,valid)){
 smartServerVerifiedSig=smartServerSignature(smartServerConfig());smartServerVerifiedAt=Date.now();
@@ -2929,31 +2929,31 @@ commit();
 });
 }).then(finish,finish);
 }
-  function smartServerStartup() {
+function smartServerStartup(){
 if(remoteModeBlocks())return;
 if(smartServerStartupDone||smartStartupPending||!smartModeAndroid()&&!smartServerEnabled())return;
 var job={deadline:Date.now()+SMART_STARTUP_WINDOW,delay:1000,revision:scopeRevision,
 signature:JSON.stringify(smartServerConfig()),timer:null};
 smartStartupPending=job;
-  function alive(){
+function alive(){
 return smartStartupPending===job&&!smartServerStartupDone&&
 (smartModeAndroid()?(!nativeModeFresh()||smartServerEnabled()&&smartServerConsent()):smartServerEnabled()&&smartServerConsent())&&
 job.revision===scopeRevision&&job.signature===JSON.stringify(smartServerConfig())&&
 !(window.document&&window.document.hidden)&&!(Lampa.Player&&Lampa.Player.opened&&Lampa.Player.opened())&&Date.now()<job.deadline;
 }
-  function finish(reason) {
+function finish(reason){
 if(smartStartupPending!==job)return;
 if(!alive()||['not-idle','task-pending','bridge-not-ready','native-mode-unavailable','native-unavailable','native-scanning','selection-pending','selection-awaiting'].indexOf(reason)<0||
 Date.now()+job.delay>=job.deadline){cancelSmartStartup();return;}
 job.timer=setTimeout(next,job.delay);job.delay=Math.min(job.delay*2,5000);
 }
-  function next(){
+function next(){
 if(!alive()){cancelSmartStartup();return;}
 try{smartServerRun(Lampa.Activity.active(),finish,true);}catch(ignore){finish('not-idle');}
 }
 job.timer=setTimeout(next,0);
 }
-  function smartServerSettingChange(value) {
+function smartServerSettingChange(value){
 if(remoteModeBlocks()){libraryNotice('Домашний умный выбор приостановлен. Сначала завершите удалённый режим.');return;}
 if(smartModeAndroid())return;
 smartServerStop();smartServerLast=-1;smartServerVerifiedSig='';smartServerDecision=null;render();
@@ -2962,12 +2962,12 @@ Lampa.Storage.set(SMART_SERVER_EXPECTED,smartServerSignature(smartServerConfig()
 smartServerStartupDone=false;
 render();
 }
-  function smartServerSubtitle(item) {
+function smartServerSubtitle(item){
 var r=smartServerSamples[item.url],age=r?Date.now()-r.time:-1;
 if(!r||r.scope!==scopeRevision||age<0||age>=SMART_SERVER_COOLDOWN)return '';
 return r.compatible&&r.median!==null?'Замер отклика: медиана '+r.median+' мс · '+r.successes+'/3 ответов':'Отклик не подтверждён';
 }
-  function installSmartServer() {
+function installSmartServer(){
 if(smartModeAndroid()){
 Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:SMART_SERVER,type:'button'},field:{
 name:'Умный выбор сервера',description:'Настраивается в приложении CrabServer TV.'
@@ -3006,7 +3006,7 @@ else if(smartModeAndroid())refreshNativeSmartMode().then(function(mode){if(mode)
 
 // The card shortcut opens only the user's already-populated local library.
 // It never searches the film title, adds a torrent or requests an external provider.
-  function activeLibraryServer() {
+function activeLibraryServer(){
 if(remoteModeBlocks())return '';
 var slot=String(Lampa.Storage.get('torrserver_use_link','one'))==='two'?'two':'one';
 var url=normalize(Lampa.Storage.get(slot==='two'?'torrserver_url_two':'torrserver_url',''));
@@ -3017,23 +3017,23 @@ var parts=/^https?:\/\/(\d{1,3}\.\d{1,3}\.\d{1,3})\.(\d{1,3})(?::(\d{1,5}))?$/i.
 if(!parts||parts[3]&&(+parts[3]<1||+parts[3]>65535))return '';
 return +parts[2]>=1&&+parts[2]<=254&&(parts[1]==='127.0.0'||privatePrefix(parts[1]))?url:'';
 }
-  function libraryNotice(text) {
+function libraryNotice(text){
 if(Lampa.Noty&&typeof Lampa.Noty.show==='function')Lampa.Noty.show(text);
 }
-  function libraryEnabled() {
+function libraryEnabled(){
 return String(Lampa.Storage.get(LIBRARY_BUTTON,true))!=='false';
 }
-  function libraryCapable() {
+function libraryCapable(){
 return Lampa.Component&&typeof Lampa.Component.get==='function'&&Lampa.Component.get('mytorrents')&&(Lampa.Router&&typeof Lampa.Router.call==='function'||Lampa.Activity&&typeof Lampa.Activity.push==='function');
 }
-  function internalClientEnabled() {
+function internalClientEnabled(){
 try{
 return !(Lampa.Platform&&Lampa.Platform.is('android'))||String(readParser('internal_torrclient',false))==='true';
 }catch(e){
 return false;
 }
 }
-  function requireInternalClient() {
+function requireInternalClient(){
 if(internalClientEnabled())return true;
 libraryNotice('Android: Настройки → TorrServer → Встроенный клиент → Да. Затем снова выберите CrabServer.');
 return false;
@@ -3041,7 +3041,7 @@ return false;
 // Keep the stock Lampa library and translations untouched. Only rename the
 // empty-state description in our own specifically titled library activity.
 var libraryTitleRevision=0;
-  function renameLibraryEmpty(active) {
+function renameLibraryEmpty(active){
 if(!active||active.component!=='mytorrents'||active.title!=='Моя библиотека CrabServer')return false;
 var root=element(active.activity&&active.activity.render&&active.activity.render());
 if(!root||!root.querySelectorAll)return false;
@@ -3057,13 +3057,13 @@ changed=true;
 }
 return changed;
 }
-  function updateLibraryEmpty(e) {
+function updateLibraryEmpty(e){
 if(!e||e.component!=='mytorrents'||e.type!=='start')return;
 var active=Lampa.Activity&&Lampa.Activity.active&&Lampa.Activity.active();
 if(!active||active.title!=='Моя библиотека CrabServer')return;
 var ticket=++libraryTitleRevision,
 tries=0;
-  function render() {
+function render(){
 if(ticket!==libraryTitleRevision||Lampa.Activity.active()!==active||++tries>40)return;
 try{
 if(renameLibraryEmpty(active))return;
@@ -3076,7 +3076,7 @@ render();
 // the library. One bounded read-only action:list for a verified current server.
 var libraryPresence=null,libraryPresenceJob=null,libraryVerifiedUrl='',libraryVerifiedAt=0;
 var LIBRARY_TTL=30000;
-  function libraryPresenceScope() {
+function libraryPresenceScope(){
 var url=activeLibraryServer();
 if(!url||String(Lampa.Storage.get('torrserver_auth',false))==='true'||
 !libraryEnabled()||!libraryCapable()||!internalClientEnabled()||
@@ -3085,15 +3085,15 @@ var verified=(current.state==='online'&&current.kind==='CrabServer'&&current.url
 (libraryVerifiedUrl===url&&Date.now()-libraryVerifiedAt>=0&&Date.now()-libraryVerifiedAt<LIBRARY_TTL);
 return verified?url+'|'+scopeRevision:'';
 }
-  function libraryPresenceKnown() {
+function libraryPresenceKnown(){
 var key=libraryPresenceScope(),age=libraryPresence?Date.now()-libraryPresence.at:-1;
 return !!key&&!!libraryPresence&&libraryPresence.key===key&&age>=0&&age<LIBRARY_TTL&&libraryPresence.hasFiles;
 }
-  function invalidateLibraryPresence() {
+function invalidateLibraryPresence(){
 if(libraryPresenceJob){libraryPresenceJob.controller.abort();libraryPresenceJob=null;}
 libraryPresence=null;libraryVerifiedUrl='';libraryVerifiedAt=0;
 }
-  function refreshLibraryPresence() {
+function refreshLibraryPresence(){
 var key=libraryPresenceScope(),url=activeLibraryServer();
 if(!key||typeof AbortController!=='function'||typeof TextDecoder!=='function'||typeof fetch!=='function')return Promise.resolve(false);
 var age=libraryPresence?Date.now()-libraryPresence.at:-1;
@@ -3101,7 +3101,7 @@ if(libraryPresence&&libraryPresence.key===key&&age>=0&&age<LIBRARY_TTL)return Pr
 if(libraryPresenceJob&&libraryPresenceJob.key===key)return libraryPresenceJob.promise;
 if(libraryPresenceJob)libraryPresenceJob.controller.abort();
 var controller=new AbortController(),job={key:key,controller:controller},timer;
-  function parse(response) {
+function parse(response){
 if(!response||response.kind!=='response'||response.url!==url+'/torrents'||response.redirected!==false||response.status!==200||
 typeof response.body!=='string'||response.body.length>262144)return false;
 try{
@@ -3125,7 +3125,7 @@ libraryPresenceJob=job;
 return job.promise;
 }
 var libraryTicket=0;
-  function openLibrary(card, onVerified) {
+function openLibrary(card,onVerified){
 var ticket=++libraryTicket,
 url=activeLibraryServer(),
 revision=scopeRevision;
@@ -3139,12 +3139,12 @@ libraryNotice('Для сервера с паролем откройте штат
 return;
 }
 if(!requireInternalClient())return;
-  function stillActive() {
+function stillActive(){
 if(ticket!==libraryTicket||revision!==scopeRevision||url!==activeLibraryServer()||!libraryEnabled())return false;
 if(card&&Lampa.Activity&&typeof Lampa.Activity.active==='function'&&Lampa.Activity.active()!==card)return false;
 return true;
 }
-  function failed() {
+function failed(){
 if(!stillActive())return;
 libraryNotice(originHelp());
 }
@@ -3165,7 +3165,7 @@ var timer=setTimeout(function(){
 ctrl.abort();
 finish(false);
 },3000);
-  function finish(ok) {
+function finish(ok){
 if(completed)return;
 completed=true;
 clearTimeout(timer);
@@ -3219,7 +3219,7 @@ finish(false);
 }
 // User-configured parser switcher. No public indexers are embedded,
 // no API keys/transfers are copied by this plugin, and no native feature flags are unlocked.
-  function localParserUrl(raw) {
+function localParserUrl(raw){
 try{
 var value=String(raw||'').trim();
 if(!value)return '';
@@ -3236,7 +3236,7 @@ return privateHost?u.origin + u.pathname.replace(/\/$/,''):'';
 return '';
 }
 }
-  function readParser(name, def) {
+function readParser(name,def){
 try{
 return typeof Lampa.Storage.field==='function'?Lampa.Storage.field(name):Lampa.Storage.get(name,def);
 }catch(e){
@@ -3245,7 +3245,7 @@ return Lampa.Storage.get(name,def);
 }
 var USER_PARSER_KEYS=['crabserver_parser_url_1','crabserver_parser_url_2','crabserver_parser_url_3','crabserver_parser_url_4'];
 var OWNED_PARSER_KEY='crabserver_parser_owned_slot';
-  function userParserUrl(raw) {
+function userParserUrl(raw){
 var local=localParserUrl(raw);
 if(local)return local;
 try{
@@ -3256,7 +3256,7 @@ return u.origin + u.pathname.replace(/\/$/,'');
 return '';
 }
 }
-  function pairRequest(path, done) {
+function pairRequest(path,done){
 if(!nativeAvailable()||!/^\/pair\/(start\/[0-4]|(?:poll|cancel)\/[0-9a-f]{32})$/.test(path)){
 done(null,'no-bridge');
 return;
@@ -3265,7 +3265,7 @@ var endpoint='http://127.0.0.1:8091' + path,
 ended=false,
 req,
 timer;
-  function finish(body,reason) {
+function finish(body,reason){
 if(ended)return;
 ended=true;
 clearTimeout(timer);
@@ -3300,7 +3300,7 @@ headers:{}
 finish(null,'transport');
 }
 }
-  function pairingSession(data, slot) {
+function pairingSession(data,slot){
 if(!data||data.protocol!==1||data.slot!==slot||typeof data.code!=='string'||!/^\d{8}$/.test(data.code)||typeof data.ticket!=='string'||!/^[0-9a-f]{32}$/.test(data.ticket)||typeof data.url!=='string'||!data.url.endsWith('/'))return null;
 var base=companionAddress(data.url.slice(0,-1));
 if(!base||base.indexOf('127.')===7)return null;
@@ -3313,25 +3313,23 @@ ttlSeconds:data.ttlSeconds===300?300:120
 };
 }
 var remotePairBusy=false;
-  function manageParserFields() {
+function manageParserFields(){
 if(!Lampa.Select||typeof Lampa.Select.show!=='function'){
 libraryNotice('Для ручного ввода используйте форму с ПК или телефона.');
 return;
 }
-var plan=presetState(),editorTicket=++parserMenuSequence,items=USER_PARSER_KEYS.map(function(k,i){
-return{
-title:'Мой парсер ' +(i + 1),
-subtitle:escapeText(userParserUrl(Lampa.Storage.get(k,''))||plan&&plan.visible[i]&&plan.visible[i]+' · готовый, не сохранён'||'Адрес не задан'),
-value:i
-};
+var plan=presetState(),editorTicket=++parserMenuSequence,profiles=savedUserParserProfiles(),items=USER_PARSER_KEYS.map(function(k,i){
+var profile=profiles.filter(function(p){return p.slot==='custom'+i;})[0];
+if(profile){var row=parserRows([profile])[0];row.value=i;return row;}
+return parserEmptyRow(i,plan);
 });
 if(plan&&plan.added)items.push({title:'Готовый набор (4 адреса)',subtitle:'Не проверен · только пустые поля',value:'preset'});
-  function back() {
+function back(){
 if(Lampa.Controller&&Lampa.Controller.toggle)Lampa.Controller.toggle('settings_component');
 }
 Lampa.Select.show({
-title:'Мои парсеры',
-items:items,
+title:'Редактировать личные адреса',
+items:items,onDraw:parserMenuCompactDraw,
 onBack:function(){if(editorTicket!==parserMenuSequence)return;parserMenuSequence++;back();},
 onSelect:function(a){
 if(editorTicket!==parserMenuSequence)return;
@@ -3345,7 +3343,7 @@ if(current&&current.visible[i]){activateReadyPreset(i,function(){editOwn(i);});r
 editOwn(i);
 }
 });
-  function editOwn(i){
+function editOwn(i){
 if(!Lampa.Input||typeof Lampa.Input.edit!=='function'){libraryNotice('Для ручного ввода используйте форму с ПК или телефона.');manageParserFields();return;}
 var key=USER_PARSER_KEYS[i],
 previous=Lampa.Storage.get(key,'');
@@ -3401,27 +3399,27 @@ manageParserFields();
 });
 }
 }
-  function remoteParserFallback(reason) {
+function remoteParserFallback(reason){
 var message=reason==='no-bridge'?'Для общей формы нужен CrabServer TV на этом Android-устройстве и совместимая Lampa.':
 reason==='transport'?'Нет связи с приложением CrabServer TV. Откройте приложение, проверьте домашнюю сеть и повторите.':
 'Не удалось открыть общую форму. Проверьте работу CrabServer TV и домашнюю Wi-Fi/Ethernet сеть.';
 libraryNotice(message+' Сохранённые адреса не изменены.');
 if(!Lampa.Select||typeof Lampa.Select.show!=='function')return;
-  function back(){if(Lampa.Controller&&Lampa.Controller.toggle)Lampa.Controller.toggle('settings_component');}
+function back(){if(Lampa.Controller&&Lampa.Controller.toggle)Lampa.Controller.toggle('settings_component');}
 var items=[{title:'Повторить подключение',subtitle:message,value:'retry'}];
 if(Lampa.Input&&typeof Lampa.Input.edit==='function')items.push({title:'Настроить адреса вручную',subtitle:'Запасной способ, сохранённые адреса останутся',value:'manual'});
 Lampa.Select.show({title:'Общая форма недоступна',items:items,onBack:back,onSelect:function(a){
 back();if(a.value==='retry')remoteParserMenu();else if(a.value==='manual')manageParserFields();
 }});
 }
-  function remoteParserMenu() {
+function remoteParserMenu(){
 if(remotePairBusy||profileBusy){libraryNotice('Завершите текущую настройку.');return;}
 if(!nativeAvailable()||!Lampa.Modal||typeof Lampa.Modal.open!=='function'||!Lampa.Select||typeof window.$!=='function'){
 remoteParserFallback('no-bridge');return;
 }
 startRemoteParser(4,remoteParserFallback);
 }
-  function batchChanges(res) {
+function batchChanges(res){
 if(!res||res.slot!==4||!Array.isArray(res.values)||res.values.length!==4)return null;
 var result=[];
 for(var i=0;i<4;i++){
@@ -3438,7 +3436,7 @@ url:url
 }
 return result.length?result:null;
 }
-  function saveBatch(changes, previous) {
+function saveBatch(changes,previous){
 if(!changes||!previous||!changes.length)return false;
 if(changes.some(function(c){
 return Lampa.Storage.get(c.key,'')!==previous[c.slot];
@@ -3448,7 +3446,7 @@ Lampa.Storage.set(c.key,c.url);
 });
 return true;
 }
-  function confirmBatch(changes, previous) {
+function confirmBatch(changes,previous){
 var content=window.$('<div style="line-height:1.55"></div>');
 changes.forEach(function(c){
 var row=window.$('<div style="padding:0.5em 0;word-break:break-all"><div style="font-weight:bold"></div><div style="opacity:.8"></div></div>');
@@ -3457,7 +3455,7 @@ row.children().eq(1).text(c.url);
 content.append(row);
 });
 var done=false;
-  function close() {
+function close(){
 if(done)return false;
 done=true;
 Lampa.Modal.close();
@@ -3489,20 +3487,20 @@ onSelect:close
 }]
 });
 }
-  function startRemoteParser(slot, onUnsupported) {
+function startRemoteParser(slot,onUnsupported){
 if(remotePairBusy)return;
 remotePairBusy=true;
 var key=USER_PARSER_KEYS[slot],
 previous=USER_PARSER_KEYS.map(function(k){
 return Lampa.Storage.get(k,'');
 }),
-old=slot === 4 ? '' : previous[slot],
+old=slot===4?'':previous[slot],
 stopped=false,
 timer,
 session,
 modalOpen=false,
 failures=0;
-  function finish() {
+function finish(){
 if(stopped)return;
 stopped=true;
 remotePairBusy=false;
@@ -3512,16 +3510,16 @@ if(modalOpen){
 modalOpen=false;
 Lampa.Modal.close();
 }
-if(Lampa.Controller && Lampa.Controller.toggle)Lampa.Controller.toggle('settings_component');
+if(Lampa.Controller&&Lampa.Controller.toggle)Lampa.Controller.toggle('settings_component');
 }
-  function fail(text) {
+function fail(text){
 finish();
 libraryNotice(text);
 }
 pairRequest('/pair/start/' + slot,function(raw,reason){
 session=pairingSession(raw,slot);
 if(!session){
-if(typeof onUnsupported === 'function'){
+if(typeof onUnsupported==='function'){
 finish();
 onUnsupported(reason||'response');
 }else fail('Запустите CrabServer TV. Нужна домашняя Wi-Fi или Ethernet сеть.');
@@ -3536,38 +3534,38 @@ box.find('.cs-pair-status').text('Откройте QR или адрес на т�
 if(!profileRenderQr(box.find('.cs-pair-qr'),page))box.find('.cs-pair-status').text('QR не отобразился. Откройте показанный адрес и введите код.');
 modalOpen=true;
 Lampa.Modal.open({
-title: slot === 4 ? 'Настроить парсеры с ПК или телефона' : 'Мой парсер ' +(slot + 1)+ ' · ПК или телефон',
-html: box,
-size: 'medium',
-align: 'center',
-buttons: [{
-name: 'Отмена',
-onSelect: finish
+title:slot===4?'Настроить парсеры с ПК или телефона':'Мой парсер ' +(slot + 1)+ ' · ПК или телефон',
+html:box,
+size:'medium',
+align:'center',
+buttons:[{
+name:'Отмена',
+onSelect:finish
 }],
-onBack: finish
+onBack:finish
 });
 var deadline=Date.now()+ session.ttlSeconds * 1000;
-  function poll() {
+function poll(){
 if(stopped)return;
-if(Date.now()> deadline){
+if(Date.now()>deadline){
 fail('Время истекло. Начните заново.');
 return;
 }
 pairRequest('/pair/poll/' + session.ticket,function(res){
 if(stopped)return;
 if(!res){
-if(++failures >= 3){
+if(++failures>=3){
 fail('Нет связи с CrabServer TV.');
 return;
 }
 }else{
 failures=0;
-if(res.state === 'expired'){
+if(res.state==='expired'){
 fail('Время истекло. Начните заново.');
 return;
 }
-if(res.state === 'received'){
-if(slot === 4){
+if(res.state==='received'){
+if(slot===4){
 var changes=batchChanges(res);
 finish();
 if(!changes){
@@ -3577,36 +3575,36 @@ return;
 confirmBatch(changes,previous);
 return;
 }
-var value=res.slot === slot && typeof res.value === 'string' && res.value.length <= 256 ? userParserUrl(res.value): '';
+var value=res.slot===slot&&typeof res.value==='string'&&res.value.length<=256?userParserUrl(res.value):'';
 finish();
 if(!value){
 libraryNotice('Неверный адрес. Настройки не изменены.');
 return;
 }
 Lampa.Select.show({
-title: 'Сохранить новый адрес?',
-items: [{
-title: 'Сохранить в Мой парсер ' +(slot + 1),
-subtitle: escapeText(value),
-value: true
+title:'Сохранить новый адрес?',
+items:[{
+title:'Сохранить в Мой парсер ' +(slot + 1),
+subtitle:escapeText(value),
+value:true
 },{
-title: 'Отмена',
-value: false
+title:'Отмена',
+value:false
 }],
-onBack: function(){
+onBack:function(){
 Lampa.Controller.toggle('settings_component');
 },
-onSelect: function(a){
+onSelect:function(a){
 Lampa.Controller.toggle('settings_component');
-if(a.value !== true)return;
-if(Lampa.Storage.get(key,'')!== old){
+if(a.value!==true)return;
+if(Lampa.Storage.get(key,'')!==old){
 libraryNotice('Настройка изменилась. Повторите ввод.');
 return;
 }
 Lampa.Storage.set(key,value);
 libraryNotice('Адрес сохранён');
 try{
-if(Lampa.Settings && Lampa.Settings.update)Lampa.Settings.update();
+if(Lampa.Settings&&Lampa.Settings.update)Lampa.Settings.update();
 }catch(e){}
 }
 });
@@ -3623,34 +3621,34 @@ timer=setTimeout(poll,1000);
 // public/base parser origins. Never copy Lampa's storage dump, native slots,
 // credentials, selected server/player, auto modes, measurements or history.
 var PROFILE_ENTRIES=[
-{key: LIBRARY_BUTTON,title:'Кнопка просмотра в карточке'},
-{key: 'crabserver_local_mediainfo',title:'MediaInfo в списке файлов'},
-{key: 'crabserver_card_type_info',title:'Тип карточки и сведения о сериале'}
+{key:LIBRARY_BUTTON,title:'Кнопка просмотра в карточке'},
+{key:'crabserver_local_mediainfo',title:'MediaInfo в списке файлов'},
+{key:'crabserver_card_type_info',title:'Тип карточки и сведения о сериале'}
 ];
 var PROFILE_MAX=1620,profileBusy=false;
-  function profileOrigin(value) {
-if(typeof value !== 'string' || value.length > 200)return '';
+function profileOrigin(value){
+if(typeof value!=='string'||value.length>200)return '';
 var s=value,m=/^(https?):\/\/([a-z0-9.-]+)(?::([1-9][0-9]{0,4}))?$/.exec(s);
-if(!m || m[0]!==s)return '';
-if(m[3] &&(+m[3] > 65535 || +m[3] ===(m[1] === 'http' ? 80 : 443)))return '';
+if(!m||m[0]!==s)return '';
+if(m[3]&&(+m[3]>65535||+m[3]===(m[1]==='http'?80:443)))return '';
 var h=m[2],parts=h.split('.'),privateIp=false;
 if(/^[0-9.]+$/.test(h)){
-if(parts.length !== 4 || !parts.every(function(p){return /^(0|[1-9][0-9]{0,2})$/.test(p)&& +p <= 255;}))return '';
+if(parts.length!==4||!parts.every(function(p){return /^(0|[1-9][0-9]{0,2})$/.test(p)&&+p<=255;}))return '';
 var a=+parts[0],b=+parts[1];
-if(!a || a===127 || a>=224 || a===169&&b===254)return '';
-privateIp=a===10 || a===192&&b===168 || a===172&&b>=16&&b<=31;
+if(!a||a===127||a>=224||a===169&&b===254)return '';
+privateIp=a===10||a===192&&b===168||a===172&&b>=16&&b<=31;
 }else{
-if(parts.length<2 || !/^[a-z][a-z0-9-]*$/.test(parts[parts.length-1])||
+if(parts.length<2||!/^[a-z][a-z0-9-]*$/.test(parts[parts.length-1])||
 !parts.every(function(p){return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(p);})||
-h==='localhost' || /\.localhost$/.test(h))return '';
+h==='localhost'||/\.localhost$/.test(h))return '';
 }
-return m[1]==='http'&&!privateIp ? '' : s;
+return m[1]==='http'&&!privateIp?'':s;
 }
-  function profileStoredOrigin(value) {
+function profileStoredOrigin(value){
 // A single trailing slash is equivalent to an origin. Never strip a path.
-return typeof value === 'string' ? profileOrigin(value.trim().replace(/\/$/,'')): '';
+return typeof value==='string'?profileOrigin(value.trim().replace(/\/$/,'')):'';
 }
-  function encodeProfile(p) {
+function encodeProfile(p){
 if(!p||!Array.isArray(p.flags)||p.flags.length!==3||!Array.isArray(p.origins)||p.origins.length!==4)return '';
 if(!p.flags.every(function(x){return typeof x==='boolean';}))return '';
 var seen=Object.create(null),fields=[];
@@ -3666,7 +3664,7 @@ fields.push(hex);
 var code='CS1.'+p.flags.map(function(v){return v?'1':'0';}).join('')+'.'+fields.join('.');
 return code.length<=PROFILE_MAX?code:'';
 }
-  function decodeProfile(code) {
+function decodeProfile(code){
 if(typeof code!=='string'||code.length>PROFILE_MAX||!/^CS1\.[01]{3}(?:\.(?:-|[a-f0-9]{2,400})){4}$/.test(code))return null;
 var parts=code.split('.'),origins=[],seen=Object.create(null);
 for(var i=0;i<4;i++){
@@ -3677,8 +3675,8 @@ if(profileOrigin(o)!==o||seen[o])return null;seen[o]=true;origins.push(o);
 var p={flags:parts[1].split('').map(function(v){return v==='1';}),origins:origins};
 return encodeProfile(p)===code?p:null;
 }
-  function profileFlag(v,index){return index===2?String(v)==='true':String(v)!=='false';}
-  function profileSnapshot() {
+function profileFlag(v,index){return index===2?String(v)==='true':String(v)!=='false';}
+function profileSnapshot(){
 var p={
 flags:PROFILE_ENTRIES.map(function(e){return Lampa.Storage.get(e.key,true);}),
 parsers:USER_PARSER_KEYS.map(function(k){return Lampa.Storage.get(k,'');}),
@@ -3686,28 +3684,28 @@ auto:Lampa.Storage.get('crabserver_parser_auto_r31',false),
 quality:Lampa.Storage.get('crabserver_card_quality',false)
 };
 // These scalar values only; no native parser credentials or other settings.
-p.signature=JSON.stringify(p.flags.concat(p.parsers).concat([p.auto,p.quality]).map(function(x){return [typeof x,String(x)];}));
+p.signature=JSON.stringify(p.flags.concat(p.parsers).concat([p.auto,p.quality]).map(function(x){return[typeof x,String(x)];}));
 return p;
 }
-  function profileFromSnapshot(snapshot,selected) {
+function profileFromSnapshot(snapshot,selected){
 var seen=Object.create(null),origins=snapshot.parsers.map(function(raw,i){
 var v=selected[i]?profileStoredOrigin(raw):'';
 if(!v||seen[v])return '';seen[v]=true;return v;
 });
 return{flags:snapshot.flags.map(profileFlag),origins:origins};
 }
-  function profileRows(p){
+function profileRows(p){
 var rows=PROFILE_ENTRIES.map(function(e,i){return{title:e.title,value:p.flags[i]?'Да':'Нет'};});
 p.origins.forEach(function(v,i){if(v)rows.push({title:'Мой парсер '+(i+1),value:v});});
 if(!p.origins.some(Boolean))rows.push({title:'Адреса парсеров',value:'Не включены'});
 return rows;
 }
-  function profileIdle(){
+function profileIdle(){
 try{return !(window.document&&window.document.hidden)&&
 !(Lampa.Player&&typeof Lampa.Player.opened==='function'&&Lampa.Player.opened());}
 catch(e){return false;}
 }
-  function profileImportPlan(p,before){
+function profileImportPlan(p,before){
 var rows=profileRows(p),writes=[];
 PROFILE_ENTRIES.forEach(function(e,i){
 var old=profileFlag(before.flags[i],i),value=p.flags[i];
@@ -3728,7 +3726,7 @@ else{row.value+=' · заполнить пустое поле';known[o]=true;wri
 });
 return{signature:before.signature,rows:rows,writes:writes};
 }
-  function applyProfilePlan(plan) {
+function applyProfilePlan(plan){
 if(!profileIdle()||profileSnapshot().signature!==plan.signature)return false;
 var attempted=[];
 try{
@@ -3747,11 +3745,11 @@ if(String(Lampa.Storage.get(w.key,'__missing__'))===String(w.value))Lampa.Storag
 return false;
 }
 }
-  function profileRequest(path,done){
+function profileRequest(path,done){
 if(!nativeAvailable()||!/^\/profile\/(?:start|export\/CS1\.[01]{3}(?:\.(?:-|[a-f0-9]{2,400})){4}|(?:poll|confirm|cancel)\/[a-f0-9]{32})$/.test(path)||
 path.length>PROFILE_MAX+16){done(null);return;}
 var endpoint='http://127.0.0.1:8091'+path,ended=false,request,timer;
-  function finish(body){
+function finish(body){
 if(ended)return;ended=true;clearTimeout(timer);
 if(request&&request.clear)request.clear();done(body);
 }
@@ -3767,18 +3765,18 @@ finish(JSON.parse(res.body));
 },function(){finish(null);},null,{method:'GET',type:'GET',dataType:'json',returnHeaders:true,timeout:1800,headers:{}});
 }catch(e){finish(null);}
 }
-  function profileSession(raw,mode){
+function profileSession(raw,mode){
 if(!raw||raw.protocol!==1||raw.mode!==mode||raw.ttlSeconds!==300||
 typeof raw.code!=='string'||!/^\d{8}$/.test(raw.code)||typeof raw.ticket!=='string'||!/^[a-f0-9]{32}$/.test(raw.ticket)||
 typeof raw.url!=='string'||!raw.url.endsWith('/'))return null;
 var base=companionAddress(raw.url.slice(0,-1));
 return base&&base.indexOf('127.')!==7?{url:base+'/',ticket:raw.ticket,code:raw.code}:null;
 }
-  function profileNow(){
+function profileNow(){
 return typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now();
 }
-  function profileReturn(){if(Lampa.Controller&&Lampa.Controller.toggle)Lampa.Controller.toggle('settings_component');}
-  function profilePreview(title,rows,message,approveLabel,approve,cancel){
+function profileReturn(){if(Lampa.Controller&&Lampa.Controller.toggle)Lampa.Controller.toggle('settings_component');}
+function profilePreview(title,rows,message,approveLabel,approve,cancel){
 var box=window.$('<div style="line-height:1.55;word-break:break-word"></div>');
 rows.forEach(function(r){
 var row=window.$('<div style="padding:.45em 0;border-bottom:1px solid rgba(255,255,255,.1)"><div style="font-weight:bold"></div><div style="opacity:.85"></div></div>');
@@ -3786,7 +3784,7 @@ row.children().eq(0).text(r.title);row.children().eq(1).text(r.value);box.append
 });
 box.append(window.$('<p style="font-size:.9em;opacity:.8;padding-top:.45em"></p>').text(message));
 var closed=false;
-  function close(){
+function close(){
 if(closed)return false;closed=true;Lampa.Modal.close();profileReturn();return true;
 }
 Lampa.Modal.open({title:title,html:box,size:'medium',align:'center',onBack:function(){if(close())cancel();},
@@ -3821,7 +3819,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
   */
 var profileQrEncoder=null;
-  function profileQrFactory(){
+function profileQrFactory(){
 //---------------------------------------------------------------------
 //
 // QR Code Generator for JavaScript
@@ -3869,9 +3867,9 @@ var makeImpl=function(test,maskPattern){
 _moduleCount=_typeNumber * 4 + 17;
 _modules=function(moduleCount){
 var modules=new Array(moduleCount);
-for(var row=0;row < moduleCount;row += 1){
+for(var row=0;row<moduleCount;row += 1){
 modules[row]=new Array(moduleCount);
-for(var col=0;col < moduleCount;col += 1){
+for(var col=0;col<moduleCount;col += 1){
 modules[row][col]=null;
 }
 }
@@ -3885,11 +3883,11 @@ setupPositionAdjustPattern();
 setupTimingPattern();
 setupTypeInfo(test,maskPattern);
 
-if(_typeNumber >= 7){
+if(_typeNumber>=7){
 setupTypeNumber(test);
 }
 
-if(_dataCache == null){
+if(_dataCache==null){
 _dataCache=createData(_typeNumber,_errorCorrectionLevel,_dataList);
 }
 
@@ -3898,17 +3896,17 @@ mapData(_dataCache,maskPattern);
 
 var setupPositionProbePattern=function(row,col){
 
-for(var r=-1;r <= 7;r += 1){
+for(var r=-1;r<=7;r += 1){
 
-if(row + r <= -1 || _moduleCount <= row + r)continue;
+if(row + r<=-1||_moduleCount<=row + r)continue;
 
-for(var c=-1;c <= 7;c += 1){
+for(var c=-1;c<=7;c += 1){
 
-if(col + c <= -1 || _moduleCount <= col + c)continue;
+if(col + c<=-1||_moduleCount<=col + c)continue;
 
-if((0 <= r && r <= 6 &&(c == 0 || c == 6))
-||(0 <= c && c <= 6 &&(r == 0 || r == 6))
-||(2 <= r && r <= 4 && 2 <= c && c <= 4)){
+if((0<=r&&r<=6&&(c==0||c==6))
+||(0<=c&&c<=6&&(r==0||r==6))
+||(2<=r&&r<=4&&2<=c&&c<=4)){
 _modules[row + r][col + c]=true;
 }else{
 _modules[row + r][col + c]=false;
@@ -3922,13 +3920,13 @@ var getBestMaskPattern=function(){
 var minLostPoint=0;
 var pattern=0;
 
-for(var i=0;i < 8;i += 1){
+for(var i=0;i<8;i += 1){
 
 makeImpl(true,i);
 
 var lostPoint=QRUtil.getLostPoint(_this);
 
-if(i == 0 || minLostPoint > lostPoint){
+if(i==0||minLostPoint>lostPoint){
 minLostPoint=lostPoint;
 pattern=i;
 }
@@ -3939,18 +3937,18 @@ return pattern;
 
 var setupTimingPattern=function(){
 
-for(var r=8;r < _moduleCount - 8;r += 1){
-if(_modules[r][6] != null){
+for(var r=8;r<_moduleCount - 8;r += 1){
+if(_modules[r][6]!=null){
 continue;
 }
-_modules[r][6]=(r % 2 == 0);
+_modules[r][6]=(r % 2==0);
 }
 
-for(var c=8;c < _moduleCount - 8;c += 1){
-if(_modules[6][c] != null){
+for(var c=8;c<_moduleCount - 8;c += 1){
+if(_modules[6][c]!=null){
 continue;
 }
-_modules[6][c]=(c % 2 == 0);
+_modules[6][c]=(c % 2==0);
 }
 };
 
@@ -3958,23 +3956,23 @@ var setupPositionAdjustPattern=function(){
 
 var pos=QRUtil.getPatternPosition(_typeNumber);
 
-for(var i=0;i < pos.length;i += 1){
+for(var i=0;i<pos.length;i += 1){
 
-for(var j=0;j < pos.length;j += 1){
+for(var j=0;j<pos.length;j += 1){
 
 var row=pos[i];
 var col=pos[j];
 
-if(_modules[row][col] != null){
+if(_modules[row][col]!=null){
 continue;
 }
 
-for(var r=-2;r <= 2;r += 1){
+for(var r=-2;r<=2;r += 1){
 
-for(var c=-2;c <= 2;c += 1){
+for(var c=-2;c<=2;c += 1){
 
-if(r == -2 || r == 2 || c == -2 || c == 2
-||(r == 0 && c == 0)){
+if(r==-2||r==2||c==-2||c==2
+||(r==0&&c==0)){
 _modules[row + r][col + c]=true;
 }else{
 _modules[row + r][col + c]=false;
@@ -3989,13 +3987,13 @@ var setupTypeNumber=function(test){
 
 var bits=QRUtil.getBCHTypeNumber(_typeNumber);
 
-for(var i=0;i < 18;i += 1){
-var mod=(!test &&((bits >> i)& 1)== 1);
+for(var i=0;i<18;i += 1){
+var mod=(!test&&((bits >> i)& 1)==1);
 _modules[Math.floor(i / 3)][i % 3 + _moduleCount - 8 - 3]=mod;
 }
 
-for(var i=0;i < 18;i += 1){
-var mod=(!test &&((bits >> i)& 1)== 1);
+for(var i=0;i<18;i += 1){
+var mod=(!test&&((bits >> i)& 1)==1);
 _modules[i % 3 + _moduleCount - 8 - 3][Math.floor(i / 3)]=mod;
 }
 };
@@ -4006,13 +4004,13 @@ var data=(_errorCorrectionLevel << 3)| maskPattern;
 var bits=QRUtil.getBCHTypeInfo(data);
 
 // vertical
-for(var i=0;i < 15;i += 1){
+for(var i=0;i<15;i += 1){
 
-var mod=(!test &&((bits >> i)& 1)== 1);
+var mod=(!test&&((bits >> i)& 1)==1);
 
-if(i < 6){
+if(i<6){
 _modules[i][8]=mod;
-}else if(i < 8){
+}else if(i<8){
 _modules[i + 1][8]=mod;
 }else{
 _modules[_moduleCount - 15 + i][8]=mod;
@@ -4020,13 +4018,13 @@ _modules[_moduleCount - 15 + i][8]=mod;
 }
 
 // horizontal
-for(var i=0;i < 15;i += 1){
+for(var i=0;i<15;i += 1){
 
-var mod=(!test &&((bits >> i)& 1)== 1);
+var mod=(!test&&((bits >> i)& 1)==1);
 
-if(i < 8){
+if(i<8){
 _modules[8][_moduleCount - i - 1]=mod;
-}else if(i < 9){
+}else if(i<9){
 _modules[8][15 - i - 1 + 1]=mod;
 }else{
 _modules[8][15 - i - 1]=mod;
@@ -4045,20 +4043,20 @@ var bitIndex=7;
 var byteIndex=0;
 var maskFunc=QRUtil.getMaskFunction(maskPattern);
 
-for(var col=_moduleCount - 1;col > 0;col -= 2){
+for(var col=_moduleCount - 1;col>0;col -= 2){
 
-if(col == 6)col -= 1;
+if(col==6)col -= 1;
 
 while(true){
 
-for(var c=0;c < 2;c += 1){
+for(var c=0;c<2;c += 1){
 
-if(_modules[row][col - c] == null){
+if(_modules[row][col - c]==null){
 
 var dark=false;
 
-if(byteIndex < data.length){
-dark=(((data[byteIndex] >>> bitIndex)& 1)== 1);
+if(byteIndex<data.length){
+dark=(((data[byteIndex]>>> bitIndex)& 1)==1);
 }
 
 var mask=maskFunc(row,col - c);
@@ -4070,7 +4068,7 @@ dark=!dark;
 _modules[row][col - c]=dark;
 bitIndex -= 1;
 
-if(bitIndex == -1){
+if(bitIndex==-1){
 byteIndex += 1;
 bitIndex=7;
 }
@@ -4079,7 +4077,7 @@ bitIndex=7;
 
 row += inc;
 
-if(row < 0 || _moduleCount <= row){
+if(row<0||_moduleCount<=row){
 row -= inc;
 inc=-inc;
 break;
@@ -4098,7 +4096,7 @@ var maxEcCount=0;
 var dcdata=new Array(rsBlocks.length);
 var ecdata=new Array(rsBlocks.length);
 
-for(var r=0;r < rsBlocks.length;r += 1){
+for(var r=0;r<rsBlocks.length;r += 1){
 
 var dcCount=rsBlocks[r].dataCount;
 var ecCount=rsBlocks[r].totalCount - dcCount;
@@ -4108,7 +4106,7 @@ maxEcCount=Math.max(maxEcCount,ecCount);
 
 dcdata[r]=new Array(dcCount);
 
-for(var i=0;i < dcdata[r].length;i += 1){
+for(var i=0;i<dcdata[r].length;i += 1){
 dcdata[r][i]=0xff & buffer.getBuffer()[i + offset];
 }
 offset += dcCount;
@@ -4118,32 +4116,32 @@ var rawPoly=qrPolynomial(dcdata[r],rsPoly.getLength()- 1);
 
 var modPoly=rawPoly.mod(rsPoly);
 ecdata[r]=new Array(rsPoly.getLength()- 1);
-for(var i=0;i < ecdata[r].length;i += 1){
+for(var i=0;i<ecdata[r].length;i += 1){
 var modIndex=i + modPoly.getLength()- ecdata[r].length;
-ecdata[r][i]=(modIndex >= 0)? modPoly.getAt(modIndex): 0;
+ecdata[r][i]=(modIndex>=0)?modPoly.getAt(modIndex):0;
 }
 }
 
 var totalCodeCount=0;
-for(var i=0;i < rsBlocks.length;i += 1){
+for(var i=0;i<rsBlocks.length;i += 1){
 totalCodeCount += rsBlocks[i].totalCount;
 }
 
 var data=new Array(totalCodeCount);
 var index=0;
 
-for(var i=0;i < maxDcCount;i += 1){
-for(var r=0;r < rsBlocks.length;r += 1){
-if(i < dcdata[r].length){
+for(var i=0;i<maxDcCount;i += 1){
+for(var r=0;r<rsBlocks.length;r += 1){
+if(i<dcdata[r].length){
 data[index]=dcdata[r][i];
 index += 1;
 }
 }
 }
 
-for(var i=0;i < maxEcCount;i += 1){
-for(var r=0;r < rsBlocks.length;r += 1){
-if(i < ecdata[r].length){
+for(var i=0;i<maxEcCount;i += 1){
+for(var r=0;r<rsBlocks.length;r += 1){
+if(i<ecdata[r].length){
 data[index]=ecdata[r][i];
 index += 1;
 }
@@ -4159,7 +4157,7 @@ var rsBlocks=QRRSBlock.getRSBlocks(typeNumber,errorCorrectionLevel);
 
 var buffer=qrBitBuffer();
 
-for(var i=0;i < dataList.length;i += 1){
+for(var i=0;i<dataList.length;i += 1){
 var data=dataList[i];
 buffer.put(data.getMode(),4);
 buffer.put(data.getLength(),QRUtil.getLengthInBits(data.getMode(),typeNumber));
@@ -4168,11 +4166,11 @@ data.write(buffer);
 
 // calc num max data.
 var totalDataCount=0;
-for(var i=0;i < rsBlocks.length;i += 1){
+for(var i=0;i<rsBlocks.length;i += 1){
 totalDataCount += rsBlocks[i].dataCount;
 }
 
-if(buffer.getLengthInBits()> totalDataCount * 8){
+if(buffer.getLengthInBits()>totalDataCount * 8){
 throw 'code length overflow. ('
 + buffer.getLengthInBits()
 + '>'
@@ -4181,24 +4179,24 @@ throw 'code length overflow. ('
 }
 
 // end code
-if(buffer.getLengthInBits()+ 4 <= totalDataCount * 8){
+if(buffer.getLengthInBits()+ 4<=totalDataCount * 8){
 buffer.put(0,4);
 }
 
 // padding
-while(buffer.getLengthInBits()% 8 != 0){
+while(buffer.getLengthInBits()% 8!=0){
 buffer.putBit(false);
 }
 
 // padding
 while(true){
 
-if(buffer.getLengthInBits()>= totalDataCount * 8){
+if(buffer.getLengthInBits()>=totalDataCount * 8){
 break;
 }
 buffer.put(PAD0,8);
 
-if(buffer.getLengthInBits()>= totalDataCount * 8){
+if(buffer.getLengthInBits()>=totalDataCount * 8){
 break;
 }
 buffer.put(PAD1,8);
@@ -4209,24 +4207,24 @@ return createBytes(buffer,rsBlocks);
 
 _this.addData=function(data,mode){
 
-mode=mode || 'Byte';
+mode=mode||'Byte';
 
 var newData=null;
 
 switch(mode){
-case 'Numeric' :
+case 'Numeric':
 newData=qrNumber(data);
 break;
-case 'Alphanumeric' :
+case 'Alphanumeric':
 newData=qrAlphaNum(data);
 break;
-case 'Byte' :
+case 'Byte':
 newData=qr8BitByte(data);
 break;
-case 'Kanji' :
+case 'Kanji':
 newData=qrKanji(data);
 break;
-default :
+default:
 throw 'mode:' + mode;
 }
 
@@ -4235,7 +4233,7 @@ _dataCache=null;
 };
 
 _this.isDark=function(row,col){
-if(row < 0 || _moduleCount <= row || col < 0 || _moduleCount <= col){
+if(row<0||_moduleCount<=row||col<0||_moduleCount<=col){
 throw row + ',' + col;
 }
 return _modules[row][col];
@@ -4246,14 +4244,14 @@ return _moduleCount;
 };
 
 _this.make=function(){
-if(_typeNumber < 1){
+if(_typeNumber<1){
 var typeNumber=1;
 
-for(;typeNumber < 40;typeNumber++){
+for(;typeNumber<40;typeNumber++){
 var rsBlocks=QRRSBlock.getRSBlocks(typeNumber,_errorCorrectionLevel);
 var buffer=qrBitBuffer();
 
-for(var i=0;i < _dataList.length;i++){
+for(var i=0;i<_dataList.length;i++){
 var data=_dataList[i];
 buffer.put(data.getMode(),4);
 buffer.put(data.getLength(),QRUtil.getLengthInBits(data.getMode(),typeNumber));
@@ -4261,11 +4259,11 @@ data.write(buffer);
 }
 
 var totalDataCount=0;
-for(var i=0;i < rsBlocks.length;i++){
+for(var i=0;i<rsBlocks.length;i++){
 totalDataCount += rsBlocks[i].dataCount;
 }
 
-if(buffer.getLengthInBits()<= totalDataCount * 8){
+if(buffer.getLengthInBits()<=totalDataCount * 8){
 break;
 }
 }
@@ -4278,8 +4276,8 @@ makeImpl(false,getBestMaskPattern());
 
 _this.createTableTag=function(cellSize,margin){
 
-cellSize=cellSize || 2;
-margin=(typeof margin == 'undefined')? cellSize * 4 : margin;
+cellSize=cellSize||2;
+margin=(typeof margin=='undefined')?cellSize * 4:margin;
 
 var qrHtml='';
 
@@ -4290,11 +4288,11 @@ qrHtml += ' padding: 0px; margin: ' + margin + 'px;';
 qrHtml += '">';
 qrHtml += '<tbody>';
 
-for(var r=0;r < _this.getModuleCount();r += 1){
+for(var r=0;r<_this.getModuleCount();r += 1){
 
 qrHtml += '<tr>';
 
-for(var c=0;c < _this.getModuleCount();c += 1){
+for(var c=0;c<_this.getModuleCount();c += 1){
 qrHtml += '<td style="';
 qrHtml += ' border-width: 0px; border-style: none;';
 qrHtml += ' border-collapse: collapse;';
@@ -4302,7 +4300,7 @@ qrHtml += ' padding: 0px; margin: 0px;';
 qrHtml += ' width: ' + cellSize + 'px;';
 qrHtml += ' height: ' + cellSize + 'px;';
 qrHtml += ' background-color: ';
-qrHtml += _this.isDark(r,c)? '#000000' : '#ffffff';
+qrHtml += _this.isDark(r,c)?'#000000':'#ffffff';
 qrHtml += ';';
 qrHtml += '"/>';
 }
@@ -4319,7 +4317,7 @@ return qrHtml;
 _this.createSvgTag=function(cellSize,margin,alt,title){
 
 var opts={};
-if(typeof arguments[0] == 'object'){
+if(typeof arguments[0]=='object'){
 // Called by options.
 opts=arguments[0];
 // overwrite cellSize and margin.
@@ -4329,18 +4327,18 @@ alt=opts.alt;
 title=opts.title;
 }
 
-cellSize=cellSize || 2;
-margin=(typeof margin == 'undefined')? cellSize * 4 : margin;
+cellSize=cellSize||2;
+margin=(typeof margin=='undefined')?cellSize * 4:margin;
 
 // Compose alt property surrogate
-alt=(typeof alt === 'string')?{text: alt}: alt ||{};
-alt.text=alt.text || null;
-alt.id=(alt.text)? alt.id || 'qrcode-description' : null;
+alt=(typeof alt==='string')?{text:alt}:alt||{};
+alt.text=alt.text||null;
+alt.id=(alt.text)?alt.id||'qrcode-description':null;
 
 // Compose title property surrogate
-title=(typeof title === 'string')?{text: title}: title ||{};
-title.text=title.text || null;
-title.id=(title.text)? title.id || 'qrcode-title' : null;
+title=(typeof title==='string')?{text:title}:title||{};
+title.text=title.text||null;
+title.id=(title.text)?title.id||'qrcode-title':null;
 
 var size=_this.getModuleCount()* cellSize + margin * 2;
 var c,mc,r,mr,qrSvg='',rect;
@@ -4349,22 +4347,22 @@ rect='l' + cellSize + ',0 0,' + cellSize +
 ' -' + cellSize + ',0 0,-' + cellSize + 'z ';
 
 qrSvg += '<svg version="1.1" xmlns="http://www.w3.org/2000/svg"';
-qrSvg += !opts.scalable ? ' width="' + size + 'px" height="' + size + 'px"' : '';
+qrSvg += !opts.scalable?' width="' + size + 'px" height="' + size + 'px"':'';
 qrSvg += ' viewBox="0 0 ' + size + ' ' + size + '" ';
 qrSvg += ' preserveAspectRatio="xMinYMin meet"';
-qrSvg +=(title.text || alt.text)? ' role="img" aria-labelledby="' +
-escapeXml([title.id,alt.id].join(' ').trim())+ '"' : '';
+qrSvg +=(title.text||alt.text)?' role="img" aria-labelledby="' +
+escapeXml([title.id,alt.id].join(' ').trim())+ '"':'';
 qrSvg += '>';
-qrSvg +=(title.text)? '<title id="' + escapeXml(title.id)+ '">' +
-escapeXml(title.text)+ '</title>' : '';
-qrSvg +=(alt.text)? '<description id="' + escapeXml(alt.id)+ '">' +
-escapeXml(alt.text)+ '</description>' : '';
+qrSvg +=(title.text)?'<title id="' + escapeXml(title.id)+ '">' +
+escapeXml(title.text)+ '</title>':'';
+qrSvg +=(alt.text)?'<description id="' + escapeXml(alt.id)+ '">' +
+escapeXml(alt.text)+ '</description>':'';
 qrSvg += '<rect width="100%" height="100%" fill="white" cx="0" cy="0"/>';
 qrSvg += '<path d="';
 
-for(r=0;r < _this.getModuleCount();r += 1){
+for(r=0;r<_this.getModuleCount();r += 1){
 mr=r * cellSize + margin;
-for(c=0;c < _this.getModuleCount();c += 1){
+for(c=0;c<_this.getModuleCount();c += 1){
 if(_this.isDark(r,c)){
 mc=c*cellSize+margin;
 qrSvg += 'M' + mc + ',' + mr + rect;
@@ -4380,18 +4378,18 @@ return qrSvg;
 
 _this.createDataURL=function(cellSize,margin){
 
-cellSize=cellSize || 2;
-margin=(typeof margin == 'undefined')? cellSize * 4 : margin;
+cellSize=cellSize||2;
+margin=(typeof margin=='undefined')?cellSize * 4:margin;
 
 var size=_this.getModuleCount()* cellSize + margin * 2;
 var min=margin;
 var max=size - margin;
 
 return createDataURL(size,size,function(x,y){
-if(min <= x && x < max && min <= y && y < max){
+if(min<=x&&x<max&&min<=y&&y<max){
 var c=Math.floor((x - min)/ cellSize);
 var r=Math.floor((y - min)/ cellSize);
-return _this.isDark(r,c)? 0 : 1;
+return _this.isDark(r,c)?0:1;
 }else{
 return 1;
 }
@@ -4400,8 +4398,8 @@ return 1;
 
 _this.createImgTag=function(cellSize,margin,alt){
 
-cellSize=cellSize || 2;
-margin=(typeof margin == 'undefined')? cellSize * 4 : margin;
+cellSize=cellSize||2;
+margin=(typeof margin=='undefined')?cellSize * 4:margin;
 
 var size=_this.getModuleCount()* cellSize + margin * 2;
 
@@ -4428,14 +4426,14 @@ return img;
 
 var escapeXml=function(s){
 var escaped='';
-for(var i=0;i < s.length;i += 1){
+for(var i=0;i<s.length;i += 1){
 var c=s.charAt(i);
 switch(c){
-case '<': escaped += '&lt;';break;
-case '>': escaped += '&gt;';break;
-case '&': escaped += '&amp;';break;
-case '"': escaped += '&quot;';break;
-default : escaped += c;break;
+case '<':escaped += '&lt;';break;
+case '>':escaped += '&gt;';break;
+case '&':escaped += '&amp;';break;
+case '"':escaped += '&quot;';break;
+default:escaped += c;break;
 }
 }
 return escaped;
@@ -4443,7 +4441,7 @@ return escaped;
 
 var _createHalfASCII=function(margin){
 var cellSize=1;
-margin=(typeof margin == 'undefined')? cellSize * 2 : margin;
+margin=(typeof margin=='undefined')?cellSize * 2:margin;
 
 var size=_this.getModuleCount()* cellSize + margin * 2;
 var min=margin;
@@ -4452,31 +4450,31 @@ var max=size - margin;
 var y,x,r1,r2,p;
 
 var blocks={
-'██': '█',
-'█ ': '▀',
-' █': '▄',
-'  ': ' '
+'██':'█',
+'█ ':'▀',
+' █':'▄',
+'  ':' '
 };
 
 var blocksLastLineNoMargin={
-'██': '▀',
-'█ ': '▀',
-' █': ' ',
-'  ': ' '
+'██':'▀',
+'█ ':'▀',
+' █':' ',
+'  ':' '
 };
 
 var ascii='';
-for(y=0;y < size;y += 2){
+for(y=0;y<size;y += 2){
 r1=Math.floor((y - min)/ cellSize);
 r2=Math.floor((y + 1 - min)/ cellSize);
-for(x=0;x < size;x += 1){
+for(x=0;x<size;x += 1){
 p='█';
 
-if(min <= x && x < max && min <= y && y < max && _this.isDark(r1,Math.floor((x - min)/ cellSize))){
+if(min<=x&&x<max&&min<=y&&y<max&&_this.isDark(r1,Math.floor((x - min)/ cellSize))){
 p=' ';
 }
 
-if(min <= x && x < max && min <= y+1 && y+1 < max && _this.isDark(r2,Math.floor((x - min)/ cellSize))){
+if(min<=x&&x<max&&min<=y+1&&y+1<max&&_this.isDark(r2,Math.floor((x - min)/ cellSize))){
 p += ' ';
 }
 else{
@@ -4484,13 +4482,13 @@ p += '█';
 }
 
 // Output 2 characters per pixel, to create full square. 1 character per pixels gives only half width of square.
-ascii +=(margin < 1 && y+1 >= max)? blocksLastLineNoMargin[p] : blocks[p];
+ascii +=(margin<1&&y+1>=max)?blocksLastLineNoMargin[p]:blocks[p];
 }
 
 ascii += '\n';
 }
 
-if(size % 2 && margin > 0){
+if(size % 2&&margin>0){
 return ascii.substring(0,ascii.length - size - 1)+ Array(size+1).join('▀');
 }
 
@@ -4498,14 +4496,14 @@ return ascii.substring(0,ascii.length-1);
 };
 
 _this.createASCII=function(cellSize,margin){
-cellSize=cellSize || 1;
+cellSize=cellSize||1;
 
-if(cellSize < 2){
+if(cellSize<2){
 return _createHalfASCII(margin);
 }
 
 cellSize -= 1;
-margin=(typeof margin == 'undefined')? cellSize * 2 : margin;
+margin=(typeof margin=='undefined')?cellSize * 2:margin;
 
 var size=_this.getModuleCount()* cellSize + margin * 2;
 var min=margin;
@@ -4518,21 +4516,21 @@ var black=Array(cellSize+1).join('  ');
 
 var ascii='';
 var line='';
-for(y=0;y < size;y += 1){
+for(y=0;y<size;y += 1){
 r=Math.floor((y - min)/ cellSize);
 line='';
-for(x=0;x < size;x += 1){
+for(x=0;x<size;x += 1){
 p=1;
 
-if(min <= x && x < max && min <= y && y < max && _this.isDark(r,Math.floor((x - min)/ cellSize))){
+if(min<=x&&x<max&&min<=y&&y<max&&_this.isDark(r,Math.floor((x - min)/ cellSize))){
 p=0;
 }
 
 // Output 2 characters per pixel, to create full square. 1 character per pixels gives only half width of square.
-line += p ? white : black;
+line += p?white:black;
 }
 
-for(r=0;r < cellSize;r += 1){
+for(r=0;r<cellSize;r += 1){
 ascii += line + '\n';
 }
 }
@@ -4541,11 +4539,11 @@ return ascii.substring(0,ascii.length-1);
 };
 
 _this.renderTo2dContext=function(context,cellSize){
-cellSize=cellSize || 2;
+cellSize=cellSize||2;
 var length=_this.getModuleCount();
-for(var row=0;row < length;row++){
-for(var col=0;col < length;col++){
-context.fillStyle=_this.isDark(row,col)? 'black' : 'white';
+for(var row=0;row<length;row++){
+for(var col=0;col<length;col++){
+context.fillStyle=_this.isDark(row,col)?'black':'white';
 context.fillRect(col * cellSize,row * cellSize,cellSize,cellSize);
 }
 }
@@ -4559,9 +4557,9 @@ return _this;
 //---------------------------------------------------------------------
 
 qrcode.stringToBytesFuncs={
-'default' : function(s){
+'default':function(s){
 var bytes=[];
-for(var i=0;i < s.length;i += 1){
+for(var i=0;i<s.length;i += 1){
 var c=s.charCodeAt(i);
 bytes.push(c & 0xff);
 }
@@ -4589,7 +4587,7 @@ var unicodeMap=function(){
 var bin=base64DecodeInputStream(unicodeData);
 var read=function(){
 var b=bin.read();
-if(b == -1)throw 'eof';
+if(b==-1)throw 'eof';
 return b;
 };
 
@@ -4597,7 +4595,7 @@ var count=0;
 var unicodeMap={};
 while(true){
 var b0=bin.read();
-if(b0 == -1)break;
+if(b0==-1)break;
 var b1=read();
 var b2=read();
 var b3=read();
@@ -4606,7 +4604,7 @@ var v=(b2 << 8)| b3;
 unicodeMap[k]=v;
 count += 1;
 }
-if(count != numChars){
+if(count!=numChars){
 throw count + ' != ' + numChars;
 }
 
@@ -4617,14 +4615,14 @@ var unknownChar='?'.charCodeAt(0);
 
 return function(s){
 var bytes=[];
-for(var i=0;i < s.length;i += 1){
+for(var i=0;i<s.length;i += 1){
 var c=s.charCodeAt(i);
-if(c < 128){
+if(c<128){
 bytes.push(c);
 }else{
 var b=unicodeMap[s.charAt(i)];
-if(typeof b == 'number'){
-if((b & 0xff)== b){
+if(typeof b=='number'){
+if((b & 0xff)==b){
 // 1byte
 bytes.push(b);
 }else{
@@ -4646,10 +4644,10 @@ return bytes;
 //---------------------------------------------------------------------
 
 var QRMode={
-MODE_NUMBER :    1 << 0,
-MODE_ALPHA_NUM : 1 << 1,
-MODE_8BIT_BYTE : 1 << 2,
-MODE_KANJI :     1 << 3
+MODE_NUMBER:1 << 0,
+MODE_ALPHA_NUM:1 << 1,
+MODE_8BIT_BYTE:1 << 2,
+MODE_KANJI:1 << 3
 };
 
 //---------------------------------------------------------------------
@@ -4657,10 +4655,10 @@ MODE_KANJI :     1 << 3
 //---------------------------------------------------------------------
 
 var QRErrorCorrectionLevel={
-L : 1,
-M : 0,
-Q : 3,
-H : 2
+L:1,
+M:0,
+Q:3,
+H:2
 };
 
 //---------------------------------------------------------------------
@@ -4668,14 +4666,14 @@ H : 2
 //---------------------------------------------------------------------
 
 var QRMaskPattern={
-PATTERN000 : 0,
-PATTERN001 : 1,
-PATTERN010 : 2,
-PATTERN011 : 3,
-PATTERN100 : 4,
-PATTERN101 : 5,
-PATTERN110 : 6,
-PATTERN111 : 7
+PATTERN000:0,
+PATTERN001:1,
+PATTERN010:2,
+PATTERN011:3,
+PATTERN100:4,
+PATTERN101:5,
+PATTERN110:6,
+PATTERN111:7
 };
 
 //---------------------------------------------------------------------
@@ -4734,7 +4732,7 @@ var _this={};
 
 var getBCHDigit=function(data){
 var digit=0;
-while(data != 0){
+while(data!=0){
 digit += 1;
 data >>>= 1;
 }
@@ -4743,7 +4741,7 @@ return digit;
 
 _this.getBCHTypeInfo=function(data){
 var d=data << 10;
-while(getBCHDigit(d)- getBCHDigit(G15)>= 0){
+while(getBCHDigit(d)- getBCHDigit(G15)>=0){
 d ^=(G15 <<(getBCHDigit(d)- getBCHDigit(G15)));
 }
 return((data << 10)| d)^ G15_MASK;
@@ -4751,7 +4749,7 @@ return((data << 10)| d)^ G15_MASK;
 
 _this.getBCHTypeNumber=function(data){
 var d=data << 12;
-while(getBCHDigit(d)- getBCHDigit(G18)>= 0){
+while(getBCHDigit(d)- getBCHDigit(G18)>=0){
 d ^=(G18 <<(getBCHDigit(d)- getBCHDigit(G18)));
 }
 return(data << 12)| d;
@@ -4765,31 +4763,31 @@ _this.getMaskFunction=function(maskPattern){
 
 switch(maskPattern){
 
-case QRMaskPattern.PATTERN000 :
-return function(i,j){return(i + j)% 2 == 0;};
-case QRMaskPattern.PATTERN001 :
-return function(i,j){return i % 2 == 0;};
-case QRMaskPattern.PATTERN010 :
-return function(i,j){return j % 3 == 0;};
-case QRMaskPattern.PATTERN011 :
-return function(i,j){return(i + j)% 3 == 0;};
-case QRMaskPattern.PATTERN100 :
-return function(i,j){return(Math.floor(i / 2)+ Math.floor(j / 3))% 2 == 0;};
-case QRMaskPattern.PATTERN101 :
-return function(i,j){return(i * j)% 2 +(i * j)% 3 == 0;};
-case QRMaskPattern.PATTERN110 :
-return function(i,j){return((i * j)% 2 +(i * j)% 3)% 2 == 0;};
-case QRMaskPattern.PATTERN111 :
-return function(i,j){return((i * j)% 3 +(i + j)% 2)% 2 == 0;};
+case QRMaskPattern.PATTERN000:
+return function(i,j){return(i + j)% 2==0;};
+case QRMaskPattern.PATTERN001:
+return function(i,j){return i % 2==0;};
+case QRMaskPattern.PATTERN010:
+return function(i,j){return j % 3==0;};
+case QRMaskPattern.PATTERN011:
+return function(i,j){return(i + j)% 3==0;};
+case QRMaskPattern.PATTERN100:
+return function(i,j){return(Math.floor(i / 2)+ Math.floor(j / 3))% 2==0;};
+case QRMaskPattern.PATTERN101:
+return function(i,j){return(i * j)% 2 +(i * j)% 3==0;};
+case QRMaskPattern.PATTERN110:
+return function(i,j){return((i * j)% 2 +(i * j)% 3)% 2==0;};
+case QRMaskPattern.PATTERN111:
+return function(i,j){return((i * j)% 3 +(i + j)% 2)% 2==0;};
 
-default :
+default:
 throw 'bad maskPattern:' + maskPattern;
 }
 };
 
 _this.getErrorCorrectPolynomial=function(errorCorrectLength){
 var a=qrPolynomial([1],0);
-for(var i=0;i < errorCorrectLength;i += 1){
+for(var i=0;i<errorCorrectLength;i += 1){
 a=a.multiply(qrPolynomial([1,QRMath.gexp(i)],0));
 }
 return a;
@@ -4797,42 +4795,42 @@ return a;
 
 _this.getLengthInBits=function(mode,type){
 
-if(1 <= type && type < 10){
+if(1<=type&&type<10){
 
 // 1 - 9
 
 switch(mode){
-case QRMode.MODE_NUMBER    : return 10;
-case QRMode.MODE_ALPHA_NUM : return 9;
-case QRMode.MODE_8BIT_BYTE : return 8;
-case QRMode.MODE_KANJI     : return 8;
-default :
+case QRMode.MODE_NUMBER:return 10;
+case QRMode.MODE_ALPHA_NUM:return 9;
+case QRMode.MODE_8BIT_BYTE:return 8;
+case QRMode.MODE_KANJI:return 8;
+default:
 throw 'mode:' + mode;
 }
 
-}else if(type < 27){
+}else if(type<27){
 
 // 10 - 26
 
 switch(mode){
-case QRMode.MODE_NUMBER    : return 12;
-case QRMode.MODE_ALPHA_NUM : return 11;
-case QRMode.MODE_8BIT_BYTE : return 16;
-case QRMode.MODE_KANJI     : return 10;
-default :
+case QRMode.MODE_NUMBER:return 12;
+case QRMode.MODE_ALPHA_NUM:return 11;
+case QRMode.MODE_8BIT_BYTE:return 16;
+case QRMode.MODE_KANJI:return 10;
+default:
 throw 'mode:' + mode;
 }
 
-}else if(type < 41){
+}else if(type<41){
 
 // 27 - 40
 
 switch(mode){
-case QRMode.MODE_NUMBER    : return 14;
-case QRMode.MODE_ALPHA_NUM : return 13;
-case QRMode.MODE_8BIT_BYTE : return 16;
-case QRMode.MODE_KANJI     : return 12;
-default :
+case QRMode.MODE_NUMBER:return 14;
+case QRMode.MODE_ALPHA_NUM:return 13;
+case QRMode.MODE_8BIT_BYTE:return 16;
+case QRMode.MODE_KANJI:return 12;
+default:
 throw 'mode:' + mode;
 }
 
@@ -4849,35 +4847,35 @@ var lostPoint=0;
 
 // LEVEL1
 
-for(var row=0;row < moduleCount;row += 1){
-for(var col=0;col < moduleCount;col += 1){
+for(var row=0;row<moduleCount;row += 1){
+for(var col=0;col<moduleCount;col += 1){
 
 var sameCount=0;
 var dark=qrcode.isDark(row,col);
 
-for(var r=-1;r <= 1;r += 1){
+for(var r=-1;r<=1;r += 1){
 
-if(row + r < 0 || moduleCount <= row + r){
+if(row + r<0||moduleCount<=row + r){
 continue;
 }
 
-for(var c=-1;c <= 1;c += 1){
+for(var c=-1;c<=1;c += 1){
 
-if(col + c < 0 || moduleCount <= col + c){
+if(col + c<0||moduleCount<=col + c){
 continue;
 }
 
-if(r == 0 && c == 0){
+if(r==0&&c==0){
 continue;
 }
 
-if(dark == qrcode.isDark(row + r,col + c)){
+if(dark==qrcode.isDark(row + r,col + c)){
 sameCount += 1;
 }
 }
 }
 
-if(sameCount > 5){
+if(sameCount>5){
 lostPoint +=(3 + sameCount - 5);
 }
 }
@@ -4885,14 +4883,14 @@ lostPoint +=(3 + sameCount - 5);
 
 // LEVEL2
 
-for(var row=0;row < moduleCount - 1;row += 1){
-for(var col=0;col < moduleCount - 1;col += 1){
+for(var row=0;row<moduleCount - 1;row += 1){
+for(var col=0;col<moduleCount - 1;col += 1){
 var count=0;
 if(qrcode.isDark(row,col))count += 1;
 if(qrcode.isDark(row + 1,col))count += 1;
 if(qrcode.isDark(row,col + 1))count += 1;
 if(qrcode.isDark(row + 1,col + 1))count += 1;
-if(count == 0 || count == 4){
+if(count==0||count==4){
 lostPoint += 3;
 }
 }
@@ -4900,29 +4898,29 @@ lostPoint += 3;
 
 // LEVEL3
 
-for(var row=0;row < moduleCount;row += 1){
-for(var col=0;col < moduleCount - 6;col += 1){
+for(var row=0;row<moduleCount;row += 1){
+for(var col=0;col<moduleCount - 6;col += 1){
 if(qrcode.isDark(row,col)
-&& !qrcode.isDark(row,col + 1)
-&&  qrcode.isDark(row,col + 2)
-&&  qrcode.isDark(row,col + 3)
-&&  qrcode.isDark(row,col + 4)
-&& !qrcode.isDark(row,col + 5)
-&&  qrcode.isDark(row,col + 6)){
+&&!qrcode.isDark(row,col + 1)
+&&qrcode.isDark(row,col + 2)
+&&qrcode.isDark(row,col + 3)
+&&qrcode.isDark(row,col + 4)
+&&!qrcode.isDark(row,col + 5)
+&&qrcode.isDark(row,col + 6)){
 lostPoint += 40;
 }
 }
 }
 
-for(var col=0;col < moduleCount;col += 1){
-for(var row=0;row < moduleCount - 6;row += 1){
+for(var col=0;col<moduleCount;col += 1){
+for(var row=0;row<moduleCount - 6;row += 1){
 if(qrcode.isDark(row,col)
-&& !qrcode.isDark(row + 1,col)
-&&  qrcode.isDark(row + 2,col)
-&&  qrcode.isDark(row + 3,col)
-&&  qrcode.isDark(row + 4,col)
-&& !qrcode.isDark(row + 5,col)
-&&  qrcode.isDark(row + 6,col)){
+&&!qrcode.isDark(row + 1,col)
+&&qrcode.isDark(row + 2,col)
+&&qrcode.isDark(row + 3,col)
+&&qrcode.isDark(row + 4,col)
+&&!qrcode.isDark(row + 5,col)
+&&qrcode.isDark(row + 6,col)){
 lostPoint += 40;
 }
 }
@@ -4932,8 +4930,8 @@ lostPoint += 40;
 
 var darkCount=0;
 
-for(var col=0;col < moduleCount;col += 1){
-for(var row=0;row < moduleCount;row += 1){
+for(var col=0;col<moduleCount;col += 1){
+for(var row=0;row<moduleCount;row += 1){
 if(qrcode.isDark(row,col)){
 darkCount += 1;
 }
@@ -4959,24 +4957,24 @@ var EXP_TABLE=new Array(256);
 var LOG_TABLE=new Array(256);
 
 // initialize tables
-for(var i=0;i < 8;i += 1){
+for(var i=0;i<8;i += 1){
 EXP_TABLE[i]=1 << i;
 }
-for(var i=8;i < 256;i += 1){
+for(var i=8;i<256;i += 1){
 EXP_TABLE[i]=EXP_TABLE[i - 4]
 ^ EXP_TABLE[i - 5]
 ^ EXP_TABLE[i - 6]
 ^ EXP_TABLE[i - 8];
 }
-for(var i=0;i < 255;i += 1){
-LOG_TABLE[EXP_TABLE[i] ]=i;
+for(var i=0;i<255;i += 1){
+LOG_TABLE[EXP_TABLE[i]]=i;
 }
 
 var _this={};
 
 _this.glog=function(n){
 
-if(n < 1){
+if(n<1){
 throw 'glog(' + n + ')';
 }
 
@@ -4985,11 +4983,11 @@ return LOG_TABLE[n];
 
 _this.gexp=function(n){
 
-while(n < 0){
+while(n<0){
 n += 255;
 }
 
-while(n >= 256){
+while(n>=256){
 n -= 255;
 }
 
@@ -5003,19 +5001,19 @@ return _this;
 // qrPolynomial
 //---------------------------------------------------------------------
 
-  function qrPolynomial(num, shift) {
+function qrPolynomial(num,shift){
 
-if(typeof num.length == 'undefined'){
+if(typeof num.length=='undefined'){
 throw num.length + '/' + shift;
 }
 
 var _num=function(){
 var offset=0;
-while(offset < num.length && num[offset] == 0){
+while(offset<num.length&&num[offset]==0){
 offset += 1;
 }
 var _num=new Array(num.length - offset + shift);
-for(var i=0;i < num.length - offset;i += 1){
+for(var i=0;i<num.length - offset;i += 1){
 _num[i]=num[i + offset];
 }
 return _num;
@@ -5035,9 +5033,9 @@ _this.multiply=function(e){
 
 var num=new Array(_this.getLength()+ e.getLength()- 1);
 
-for(var i=0;i < _this.getLength();i += 1){
-for(var j=0;j < e.getLength();j += 1){
-num[i + j] ^= QRMath.gexp(QRMath.glog(_this.getAt(i))+ QRMath.glog(e.getAt(j)));
+for(var i=0;i<_this.getLength();i += 1){
+for(var j=0;j<e.getLength();j += 1){
+num[i + j]^= QRMath.gexp(QRMath.glog(_this.getAt(i))+ QRMath.glog(e.getAt(j)));
 }
 }
 
@@ -5046,19 +5044,19 @@ return qrPolynomial(num,0);
 
 _this.mod=function(e){
 
-if(_this.getLength()- e.getLength()< 0){
+if(_this.getLength()- e.getLength()<0){
 return _this;
 }
 
 var ratio=QRMath.glog(_this.getAt(0))- QRMath.glog(e.getAt(0));
 
 var num=new Array(_this.getLength());
-for(var i=0;i < _this.getLength();i += 1){
+for(var i=0;i<_this.getLength();i += 1){
 num[i]=_this.getAt(i);
 }
 
-for(var i=0;i < e.getLength();i += 1){
-num[i] ^= QRMath.gexp(QRMath.glog(e.getAt(i))+ ratio);
+for(var i=0;i<e.getLength();i += 1){
+num[i]^= QRMath.gexp(QRMath.glog(e.getAt(i))+ ratio);
 }
 
 // recursive call
@@ -5334,15 +5332,15 @@ var _this={};
 var getRsBlockTable=function(typeNumber,errorCorrectionLevel){
 
 switch(errorCorrectionLevel){
-case QRErrorCorrectionLevel.L :
+case QRErrorCorrectionLevel.L:
 return RS_BLOCK_TABLE[(typeNumber - 1)* 4 + 0];
-case QRErrorCorrectionLevel.M :
+case QRErrorCorrectionLevel.M:
 return RS_BLOCK_TABLE[(typeNumber - 1)* 4 + 1];
-case QRErrorCorrectionLevel.Q :
+case QRErrorCorrectionLevel.Q:
 return RS_BLOCK_TABLE[(typeNumber - 1)* 4 + 2];
-case QRErrorCorrectionLevel.H :
+case QRErrorCorrectionLevel.H:
 return RS_BLOCK_TABLE[(typeNumber - 1)* 4 + 3];
-default :
+default:
 return undefined;
 }
 };
@@ -5351,7 +5349,7 @@ _this.getRSBlocks=function(typeNumber,errorCorrectionLevel){
 
 var rsBlock=getRsBlockTable(typeNumber,errorCorrectionLevel);
 
-if(typeof rsBlock == 'undefined'){
+if(typeof rsBlock=='undefined'){
 throw 'bad rs block @ typeNumber:' + typeNumber +
 '/errorCorrectionLevel:' + errorCorrectionLevel;
 }
@@ -5360,13 +5358,13 @@ var length=rsBlock.length / 3;
 
 var list=[];
 
-for(var i=0;i < length;i += 1){
+for(var i=0;i<length;i += 1){
 
 var count=rsBlock[i * 3 + 0];
 var totalCount=rsBlock[i * 3 + 1];
 var dataCount=rsBlock[i * 3 + 2];
 
-for(var j=0;j < count;j += 1){
+for(var j=0;j<count;j += 1){
 list.push(qrRSBlock(totalCount,dataCount));
 }
 }
@@ -5394,12 +5392,12 @@ return _buffer;
 
 _this.getAt=function(index){
 var bufIndex=Math.floor(index / 8);
-return((_buffer[bufIndex] >>>(7 - index % 8))& 1)== 1;
+return((_buffer[bufIndex]>>>(7 - index % 8))& 1)==1;
 };
 
 _this.put=function(num,length){
-for(var i=0;i < length;i += 1){
-_this.putBit(((num >>>(length - i - 1))& 1)== 1);
+for(var i=0;i<length;i += 1){
+_this.putBit(((num >>>(length - i - 1))& 1)==1);
 }
 };
 
@@ -5410,12 +5408,12 @@ return _length;
 _this.putBit=function(bit){
 
 var bufIndex=Math.floor(_length / 8);
-if(_buffer.length <= bufIndex){
+if(_buffer.length<=bufIndex){
 _buffer.push(0);
 }
 
 if(bit){
-_buffer[bufIndex] |=(0x80 >>>(_length % 8));
+_buffer[bufIndex]|=(0x80 >>>(_length % 8));
 }
 
 _length += 1;
@@ -5449,15 +5447,15 @@ var data=_data;
 
 var i=0;
 
-while(i + 2 < data.length){
+while(i + 2<data.length){
 buffer.put(strToNum(data.substring(i,i + 3)),10);
 i += 3;
 }
 
-if(i < data.length){
-if(data.length - i == 1){
+if(i<data.length){
+if(data.length - i==1){
 buffer.put(strToNum(data.substring(i,i + 1)),4);
-}else if(data.length - i == 2){
+}else if(data.length - i==2){
 buffer.put(strToNum(data.substring(i,i + 2)),7);
 }
 }
@@ -5465,14 +5463,14 @@ buffer.put(strToNum(data.substring(i,i + 2)),7);
 
 var strToNum=function(s){
 var num=0;
-for(var i=0;i < s.length;i += 1){
+for(var i=0;i<s.length;i += 1){
 num=num * 10 + chatToNum(s.charAt(i));
 }
 return num;
 };
 
 var chatToNum=function(c){
-if('0' <= c && c <= '9'){
+if('0'<=c&&c<='9'){
 return c.charCodeAt(0)- '0'.charCodeAt(0);
 }
 throw 'illegal char :' + c;
@@ -5506,36 +5504,36 @@ var s=_data;
 
 var i=0;
 
-while(i + 1 < s.length){
+while(i + 1<s.length){
 buffer.put(
 getCode(s.charAt(i))* 45 +
 getCode(s.charAt(i + 1)),11);
 i += 2;
 }
 
-if(i < s.length){
+if(i<s.length){
 buffer.put(getCode(s.charAt(i)),6);
 }
 };
 
 var getCode=function(c){
 
-if('0' <= c && c <= '9'){
+if('0'<=c&&c<='9'){
 return c.charCodeAt(0)- '0'.charCodeAt(0);
-}else if('A' <= c && c <= 'Z'){
+}else if('A'<=c&&c<='Z'){
 return c.charCodeAt(0)- 'A'.charCodeAt(0)+ 10;
 }else{
 switch(c){
-case ' ' : return 36;
-case '$' : return 37;
-case '%' : return 38;
-case '*' : return 39;
-case '+' : return 40;
-case '-' : return 41;
-case '.' : return 42;
-case '/' : return 43;
-case ':' : return 44;
-default :
+case ' ':return 36;
+case '$':return 37;
+case '%':return 38;
+case '*':return 39;
+case '+':return 40;
+case '-':return 41;
+case '.':return 42;
+case '/':return 43;
+case ':':return 44;
+default:
 throw 'illegal char :' + c;
 }
 }
@@ -5565,7 +5563,7 @@ return _bytes.length;
 };
 
 _this.write=function(buffer){
-for(var i=0;i < _bytes.length;i += 1){
+for(var i=0;i<_bytes.length;i += 1){
 buffer.put(_bytes[i],8);
 }
 };
@@ -5589,7 +5587,7 @@ throw 'sjis not supported.';
 !function(c,code){
 // self test for sjis support.
 var test=stringToBytes(c);
-if(test.length != 2 ||((test[0] << 8)| test[1])!= code){
+if(test.length!=2||((test[0]<< 8)| test[1])!=code){
 throw 'sjis not supported.';
 }
 }('\u53cb',0x9746);
@@ -5612,13 +5610,13 @@ var data=_bytes;
 
 var i=0;
 
-while(i + 1 < data.length){
+while(i + 1<data.length){
 
 var c=((0xff & data[i])<< 8)|(0xff & data[i + 1]);
 
-if(0x8140 <= c && c <= 0x9FFC){
+if(0x8140<=c&&c<=0x9FFC){
 c -= 0x8140;
-}else if(0xE040 <= c && c <= 0xEBBF){
+}else if(0xE040<=c&&c<=0xEBBF){
 c -= 0xC140;
 }else{
 throw 'illegal char at ' +(i + 1)+ '/' + c;
@@ -5631,7 +5629,7 @@ buffer.put(c,13);
 i += 2;
 }
 
-if(i < data.length){
+if(i<data.length){
 throw 'illegal char at ' +(i + 1);
 }
 };
@@ -5663,15 +5661,15 @@ _this.writeByte(i >>> 8);
 };
 
 _this.writeBytes=function(b,off,len){
-off=off || 0;
-len=len || b.length;
-for(var i=0;i < len;i += 1){
+off=off||0;
+len=len||b.length;
+for(var i=0;i<len;i += 1){
 _this.writeByte(b[i + off]);
 }
 };
 
 _this.writeString=function(s){
-for(var i=0;i < s.length;i += 1){
+for(var i=0;i<s.length;i += 1){
 _this.writeByte(s.charCodeAt(i));
 }
 };
@@ -5683,8 +5681,8 @@ return _bytes;
 _this.toString=function(){
 var s='';
 s += '[';
-for(var i=0;i < _bytes.length;i += 1){
-if(i > 0){
+for(var i=0;i<_bytes.length;i += 1){
+if(i>0){
 s += ',';
 }
 s += _bytes[i];
@@ -5714,17 +5712,17 @@ _base64 += String.fromCharCode(encode(b & 0x3f));
 };
 
 var encode=function(n){
-if(n < 0){
+if(n<0){
 // error.
-}else if(n < 26){
+}else if(n<26){
 return 0x41 + n;
-}else if(n < 52){
+}else if(n<52){
 return 0x61 +(n - 26);
-}else if(n < 62){
+}else if(n<62){
 return 0x30 +(n - 52);
-}else if(n == 62){
+}else if(n==62){
 return 0x2b;
-}else if(n == 63){
+}else if(n==63){
 return 0x2f;
 }
 throw 'n:' + n;
@@ -5736,7 +5734,7 @@ _buffer=(_buffer << 8)|(n & 0xff);
 _buflen += 8;
 _length += 1;
 
-while(_buflen >= 6){
+while(_buflen>=6){
 writeEncoded(_buffer >>>(_buflen - 6));
 _buflen -= 6;
 }
@@ -5744,16 +5742,16 @@ _buflen -= 6;
 
 _this.flush=function(){
 
-if(_buflen > 0){
+if(_buflen>0){
 writeEncoded(_buffer <<(6 - _buflen));
 _buffer=0;
 _buflen=0;
 }
 
-if(_length % 3 != 0){
+if(_length % 3!=0){
 // padding
 var padlen=3 - _length % 3;
-for(var i=0;i < padlen;i += 1){
+for(var i=0;i<padlen;i += 1){
 _base64 += '=';
 }
 }
@@ -5781,10 +5779,10 @@ var _this={};
 
 _this.read=function(){
 
-while(_buflen < 8){
+while(_buflen<8){
 
-if(_pos >= _str.length){
-if(_buflen == 0){
+if(_pos>=_str.length){
+if(_buflen==0){
 return -1;
 }
 throw 'unexpected end of file./' + _buflen;
@@ -5793,7 +5791,7 @@ throw 'unexpected end of file./' + _buflen;
 var c=_str.charAt(_pos);
 _pos += 1;
 
-if(c == '='){
+if(c=='='){
 _buflen=0;
 return -1;
 }else if(c.match(/^\s$/)){
@@ -5811,15 +5809,15 @@ return n;
 };
 
 var decode=function(c){
-if(0x41 <= c && c <= 0x5a){
+if(0x41<=c&&c<=0x5a){
 return c - 0x41;
-}else if(0x61 <= c && c <= 0x7a){
+}else if(0x61<=c&&c<=0x7a){
 return c - 0x61 + 26;
-}else if(0x30 <= c && c <= 0x39){
+}else if(0x30<=c&&c<=0x39){
 return c - 0x30 + 52;
-}else if(c == 0x2b){
+}else if(c==0x2b){
 return 62;
-}else if(c == 0x2f){
+}else if(c==0x2f){
 return 63;
 }else{
 throw 'c:' + c;
@@ -5898,7 +5896,7 @@ out.writeByte(lzwMinCodeSize);
 
 var offset=0;
 
-while(raster.length - offset > 255){
+while(raster.length - offset>255){
 out.writeByte(255);
 out.writeBytes(raster,offset,255);
 offset += 255;
@@ -5923,11 +5921,11 @@ var _this={};
 
 _this.write=function(data,length){
 
-if((data >>> length)!= 0){
+if((data >>> length)!=0){
 throw 'length over';
 }
 
-while(_bitLength + length >= 8){
+while(_bitLength + length>=8){
 _out.writeByte(0xff &((data << _bitLength)| _bitBuffer));
 length -=(8 - _bitLength);
 data >>>=(8 - _bitLength);
@@ -5940,7 +5938,7 @@ _bitLength=_bitLength + length;
 };
 
 _this.flush=function(){
-if(_bitLength > 0){
+if(_bitLength>0){
 _out.writeByte(_bitBuffer);
 }
 };
@@ -5957,7 +5955,7 @@ var bitLength=lzwMinCodeSize + 1;
 // Setup LZWTable
 var table=lzwTable();
 
-for(var i=0;i < clearCode;i += 1){
+for(var i=0;i<clearCode;i += 1){
 table.add(String.fromCharCode(i));
 }
 table.add(String.fromCharCode(clearCode));
@@ -5974,7 +5972,7 @@ var dataIndex=0;
 var s=String.fromCharCode(_data[dataIndex]);
 dataIndex += 1;
 
-while(dataIndex < _data.length){
+while(dataIndex<_data.length){
 
 var c=String.fromCharCode(_data[dataIndex]);
 dataIndex += 1;
@@ -5987,7 +5985,7 @@ s=s + c;
 
 bitOut.write(table.indexOf(s),bitLength);
 
-if(table.size()< 0xfff){
+if(table.size()<0xfff){
 
 if(table.size()==(1 << bitLength)){
 bitLength += 1;
@@ -6034,7 +6032,7 @@ return _map[key];
 };
 
 _this.contains=function(key){
-return typeof _map[key] != 'undefined';
+return typeof _map[key]!='undefined';
 };
 
 return _this;
@@ -6045,8 +6043,8 @@ return _this;
 
 var createDataURL=function(width,height,getPixel){
 var gif=gifImage(width,height);
-for(var y=0;y < height;y += 1){
-for(var x=0;x < width;x += 1){
+for(var y=0;y<height;y += 1){
+for(var x=0;x<width;x += 1){
 gif.setPixel(x,y,getPixel(x,y));
 }
 }
@@ -6056,7 +6054,7 @@ gif.write(b);
 
 var base64=base64EncodeOutputStream();
 var bytes=b.toByteArray();
-for(var i=0;i < bytes.length;i += 1){
+for(var i=0;i<bytes.length;i += 1){
 base64.writeByte(bytes[i]);
 }
 base64.flush();
@@ -6075,16 +6073,16 @@ return qrcode;
 
 qrcode.stringToBytesFuncs['UTF-8']=function(s){
 // http://stackoverflow.com/questions/18729405/how-to-convert-utf8-string-to-byte-array
-  function toUTF8Array(str) {
+function toUTF8Array(str){
 var utf8=[];
-for(var i=0;i < str.length;i++){
+for(var i=0;i<str.length;i++){
 var charcode=str.charCodeAt(i);
-if(charcode < 0x80)utf8.push(charcode);
-else if(charcode < 0x800){
+if(charcode<0x80)utf8.push(charcode);
+else if(charcode<0x800){
 utf8.push(0xc0 |(charcode >> 6),
 0x80 |(charcode & 0x3f));
 }
-else if(charcode < 0xd800 || charcode >= 0xe000){
+else if(charcode<0xd800||charcode>=0xe000){
 utf8.push(0xe0 |(charcode >> 12),
 0x80 |((charcode>>6)& 0x3f),
 0x80 |(charcode & 0x3f));
@@ -6111,7 +6109,7 @@ return toUTF8Array(s);
 }();
 return qrcode;
 }
-  function profileQrSvg(payload){
+function profileQrSvg(payload){
 // Raw CS1 contains ASCII only; a native pairing URL must be an exact
 // canonical private IPv4 endpoint and a single 8-digit one-time code.
 if(typeof payload!=='string'||payload.length>PROFILE_MAX||!/^[\x21-\x7e]+$/.test(payload))return '';
@@ -6127,10 +6125,10 @@ title:'QR CrabServer',alt:'Сканируйте QR-код профиля CrabSer
 }
 // The TV guide is a fixed public project address, not a pairing/profile QR.
 var TV_GUIDE_KEY='crabserver_tv_guide_qr',TV_GUIDE_URL='https://github.com/phariqueee/lampa-plugins/tree/lampa-plugin',tvGuideInstalled=false,tvGuideModal=null;
-  function tvGuidePlatform(){
+function tvGuidePlatform(){
 try{
 var p=Lampa.Platform,ua=String(window.navigator&&window.navigator.userAgent||'').toLowerCase();
-  function is(name){return !!(p&&typeof p.is==='function'&&p.is(name));}
+function is(name){return !!(p&&typeof p.is==='function'&&p.is(name));}
 if(/android|lampa_client|iphone|ipad|windows nt|macintosh|electron/.test(ua)||is('android')||is('nw')||is('electron')||is('apple')||is('apple_tv'))return false;
 if(is('tizen')||is('webos')||is('netcast')||is('orsay')&&/\bmaple\b/.test(ua))return true;
 if(window.webOS&&window.webOS.platform&&window.webOS.platform.tv===true||window.tizen&&window.webapis&&window.tizen.tvinputdevice)return true;
@@ -6138,7 +6136,7 @@ if(window.webOS&&window.webOS.platform&&window.webOS.platform.tv===true||window.
 return /(?:smart[- ]?tv|\btv\b)/.test(ua)&&/\b(?:tizen|web[0o]s|netcast|orsay|maple)\b/.test(ua);
 }catch(ignore){return false;}
 }
-  function tvGuideQrSvg(){
+function tvGuideQrSvg(){
 try{
 if(!profileQrEncoder)profileQrEncoder=profileQrFactory();
 var qr=profileQrEncoder(0,'M');
@@ -6146,7 +6144,7 @@ qr.addData(TV_GUIDE_URL,'Byte');qr.make();
 return qr.createSvgTag({cellSize:2,margin:8,scalable:true,title:'Инструкция CrabServer',alt:'QR-код инструкции CrabServer'});
 }catch(ignore){return '';}
 }
-  function openTvGuide(){
+function openTvGuide(){
 if(!tvGuidePlatform()||!connectionIdle())return;
 if(!Lampa.Modal||typeof Lampa.Modal.open!=='function'||typeof Lampa.Modal.close!=='function'||typeof window.$!=='function'){libraryNotice('Инструкция: '+TV_GUIDE_URL);return;}
 try{
@@ -6162,11 +6160,11 @@ square.css({width:g.edge+'px',height:g.edge+'px',maxWidth:'100%',margin:'0 auto 
 square.find('svg').css({width:'100%',height:'100%',display:'block','shape-rendering':'crispEdges'});
 }
 tvGuideModal=box;
-  function close(){if(tvGuideModal!==box)return;tvGuideModal=null;Lampa.Modal.close();returnToSettings();}
+function close(){if(tvGuideModal!==box)return;tvGuideModal=null;Lampa.Modal.close();returnToSettings();}
 Lampa.Modal.open({title:'Инструкция и обновления',html:box,size:'medium',align:'center',onBack:close,buttons:[{name:'Закрыть',onSelect:close}]});
 }catch(ignore){tvGuideModal=null;libraryNotice('Инструкция: '+TV_GUIDE_URL);}
 }
-  function installTvGuide(){
+function installTvGuide(){
 if(tvGuideInstalled||!tvGuidePlatform())return;
 Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:TV_GUIDE_KEY,type:'button'},field:{name:'Инструкция и обновления (QR)',description:'Открыть руководство CrabServer на телефоне.'},onChange:openTvGuide});
 tvGuideInstalled=true;
@@ -6174,19 +6172,19 @@ if(Lampa.Modal&&Lampa.Modal.listener&&typeof Lampa.Modal.listener.follow==='func
 if(!e||!e.active||e.active.html===tvGuideModal)tvGuideModal=null;
 });
 }
-  function transferQrGeometry(offline){
+function transferQrGeometry(offline){
 var doc=window.document&&window.document.documentElement,w=Number(window.innerWidth)||(doc&&doc.clientWidth)||960,
 h=Number(window.innerHeight)||(doc&&doc.clientHeight)||540;
 w=Math.max(240,w);h=Math.max(240,h);
-var cap=offline?300:240,ratio=offline ? .40 : .29,
+var cap=offline?300:240,ratio=offline?.40:.29,
 edge=Math.floor(Math.min(cap,w*.72,h*ratio)),font=Math.max(13,Math.min(20,Math.floor(h*.027)));
 return{edge:edge,font:font,cap:cap,vh:Math.round(ratio*100)};
 }
-  function transferQrBox(prefix,offline){
+function transferQrBox(prefix,offline){
 var g=transferQrGeometry(offline),square='width:'+g.edge+'px;height:'+g.edge+'px;width:min('+g.cap+'px,72vw,'+g.vh+'vh);height:min('+g.cap+'px,72vw,'+g.vh+'vh);max-width:100%;margin:0 auto .25em;background:#fff;color:#000;box-sizing:border-box';
 return window.$('<div class="cs-transfer-compact" style="text-align:center;line-height:1.18;font-size:'+g.font+'px;word-break:break-word"><div class="cs-'+prefix+'-qr" style="'+square+'"></div><div class="cs-'+prefix+'-code" style="font-size:1.35em;font-weight:bold;margin:.12em 0;white-space:normal"></div><div class="cs-'+prefix+'-address" style="margin:.12em 0;overflow-wrap:break-word;word-break:break-all"></div><div class="cs-'+prefix+'-status" style="margin:.2em 0">Открываем локальную сессию…</div><div class="cs-'+prefix+'-ttl" style="font-size:.85em;opacity:.85"></div></div>');
 }
-  function profileRenderQr(box,payload){
+function profileRenderQr(box,payload){
 try{
 var svg=profileQrSvg(payload);
 if(!svg||!box||typeof box.append!=='function'||typeof window.$!=='function')return false;
@@ -6202,7 +6200,7 @@ return true;
 // Direct QR fallback is independent of Android bridge / profile service.
 // It includes only the explicitly previewed CS1 profile. A portable QR is
 // not a one-time network session; receiver must still preview and confirm.
-  function profileShowQr(code){
+function profileShowQr(code){
 if(!decodeProfile(code)){libraryNotice('Неверный профиль.');return;}
 var box=transferQrBox('profile-direct',true);
 box.find('.cs-profile-direct-code').text('Без сетевой сессии');
@@ -6211,14 +6209,14 @@ box.find('.cs-profile-direct-status').text('Сканируйте QR профил
 box.find('.cs-profile-direct-ttl').text('Не публикуйте личные адреса.');
 if(!profileRenderQr(box.find('.cs-profile-direct-qr'),code)){libraryNotice('QR слишком плотный для этого экрана или не отобразился. Доступен текст профиля.');profileShowCode(code);return;}
 var closed=false;
-  function close(){if(closed)return false;closed=true;Lampa.Modal.close();profileReturn();return true;}
+function close(){if(closed)return false;closed=true;Lampa.Modal.close();profileReturn();return true;}
 Lampa.Modal.open({title:'QR профиля CrabServer',html:box,size:'medium',align:'center',onBack:close,buttons:[
 {name:'Текст для копирования',onSelect:function(){if(close())profileShowCode(code);}},
 {name:'Закрыть',onSelect:close}
 ]});
 }
-  function profileCopyText(box,code){
-  function fallback(){
+function profileCopyText(box,code){
+function fallback(){
 var ok=false;
 try{
 var area=element(box.find('textarea'));
@@ -6236,20 +6234,20 @@ return;
 }catch(ignore){}
 fallback();
 }
-  function profileShowCode(code){
+function profileShowCode(code){
 // Local fallback (e.g. desktop without Android bridge), no remote request.
 var box=window.$('<div style="line-height:1.55"><p>Выделите и скопируйте код. На устройстве откройте импорт через QR или по сети. В браузере по показанному локальному адресу введите одноразовый код и вставьте профиль. Также можно ввести профиль вручную.</p><textarea readonly spellcheck="false" style="width:100%;height:8em;font-size:.95em;word-break:break-all"></textarea><p>Если включили личные адреса, не публикуйте код.</p></div>');
 box.find('textarea').val(code);
-  function close(){Lampa.Modal.close();profileReturn();}
+function close(){Lampa.Modal.close();profileReturn();}
 Lampa.Modal.open({title:'Код профиля CrabServer',html:box,size:'medium',align:'center',onBack:close,buttons:[{name:'Копировать код',onSelect:function(){profileCopyText(box,code);}},{name:'Закрыть',onSelect:close}]});
 }
-  function profileFinishImport(plan){
+function profileFinishImport(plan){
 if(!plan.writes.length){libraryNotice('Изменений нет. Занятые или защищённые поля сохранены.');return;}
 if(!applyProfilePlan(plan)){libraryNotice('Настройки изменились или не сохранились. Проверьте их и повторите импорт.');return;}
 libraryNotice('Профиль сохранён: '+plan.writes.length+' изменено');
 try{if(Lampa.Settings&&Lampa.Settings.update)Lampa.Settings.update();}catch(e){}
 }
-  function profileManualImport(){
+function profileManualImport(){
 if(!Lampa.Input||typeof Lampa.Input.edit!=='function'){libraryNotice('В этой версии Lampa ручной ввод недоступен.');return;}
 Lampa.Input.edit({title:'Код профиля CrabServer',value:'',nosave:true,nomic:true,confirmOnly:true,onCancel:profileReturn},function(raw){
 var p=decodeProfile(typeof raw==='string'?raw.trim():'');
@@ -6261,7 +6259,7 @@ if(age<0||age>300000){libraryNotice('Время подтверждения ис�
 },function(){});
 });
 }
-  function profileImportFallback(reason){
+function profileImportFallback(reason){
 var message=reason==='no-bridge'?'Для сетевого импорта нужен CrabServer TV 1.0.5 или новее на Android.':'Не удалось открыть сетевой импорт. Для сетевого переноса профиля нужен CrabServer TV 1.0.5 или новее. Если уже установлена — проверьте связь и домашнюю сеть.';
 libraryNotice(message+' Короткий код и адрес недоступны.'+(Lampa.Input&&typeof Lampa.Input.edit==='function'?' Доступен текст профиля.':''));
 if(!Lampa.Select||typeof Lampa.Select.show!=='function')return;
@@ -6271,7 +6269,7 @@ Lampa.Select.show({title:'Сетевой импорт недоступен',item
 profileReturn();if(row.value==='retry')profileBegin('import','');else if(row.value==='manual')profileManualImport();
 }});
 }
-  function profileBegin(mode,code){
+function profileBegin(mode,code){
 if(profileBusy||remotePairBusy||!profileIdle()){libraryNotice('Завершите текущую настройку или воспроизведение.');return;}
 if(!nativeAvailable()){
 if(mode==='export'){libraryNotice('Для сетевого экспорта нужен CrabServer TV 1.0.5 или новее на Android. Доступен текст профиля.');profileShowQr(code);}
@@ -6281,20 +6279,20 @@ return;
 profileBusy=true;
 var stopped=false,transportOpen=false,previewClose=null,session=null,timer=null,failures=0,deadline=0,openedAt=0;
 var box=transferQrBox('profile',false);
-  function closeTransport(){
+function closeTransport(){
 if(transportOpen){transportOpen=false;Lampa.Modal.close();profileReturn();}
 }
-  function finish(cancel){
+function finish(cancel){
 if(stopped)return;stopped=true;profileBusy=false;clearTimeout(timer);
 if(window.document&&window.document.removeEventListener)window.document.removeEventListener('visibilitychange',hidden);
 if(cancel!==false&&session)profileRequest('/profile/cancel/'+session.ticket,function(){});
 closeTransport();
 if(previewClose){var close=previewClose;previewClose=null;close();}
 }
-  function fail(msg){finish(true);libraryNotice(msg);}
-  function hidden(){if(window.document&&window.document.hidden)finish(true);}
-  function validTime(){var now=profileNow();return now>=openedAt&&now<deadline;}
-  function receive(raw){
+function fail(msg){finish(true);libraryNotice(msg);}
+function hidden(){if(window.document&&window.document.hidden)finish(true);}
+function validTime(){var now=profileNow();return now>=openedAt&&now<deadline;}
+function receive(raw){
 var p=decodeProfile(raw.profile);
 if(!p||!Number.isInteger(raw.remainingMs)||raw.remainingMs<=0||raw.remainingMs>300000)return fail('Неверный профиль или время истекло.');
 deadline=Math.min(deadline,profileNow()+raw.remainingMs);
@@ -6314,7 +6312,7 @@ finish(false);profileFinishImport(plan);
 timer=setTimeout(function(){fail('Время подтверждения истекло.');},Math.max(1,deadline-profileNow()));
 }catch(e){fail('Не удалось показать профиль.');}
 }
-  function poll(){
+function poll(){
 if(stopped)return;
 if(!validTime()||!profileIdle())return fail('Сессия истекла. Начните заново.');
 box.find('.cs-profile-ttl').text('Осталось '+Math.ceil((deadline-profileNow())/1000)+' с · Только домашняя сеть');
@@ -6357,7 +6355,7 @@ timer=setTimeout(poll,1000);
 });
 }catch(e){fail('Не удалось открыть сессию.');}
 }
-  function profileExportPreview(snapshot,selected){
+function profileExportPreview(snapshot,selected){
 var p=profileFromSnapshot(snapshot,selected),code=encodeProfile(p);
 if(!code){libraryNotice('Не удалось создать профиль.');return;}
 profilePreview('Передать профиль?',profileRows(p),'Только указанные настройки. При передаче по домашней сети данные не шифруются; не включайте секретные домены. Ключи, пути, сервер и плеер не передаются.','Продолжить',function(){
@@ -6365,7 +6363,7 @@ if(profileSnapshot().signature!==snapshot.signature){libraryNotice('Настро
 profileBegin('export',code);
 },function(){});
 }
-  function profileChooseOrigins(snapshot,selected){
+function profileChooseOrigins(snapshot,selected){
 var seen=Object.create(null),rows=[];
 snapshot.parsers.forEach(function(v,i){
 var o=profileStoredOrigin(v);
@@ -6380,7 +6378,7 @@ if(row.value==='go'){profileExportPreview(snapshot,selected);return;}
 if(Number.isInteger(row.value)&&row.value>=0&&row.value<4){selected[row.value]=!selected[row.value];profileChooseOrigins(snapshot,selected);}
 }});
 }
-  function profileTransferMenu(){
+function profileTransferMenu(){
 if(profileBusy||remotePairBusy||!profileIdle()){libraryNotice('Завершите текущую настройку или воспроизведение.');return;}
 if(!Lampa.Select||typeof Lampa.Select.show!=='function'||!Lampa.Modal||typeof Lampa.Modal.open!=='function'||typeof window.$!=='function'){
 libraryNotice('Перенос профиля недоступен в этом клиенте Lampa.');return;
@@ -6399,88 +6397,88 @@ else if(row.value==='export')profileExportPreview(profileSnapshot(),[false,false
 else if(row.value==='origins')profileChooseOrigins(profileSnapshot(),[false,false,false,false]);
 }});
 }
-  function parserProblem() {
+function parserProblem(){
 if(externalParserActive())return externalParserMessage();
-if(window.lampa_settings && window.lampa_settings.torrents_use === false || !Lampa.Component || typeof Lampa.Component.get !== 'function' || !Lampa.Component.get('torrents')|| !Lampa.Activity || typeof Lampa.Activity.push !== 'function')return 'В этой версии Lampa поиск раздач недоступен.';
-if(String(readParser('parser_use',false))!== 'true')return 'Включите «Использовать парсер» в Настройки Lampa → Парсер. Сохранённые адреса не удалены.';
-if(String(readParser('parser_torrent_type','jackett')|| 'jackett')!== 'jackett')return 'В Настройки Lampa → Парсер выберите тип Jackett. Сохранённые адреса не удалены.';
+if(window.lampa_settings&&window.lampa_settings.torrents_use===false||!Lampa.Component||typeof Lampa.Component.get!=='function'||!Lampa.Component.get('torrents')||!Lampa.Activity||typeof Lampa.Activity.push!=='function')return 'В этой версии Lampa поиск раздач недоступен.';
+if(String(readParser('parser_use',false))!=='true')return 'Включите «Использовать парсер» в Настройки Lampa → Парсер. Сохранённые адреса не удалены.';
+if(String(readParser('parser_torrent_type','jackett')||'jackett')!=='jackett')return 'В Настройки Lampa → Парсер выберите тип Jackett. Сохранённые адреса не удалены.';
 return '';
 }
-  function parserEnabled() {
+function parserEnabled(){
 return !parserProblem();
 }
-  function userParserProfiles() {
-return parserEnabled()? savedUserParserProfiles(): [];
+function userParserProfiles(){
+return parserEnabled()?savedUserParserProfiles():[];
 }
-  function savedUserParserProfiles() {
+function savedUserParserProfiles(){
 var seen=Object.create(null);
 return USER_PARSER_KEYS.map(function(k,i){
 var url=userParserUrl(Lampa.Storage.get(k,''));
 return{
-slot: 'custom' + i,
-name: 'Мой парсер ' +(i + 1),
-url: url,
-custom: true
+slot:'custom' + i,
+name:'Мой парсер ' +(i + 1),
+url:url,
+custom:true
 };
 }).filter(function(p){
-if(!p.url || seen[p.url])return false;
+if(!p.url||seen[p.url])return false;
 seen[p.url]=true;
 return true;
 });
 }
-  function nativeSlot(slot) {
+function nativeSlot(slot){
 return{
-url: slot === 'two' ? 'jackett_url_two' : 'jackett_url',
-key: slot === 'two' ? 'jackett_key_two' : 'jackett_key'
+url:slot==='two'?'jackett_url_two':'jackett_url',
+key:slot==='two'?'jackett_key_two':'jackett_key'
 };
 }
-  function availableNativeSlot() {
+function availableNativeSlot(){
 var owned=Lampa.Storage.get(OWNED_PARSER_KEY,null);
-if(typeof owned === 'string'){
+if(typeof owned==='string'){
 try{
 owned=JSON.parse(owned);
 }catch(e){
 owned=null;
 }
 }
-var slots=owned && owned.slot === 'two' ? ['two','one'] : ['one','two'];
-for(var i=0;i < slots.length;i++){
+var slots=owned&&owned.slot==='two'?['two','one']:['one','two'];
+for(var i=0;i<slots.length;i++){
 var slot=slots[i],
 keys=nativeSlot(slot),
-url=String(readParser(keys.url,'')|| '').trim(),
-key=String(readParser(keys.key,'')|| '').trim();
-if(!key &&(!url || owned && owned.slot === slot && owned.url === url))return slot;
+url=String(readParser(keys.url,'')||'').trim(),
+key=String(readParser(keys.key,'')||'').trim();
+if(!key&&(!url||owned&&owned.slot===slot&&owned.url===url))return slot;
 }
 return '';
 }
-  function parserProfiles() {
-if(!parserEnabled())return [];
+function parserProfiles(){
+if(!parserEnabled())return[];
 var slots=[{
-slot: 'one',
-name: 'Свой Jackett 1',
-key: 'jackett_url'
+slot:'one',
+name:'Свой Jackett 1',
+key:'jackett_url'
 },{
-slot: 'two',
-name: 'Свой Jackett 2',
-key: 'jackett_url_two'
+slot:'two',
+name:'Свой Jackett 2',
+key:'jackett_url_two'
 }];
 return slots.map(function(p){
 return{
-slot: p.slot,
-name: p.name,
-url: localParserUrl(readParser(p.key,''))
+slot:p.slot,
+name:p.name,
+url:localParserUrl(readParser(p.key,''))
 };
 }).filter(function(p){
 return p.url;
 }).concat(userParserProfiles());
 }
-  function approvedProfile(profile) {
+function approvedProfile(profile){
 return parserProfiles().some(function(p){
-return p.slot === profile.slot && p.url === profile.url && !!p.custom === !!profile.custom;
+return p.slot===profile.slot&&p.url===profile.url&&!!p.custom===!!profile.custom;
 });
 }
-  function parserSelect(profile, background) {
-if(externalParserActive()|| background&&(parserAutoHold||!parserIsIdle())|| !approvedProfile(profile))return false;
+function parserSelect(profile,background){
+if(externalParserActive()||background&&(parserAutoHold||!parserIsIdle())||!approvedProfile(profile))return false;
 var slot=profile.slot,generation=parserAutoRevision;
 if(profile.custom){
 slot=availableNativeSlot();
@@ -6493,8 +6491,8 @@ var k=nativeSlot(slot);
 Lampa.Storage.set(k.url,profile.url);
 if(externalParserActive()||background&&!parserIsIdle()||generation!==parserAutoRevision)return false;
 Lampa.Storage.set(OWNED_PARSER_KEY,{
-slot: slot,
-url: profile.url
+slot:slot,
+url:profile.url
 });
 }
 if(externalParserActive()||background&&!parserIsIdle()||generation!==parserAutoRevision)return false;
@@ -6506,15 +6504,16 @@ return !externalParserActive()&&(!background||parserIsIdle())&&generation===pars
 // R31: status is a recent, read-only neutral API check, not a film search or a guarantee of playability.
 var PARSER_AUTO_KEY='crabserver_parser_auto_r31',PARSER_MANUAL_KEY='crabserver_parser_manual_r31';
 var parserHealth=Object.create(null),parserHealthSequence=0,parserMenuSequence=0;
+var startupParserReachabilityStarted=false;
 var parserAutoPending=false,parserAutoLast='',parserAutoTimer=null,parserAutoRevision=0,parserAutoRun=0,parserAutoWork=[];
 var parserExternalPresent=false,parserExternalEpoch=0,parserAutoHold=false,parserWork=[],externalEnabledMask=0,externalSeenMask=0,parserNativeJump=false;
-  function externalParserMessage(){return externalEnabledMask===3?'Jackett и PubTorr используют общие настройки. Оставьте один включённым.':'Внешний парсер включён или уже загружался. Личные адреса сохранены.';}
-  function externalParserUrl(url){return url==='https://bylampa.github.io/jackett.js'||url==='https://lampame.github.io/main/pubtorr.js';}
-  function externalParserActive(){
+function externalParserMessage(){return externalEnabledMask===3?'Jackett и PubTorr используют общие настройки. Оставьте один включённым.':'Внешний парсер включён или уже загружался. Личные адреса сохранены.';}
+function externalParserUrl(url){return url==='https://bylampa.github.io/jackett.js'||url==='https://lampame.github.io/main/pubtorr.js';}
+function externalParserActive(){
 var list,active=false,loaded,mask=0,seen=0;
 try{if(Lampa.Plugins&&typeof Lampa.Plugins.get==='function')list=Lampa.Plugins.get();}catch(ignore){}
 if(!Array.isArray(list))try{list=Lampa.Storage.get('plugins',[]);if(typeof list==='string')list=JSON.parse(list);}catch(ignore){list=null;}
-  function bit(url){return externalParserUrl(url)?(url.indexOf('bylampa')>=0?1:2):0;}
+function bit(url){return externalParserUrl(url)?(url.indexOf('bylampa')>=0?1:2):0;}
 if(Array.isArray(list))list.forEach(function(p){
 if(typeof p==='string')mask|=bit(p);
 else if(p&&(p.status===true||p.status===1||p.status==='1'))mask|=bit(p.url);
@@ -6536,67 +6535,72 @@ if(qualityRunning)qualityTrackScope();
 }
 return active;
 }
-  function forgetParserWork(cancel){parserWork=parserWork.filter(function(fn){return fn!==cancel;});parserAutoWork=parserAutoWork.filter(function(fn){return fn!==cancel;});}
-  function rememberParserWork(cancel,background){parserWork.push(cancel);if(background)parserAutoWork.push(cancel);}
-  function autoParserRequested() {
-return String(Lampa.Storage.get(PARSER_AUTO_KEY,false))=== 'true';
+function forgetParserWork(cancel){parserWork=parserWork.filter(function(fn){return fn!==cancel;});parserAutoWork=parserAutoWork.filter(function(fn){return fn!==cancel;});}
+function rememberParserWork(cancel,background){parserWork.push(cancel);if(background)parserAutoWork.push(cancel);}
+function autoParserRequested(){
+return String(Lampa.Storage.get(PARSER_AUTO_KEY,false))==='true';
 }
-  function parserPreferenceSnapshot() {
+function parserPreferenceSnapshot(){
 var keys=['parser_use','parser_torrent_type','parser_use_link','jackett_url','jackett_url_two','jackett_key','jackett_key_two'];
 return JSON.stringify(keys.map(function(k){return String(readParser(k,''));}).concat(USER_PARSER_KEYS.map(function(k){return String(Lampa.Storage.get(k,''));})));
 }
-  function currentParserOwner() {
+function currentParserOwner(){
 var owned=Lampa.Storage.get(OWNED_PARSER_KEY,null);
-if(typeof owned === 'string'){try{owned=JSON.parse(owned);}catch(ignore){owned=null;}}
+if(typeof owned==='string'){try{owned=JSON.parse(owned);}catch(ignore){owned=null;}}
 return owned;
 }
-  function autoOwnsSelection() {
-var slot=String(readParser('parser_use_link','one')|| 'one');
-if(slot!=='one' && slot!=='two')return false;
-var keys=nativeSlot(slot),url=String(readParser(keys.url,'')|| '').trim(),key=String(readParser(keys.key,'')|| '').trim(),owned=currentParserOwner();
-return !key &&(!url || owned && owned.slot === slot && owned.url === url);
+function autoOwnsSelection(){
+var slot=String(readParser('parser_use_link','one')||'one');
+if(slot!=='one'&&slot!=='two')return false;
+var keys=nativeSlot(slot),url=String(readParser(keys.url,'')||'').trim(),key=String(readParser(keys.key,'')||'').trim(),owned=currentParserOwner();
+return !key&&(!url||owned&&owned.slot===slot&&owned.url===url);
 }
-  function parserIsIdle() {
+function parserIsIdle(){
 try{
-if(window.document && window.document.hidden || Lampa.Player && typeof Lampa.Player.opened === 'function' && Lampa.Player.opened())return false;
+if(window.document&&window.document.hidden||Lampa.Player&&typeof Lampa.Player.opened==='function'&&Lampa.Player.opened())return false;
 var controller=Lampa.Controller,enabled=controller&&typeof controller.enabled==='function'&&controller.enabled();
 // Only definite content is idle; select/settings/keybord/keyboard_bar/modal and unknown are not.
 if(!enabled||enabled.name!=='content')return false;
-var active=Lampa.Activity && Lampa.Activity.active && Lampa.Activity.active();
+var active=Lampa.Activity&&Lampa.Activity.active&&Lampa.Activity.active();
 return !!(active&&typeof active.component==='string'&&active.component&&active.component!=='torrents');
 }catch(ignore){return false;}
 }
-  function selectedManualParser() {
+function selectedManualParser(){
 var saved=Lampa.Storage.get(PARSER_MANUAL_KEY,null);
-if(typeof saved === 'string'){try{saved=JSON.parse(saved);}catch(ignore){saved=null;}}
+if(typeof saved==='string'){try{saved=JSON.parse(saved);}catch(ignore){saved=null;}}
 if(!saved)return null;
-var activeSlot=String(readParser('parser_use_link','one')|| 'one'),activeUrl=userParserUrl(readParser(nativeSlot(activeSlot).url,''));
-if(activeSlot !== saved.nativeSlot || activeUrl !== saved.url)return null;
-return parserProfiles().filter(function(p){return p.slot === saved.slot && p.url === saved.url && !!p.custom === !!saved.custom;})[0] || null;
+var activeSlot=String(readParser('parser_use_link','one')||'one'),activeUrl=userParserUrl(readParser(nativeSlot(activeSlot).url,''));
+if(activeSlot!==saved.nativeSlot||activeUrl!==saved.url)return null;
+return parserProfiles().filter(function(p){return p.slot===saved.slot&&p.url===saved.url&&!!p.custom===!!saved.custom;})[0]||null;
 }
-  function parserSelectManual(profile) {
+function parserSelectManual(profile){
 if(!parserSelect(profile))return false;
 parserAutoRevision++;
 if(autoParserRequested())Lampa.Storage.set(PARSER_AUTO_KEY,false);
 if(externalParserActive())return false;
-Lampa.Storage.set(PARSER_MANUAL_KEY,{slot:profile.slot,url:profile.url,custom:!!profile.custom,nativeSlot:String(readParser('parser_use_link','one')|| 'one')});
+Lampa.Storage.set(PARSER_MANUAL_KEY,{slot:profile.slot,url:profile.url,custom:!!profile.custom,nativeSlot:String(readParser('parser_use_link','one')||'one')});
 return true;
 }
-  function clearParserManual() {
-if(!externalParserActive()&& Lampa.Storage.get(PARSER_MANUAL_KEY,null))Lampa.Storage.set(PARSER_MANUAL_KEY,null);
+function clearParserManual(){
+if(!externalParserActive()&&Lampa.Storage.get(PARSER_MANUAL_KEY,null))Lampa.Storage.set(PARSER_MANUAL_KEY,null);
 }
-  function parserStatus(profile) {
-var result=parserHealth[profile.url],age=result ? Date.now()- result.at : -1;
-if(!result || result.scope !== scopeRevision || age < 0 || age > 60000)return '⚪ Не проверен';
-return result.ok ? '🟢 Доступен · '+result.ms+' мс' : '🔴 Ответ не подтверждён';
+function parserStatus(profile){
+var result=parserHealth[profile.url],age=result?Date.now()- result.at:-1;
+if(!result||result.scope!==scopeRevision||age<0||age>60000)return '⚪ Не проверен';
+if(result.reachOnly){
+if(result.http>=200&&result.http<500)return '🟢 Адрес отвечает · HTTP '+result.http+' · '+result.ms+' мс';
+if(result.http>=500)return '🔴 Адрес отвечает с ошибкой · HTTP '+result.http;
+return '🔴 Ответ адреса не подтверждён';
 }
-  function visibleParserProfiles() {
-var saved=savedUserParserProfiles(),native=parserEnabled()? parserProfiles().filter(function(p){return !p.custom;}): [];
+return result.ok?'🟢 Доступен · '+result.ms+' мс':'🔴 Ответ не подтверждён';
+}
+function visibleParserProfiles(){
+var saved=savedUserParserProfiles(),native=parserEnabled()?parserProfiles().filter(function(p){return !p.custom;}):[];
 // Hide the native alias which the plugin itself filled; retain user-configured native profiles.
 var owner=currentParserOwner();
-return native.filter(function(p){return !owner || owner.slot !== p.slot || userParserUrl(owner.url)!== p.url || !saved.some(function(q){return q.url===p.url;});}).concat(saved);
+return native.filter(function(p){return !owner||owner.slot!==p.slot||userParserUrl(owner.url)!==p.url||!saved.some(function(q){return q.url===p.url;});}).concat(saved);
 }
-  function parserMenuCompactDraw(item) {
+function parserMenuCompactDraw(item){
 // Limit compact spacing to our own Select menu; no global stylesheet or native menu changes.
 try{
 var node=element(item),title=node&&node.querySelector('.selectbox-item__title'),sub=node&&node.querySelector('.selectbox-item__subtitle');
@@ -6607,13 +6611,15 @@ if(title&&title.style&&window.innerWidth>=1000)title.style.fontSize='1.15em';
 if(sub&&sub.style){sub.style.marginTop='.28em';sub.style.lineHeight='1.25';if(window.innerWidth>=1000)sub.style.fontSize='1em';}
 }catch(ignore){}
 }
-  function parserRows(profiles) {
-var slot=String(readParser('parser_use_link','one')|| 'one'),activeUrl=userParserUrl(readParser(nativeSlot(slot).url,''));
+function parserRows(profiles){
+var slot=readParser('parser_use_link',''),active=qualityProfile(),enabled=parserEnabled();
 return profiles.map(function(p,i){
-var status=p.custom?parserStatus(p):'Штатный профиль Lampa';
+var chosen=enabled&&(p.custom?!!(active&&active.slot===p.slot&&active.url===p.url):p.slot===slot&&!(active&&active.custom));
+var status=p.custom?parserStatus(p):p.slot==='one'?'Основной слот Lampa':'Доп. слот Lampa';
+if(chosen)status+=' · Выбран сейчас';
 // Zero-width break opportunities are display-only for old Select builds without onDraw.
 var displayUrl=p.url.length>60?p.url.replace(/(.{24})(?=.)/g,'$1\u200b'):p.url;
-return{title:p.name,subtitle:escapeText(displayUrl)+' · '+status,selected:parserEnabled()&&(p.custom?p.url===activeUrl:p.slot===slot),value:i,
+return{title:p.name,subtitle:escapeText(displayUrl)+' · '+status,selected:chosen,value:i,
 onDraw:function(item){
 // Current Lampa Select supports onDraw; old builds retain the readable text fallback.
 parserMenuCompactDraw(item);
@@ -6629,7 +6635,7 @@ var colour=status.indexOf('🟢')===0?'#25c768':status.indexOf('🔴')===0?'#ed4
 var mark=doc.createElement('span');mark.style.color=colour;mark.textContent='● ';
 sub.appendChild(mark);
 }
-var text=doc.createElement('span');text.textContent=status.replace(/^🟢 |^🔴 |^⚪ /,'');text.style.whiteSpace='nowrap';
+var text=doc.createElement('span');text.textContent=status.replace(/^🟢 |^🔴 |^⚪ /,'');text.style.whiteSpace='normal';
 sub.appendChild(text);
 if(long){
 var addr=doc.createElement('span');addr.textContent=p.url;addr.title=p.url;addr.style.display='block';addr.style.whiteSpace='nowrap';addr.style.overflow='hidden';addr.style.textOverflow='ellipsis';addr.style.maxWidth='100%';sub.appendChild(addr);
@@ -6638,7 +6644,44 @@ var addr=doc.createElement('span');addr.textContent=p.url;addr.title=p.url;addr.
 }};
 });
 }
-  function checkPersonalParsers(profiles, done, background) {
+// Startup status is independent of the opt-in automatic parser selection.
+// Only saved, enabled personal profiles; HEAD on the exact address, without
+// content queries, keys, credentials, redirects or persistent writes.
+function checkStartupParserReachability(){
+if(startupParserReachabilityStarted)return;
+startupParserReachabilityStarted=true;
+if(typeof fetch!=='function'||typeof AbortController!=='function')return;
+setTimeout(function(){
+try{
+if(externalParserActive()||remoteModeBlocks()||!parserEnabled()||window.document&&window.document.hidden||Lampa.Player&&typeof Lampa.Player.opened==='function'&&Lampa.Player.opened())return;
+var profiles=savedUserParserProfiles(),revision=scopeRevision,sequence=parserHealthSequence,generation=parserAutoRevision;
+profiles.forEach(function(profile){
+var started=Date.now(),finished=false,controller=new AbortController(),timer;
+function finish(http){
+if(finished)return;finished=true;clearTimeout(timer);forgetParserWork(cancel);
+try{
+if(externalParserActive()||remoteModeBlocks()||!parserEnabled()||revision!==scopeRevision||sequence!==parserHealthSequence||generation!==parserAutoRevision||!savedUserParserProfiles().some(function(p){return p.slot===profile.slot&&p.url===profile.url;}))return;
+var prior=parserHealth[profile.url];
+// Do not replace fresh API-level evidence with address-only evidence.
+if(prior&&!prior.reachOnly&&prior.scope===revision&&Date.now()-prior.at>=0&&Date.now()-prior.at<=60000)return;
+parserHealth[profile.url]={at:Date.now(),scope:revision,reachOnly:true,http:http,ms:Math.max(0,Date.now()-started)};
+}catch(ignore){}
+}
+function cancel(){try{controller.abort();}catch(ignore){}finish(0);}
+rememberParserWork(cancel,false);
+timer=setTimeout(cancel,3500);
+try{
+fetch(profile.url,{method:'HEAD',credentials:'omit',redirect:'error',cache:'no-store',signal:controller.signal}).then(function(resp){
+var http=Number(resp&&resp.status);
+if(!resp||resp.redirected===true||resp.type==='opaque'||(resp.url&&new URL(resp.url).href!==new URL(profile.url).href)||http<200||http>=600||http!==Math.floor(http)){finish(0);return;}
+finish(http);
+},function(){finish(0);});
+}catch(ignore){finish(0);}
+});
+}catch(ignore){}
+},0);
+}
+function checkPersonalParsers(profiles,done,background){
 if(externalParserActive()||background&&(background!==parserAutoRun||!parserIsIdle())){done([]);return;}
 var revision=scopeRevision,sequence=++parserHealthSequence;
 var saved=savedUserParserProfiles();
@@ -6646,105 +6689,122 @@ Object.keys(parserHealth).forEach(function(url){if(!saved.some(function(p){retur
 if(typeof fetch!=='function'||typeof AbortController!=='function'){done([]);return;}
 Promise.all(profiles.map(function(p){
 return probeUserParser(p,background).then(function(result){
-if((!background||background===parserAutoRun&&parserIsIdle())&& !externalParserActive()&& revision===scopeRevision && sequence===parserHealthSequence && savedUserParserProfiles().some(function(q){return q.slot===p.slot && q.url===p.url;})){
+if((!background||background===parserAutoRun&&parserIsIdle())&&!externalParserActive()&&revision===scopeRevision&&sequence===parserHealthSequence&&savedUserParserProfiles().some(function(q){return q.slot===p.slot&&q.url===p.url;})){
 parserHealth[p.url]={at:Date.now(),scope:revision,ok:!!result,ms:result?Math.max(0,result.ms):0};
 }
 return result;
 });
 })).then(function(results){done(!externalParserActive()&&sequence===parserHealthSequence?results:[]);},function(){done([]);});
 }
-  function verifyActiveParserServer(done,background) {
+function verifyActiveParserServer(done,background){
 var url=activeLibraryServer(),revision=scopeRevision,generation=parserAutoRevision,finished=false,timer,controller,stopProbe;
-  function valid(){return (!background||background===parserAutoRun&&parserIsIdle()) && !externalParserActive() && generation===parserAutoRevision && url && url === activeLibraryServer() && revision === scopeRevision && String(Lampa.Storage.get('torrserver_auth',false)) !== 'true' && internalClientEnabled();}
-  function finish(ok){if(finished)return;finished=true;clearTimeout(timer);forgetParserWork(cancel);done(!!ok && !!valid());}
-  function cancel(){if(controller)controller.abort();finish(false);if(typeof stopProbe==='function')stopProbe();}
-if(!valid()|| typeof fetch !== 'function' || typeof AbortController !== 'function'){finish(false);return;}
+function valid(){return(!background||background===parserAutoRun&&parserIsIdle())&& !externalParserActive()&& generation===parserAutoRevision && url && url === activeLibraryServer()&& revision === scopeRevision && String(Lampa.Storage.get('torrserver_auth',false))!== 'true' && internalClientEnabled();}
+function finish(ok){if(finished)return;finished=true;clearTimeout(timer);forgetParserWork(cancel);done(!!ok && !!valid());}
+function cancel(){if(controller)controller.abort();finish(false);if(typeof stopProbe==='function')stopProbe();}
+if(!valid()||typeof fetch!=='function'||typeof AbortController!=='function'){finish(false);return;}
 timer=setTimeout(cancel,5500);
 rememberParserWork(cancel,background);
 stopProbe=probe(url,function(result){
-if(finished || !valid()|| !result || result.kind !== 'CrabServer'){finish(false);return;}
+if(finished||!valid()||!result||result.kind!=='CrabServer'){finish(false);return;}
 try{
 controller=new AbortController();
 fetch(url+'/settings',{method:'POST',body:'{"action":"get"}',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'},credentials:'omit',redirect:'error',cache:'no-store',signal:controller.signal}).then(function(resp){
-if(resp.status!==200 || resp.redirected)throw new Error('settings');
+if(resp.status!==200||resp.redirected)throw new Error('settings');
 return resp.json();
-}).then(function(data){finish(!!data && typeof data.CacheSize!=='undefined');},function(){finish(false);});
+}).then(function(data){finish(!!data&&typeof data.CacheSize!=='undefined');},function(){finish(false);});
 }catch(ignore){finish(false);}
 });
 }
-  function pauseBackgroundParser(){
+function pauseBackgroundParser(){
 if(parserAutoTimer===null&&!parserAutoPending)return;
 if(parserAutoTimer!==null){clearTimeout(parserAutoTimer);parserAutoTimer=null;}
 parserAutoRun++;parserAutoPending=false;parserAutoLast='';
 parserAutoWork.slice().forEach(function(cancel){try{cancel();}catch(ignore){}});
 }
-  function scheduleAutoParser() {
+function scheduleAutoParser(){
 if(parserPresetApplying||remoteModeBlocks()||externalParserActive()||parserAutoHold)return;
-if(!autoParserRequested()|| parserAutoTimer || parserAutoPending || !parserEnabled())return;
-if(current.state !== 'online' || current.kind !== 'CrabServer' || current.url !== activeLibraryServer()|| !parserIsIdle())return;
+if(!autoParserRequested()||parserAutoTimer||parserAutoPending||!parserEnabled())return;
+if(current.state!=='online'||current.kind!=='CrabServer'||current.url!==activeLibraryServer()||!parserIsIdle())return;
 var profiles=userParserProfiles(),url=activeLibraryServer(),revision=scopeRevision,choice=parserPreferenceSnapshot(),generation=parserAutoRevision;
 // Do not change a native choice not owned by us, or a remembered explicit manual selection.
-if(!profiles.length || !availableNativeSlot()|| !autoOwnsSelection()|| selectedManualParser()|| !internalClientEnabled())return;
+if(!profiles.length||!availableNativeSlot()||!autoOwnsSelection()||selectedManualParser()||!internalClientEnabled())return;
 var attempt=JSON.stringify([url,revision,profiles]);
-if(parserAutoLast === attempt)return;
+if(parserAutoLast===attempt)return;
 var run=++parserAutoRun;
 parserAutoTimer=setTimeout(function(){
 parserAutoTimer=null;
-  function relevant(){return run===parserAutoRun && !externalParserActive() && !parserAutoHold && generation===parserAutoRevision && autoParserRequested() && parserEnabled() && parserIsIdle() && revision===scopeRevision && url===activeLibraryServer() && current.state==='online' && current.kind==='CrabServer' && current.url===url && choice===parserPreferenceSnapshot() && autoOwnsSelection() && !selectedManualParser();}
-  function finish(){if(parserAutoPending===run){parserAutoPending=false;if(!parserIsIdle())parserAutoLast='';}}
+function relevant(){return run===parserAutoRun && !externalParserActive()&& !parserAutoHold && generation===parserAutoRevision && autoParserRequested()&& parserEnabled()&& parserIsIdle()&& revision===scopeRevision && url===activeLibraryServer()&& current.state==='online' && current.kind==='CrabServer' && current.url===url && choice===parserPreferenceSnapshot()&& autoOwnsSelection()&& !selectedManualParser();}
+function finish(){if(parserAutoPending===run){parserAutoPending=false;if(!parserIsIdle())parserAutoLast='';}}
 if(!relevant())return;
 parserAutoPending=run;
 verifyActiveParserServer(function(ok){
-if(!ok || !relevant()){finish();return;}
+if(!ok||!relevant()){finish();return;}
 parserAutoLast=attempt;
 checkPersonalParsers(profiles,function(results){
 if(!relevant()){finish();return;}
-var best=results.filter(function(r){return r && approvedProfile(r.profile);}).sort(function(a,b){return a.ms-b.ms;})[0];
+var best=results.filter(function(r){return r&&approvedProfile(r.profile);}).sort(function(a,b){return a.ms-b.ms;})[0];
 if(!best){finish();return;}
 // The server might have disappeared while the parser check was running.
 verifyActiveParserServer(function(stillOnline){
-try{if(stillOnline && relevant()&& parserSelect(best.profile,true))libraryNotice('CrabServer: автовыбор — '+best.profile.name+' · '+Math.max(0,best.ms)+' мс');}finally{finish();}
+try{if(stillOnline&&relevant()&&parserSelect(best.profile,true))libraryNotice('CrabServer: автовыбор — '+best.profile.name+' · '+Math.max(0,best.ms)+' мс');}finally{finish();}
 },run);
 },run);
 },run);
 },0);
 }
-  function toggleAutoParser() {
+var PARSER_OFFER_KEY='crabserver_parser_auto_offer_v1',parserOfferSeen=false;
+function parserOfferEligible(){
+try{
+if(parserOfferSeen||Lampa.Storage.get(PARSER_OFFER_KEY,false)||autoParserRequested()||Lampa.Storage.get(PARSER_MANUAL_KEY,null)||remoteModeBlocks()||parserAutoHold||!parserEnabled()||!internalClientEnabled()||!userParserProfiles().length||!autoOwnsSelection())return false;
+if(current.state!=='online'||current.kind!=='CrabServer'||current.url!==activeLibraryServer())return false;
+return['jackett_url','jackett_key','jackett_url_two','jackett_key_two','jackett_urltwo','jackett_keytwo'].every(function(k){return qualityEmptySetting(readParser(k,''))&&qualityEmptySetting(Lampa.Storage.get(k,''));});
+}catch(ignore){return false;}
+}
+function parserOfferRow(){return{title:'Предложение: включить автовыбор',subtitle:'При подключении · только ваши адреса',value:'offer'};}
+function markParserOffer(){parserOfferSeen=true;try{Lampa.Storage.set(PARSER_OFFER_KEY,true);}catch(ignore){}}
+function toggleAutoParser(offer,restore){
+offer=offer===true;
+if(offer&&!parserOfferEligible())return;
 if(externalParserActive()){libraryNotice(externalParserMessage());return;}
 if(autoParserRequested()){
-Lampa.Storage.set(PARSER_AUTO_KEY,false);parserAutoRevision++;parserAutoLast='';
+Lampa.Storage.set(PARSER_AUTO_KEY,false);markParserOffer();parserAutoRevision++;parserAutoLast='';
 libraryNotice('Автовыбор при подключении выключен. Штатные настройки Lampa не изменены.');
 return;
 }
-if(!Lampa.Select || typeof Lampa.Select.show!=='function')return;
-var epoch=parserExternalEpoch;
-Lampa.Select.show({title:'Автовыбор личного парсера при подключении?',items:[
-{title:'Разрешаю автоматический выбор',subtitle:'Только мои сохранённые разрешённые источники. Проверка без ключей; только при доступном выбранном CrabServer. Штатный поиск Lampa включается вами отдельно.',value:'yes'},
-{title:'Отмена',value:'no'}
-],onBack:returnToSettings,onSelect:function(a){
-returnToSettings();
-if(a.value!=='yes'||externalParserActive()||epoch!==parserExternalEpoch)return;
+if(!Lampa.Select||typeof Lampa.Select.show!=='function')return;
+var epoch=parserExternalEpoch,choice=parserPreferenceSnapshot(),used=false,ticket=++parserMenuSequence;
+function close(a){
+if(used||ticket!==parserMenuSequence)return;used=true;parserMenuSequence++;
+if(typeof restore==='function')restore();else returnToSettings();
+if(offer&&(choice!==parserPreferenceSnapshot()||!parserOfferEligible()))return;
+if(a&&a.value==='yes'&&(externalParserActive()||epoch!==parserExternalEpoch))return;
+if(offer||a&&a.value==='yes')markParserOffer();
+if(!a||a.value!=='yes')return;
 parserAutoHold=false;
 Lampa.Storage.set(PARSER_AUTO_KEY,true);clearParserManual();parserAutoRevision++;parserAutoLast='';
 var problem=parserProblem();
 if(problem){libraryNotice(problem);return;}
 if(!autoOwnsSelection()){libraryNotice('Текущий профиль Lampa задан вручную. Для смены выберите «Автовыбор» в списке парсеров.');return;}
 scheduleAutoParser();
-}});
 }
-  function probeUserParser(profile,background) {
+Lampa.Select.show({title:'Автовыбор личного парсера при подключении?',items:[
+{title:'Разрешаю автоматический выбор',subtitle:'Только мои сохранённые разрешённые источники. Проверка без ключей; только при доступном выбранном CrabServer. Штатный поиск Lampa включается вами отдельно.',value:'yes'},
+{title:offer?'Не предлагать снова':'Отмена',value:'no',selected:true}
+],onBack:function(){close(null);},onSelect:close});
+}
+function probeUserParser(profile,background){
 return new Promise(function(resolve){
-if(externalParserActive()|| background&&(background!==parserAutoRun||!parserIsIdle())|| typeof fetch !== 'function' || typeof AbortController !== 'function'){
+if(externalParserActive()||background&&(background!==parserAutoRun||!parserIsIdle())||typeof fetch!=='function'||typeof AbortController!=='function'){
 resolve(null);
 return;
 }
 var controller=new AbortController(),
 done=false,
 started=Date.now();
-  function cancel(){controller.abort();finish(null);}
+function cancel(){controller.abort();finish(null);}
 var timer=setTimeout(cancel,3500);
 rememberParserWork(cancel,background);
-  function finish(value) {
+function finish(value){
 if(done)return;
 done=true;
 clearTimeout(timer);
@@ -6755,19 +6815,19 @@ resolve(!externalParserActive()?value:null);
 var endpoint=profile.url + '/api/v2.0/indexers/all/results?apikey=&Query=crabserver-connectivity-check';
 try{
 fetch(endpoint,{
-method: 'GET',
-credentials: 'omit',
-redirect: 'error',
-cache: 'no-store',
-signal: controller.signal
+method:'GET',
+credentials:'omit',
+redirect:'error',
+cache:'no-store',
+signal:controller.signal
 }).then(function(r){
-if(r.status !== 200 || r.redirected)throw new Error('bad response');
+if(r.status!==200||r.redirected)throw new Error('bad response');
 return r.json();
 }).then(function(data){
-finish(data && Array.isArray(data.Results)?{
-profile: profile,
-ms: Date.now()- started
-}: null);
+finish(data&&Array.isArray(data.Results)?{
+profile:profile,
+ms:Date.now()- started
+}:null);
 },function(){
 finish(null);
 });
@@ -6776,10 +6836,10 @@ finish(null);
 }
 });
 }
-  function autoParser(onReady, onFail, explicit) {
-  function fail(message) {
+function autoParser(onReady,onFail,explicit){
+function fail(message){
 libraryNotice(message);
-if(typeof onFail === 'function')onFail();
+if(typeof onFail==='function')onFail();
 }
 if(parserProblem()){fail(parserProblem());return;}
 if(parserAutoHold&&!explicit){fail('Автовыбор приостановлен. Выберите источник вручную.');return;}
@@ -6796,9 +6856,9 @@ return;
 libraryNotice('Проверяю доступность ваших парсеров…');
 var preferences=parserPreferenceSnapshot(),revision=scopeRevision,generation=parserAutoRevision;
 checkPersonalParsers(profiles,function(results){
-if(externalParserActive()|| generation!==parserAutoRevision || revision !== scopeRevision || preferences !== parserPreferenceSnapshot()|| !parserEnabled()){fail('Настройки изменились. Повторите автовыбор.');return;}
+if(externalParserActive()||generation!==parserAutoRevision||revision!==scopeRevision||preferences!==parserPreferenceSnapshot()||!parserEnabled()){fail('Настройки изменились. Повторите автовыбор.');return;}
 var good=results.filter(function(r){
-return r && approvedProfile(r.profile);
+return r&&approvedProfile(r.profile);
 }).sort(function(a,b){
 return a.ms - b.ms;
 });
@@ -6809,10 +6869,10 @@ return;
 onReady(good[0].profile);
 });
 }
-  function nativeParserSettingsAvailable(){
+function nativeParserSettingsAvailable(){
 return !!(Lampa.Settings&&typeof Lampa.Settings.create==='function'&&Lampa.Controller&&typeof Lampa.Controller.toggle==='function'&&typeof Lampa.Controller.enabled==='function');
 }
-  function openNativeParserSettings(){
+function openNativeParserSettings(){
 if(!externalParserActive()||!nativeParserSettingsAvailable())return false;
 try{
 var current=Lampa.Controller.enabled().name;
@@ -6824,7 +6884,7 @@ if(Lampa.Controller.enabled().name!=='settings')return false;
 Lampa.Settings.create('parser');return true;
 }catch(ignore){return false;}
 }
-  function externalParserRows(){
+function externalParserRows(){
 var mask=externalEnabledMask||externalSeenMask,label=mask===3?'Jackett / PubTorr':mask===1?'Jackett':mask===2?'PubTorr':'Внешний парсер';
 var rows=[{title:label,subtitle:externalEnabledMask===3?'Общие настройки. Оставьте один включённым.':externalEnabledMask?'Включён в расширениях.':'Загружался в этом сеансе.',noenter:true,value:'external_info'}];
 if(nativeParserSettingsAvailable())rows.push({title:'Открыть настройки парсера',subtitle:'Настройки Lampa → Парсер',value:'native_parser'});
@@ -6834,8 +6894,8 @@ return rows;
 // Optional user-provided address set. Pending values stay in an R41-only overlay
 // until individual confirmation; older readers and all automatic parser jobs ignore it.
 var READY_PRESET_KEY='crabserver_parser_ready_v1',READY_PRESET=['https://jac.red','https://jac-red.ru','https://jac.black','https://ru.jac.black'],parserPresetApplying=false;
-  function presetBlank(raw){return raw===undefined||raw===null||typeof raw==='string'&&!raw.trim();}
-  function presetState(){
+function presetBlank(raw){return raw===undefined||raw===null||typeof raw==='string'&&!raw.trim();}
+function presetState(){
 try{
 var raw=Lampa.Storage.get(READY_PRESET_KEY,null),slots=raw===null||raw===undefined?['','','','']:typeof raw==='string'?JSON.parse(raw):raw;
 if(!Array.isArray(slots)||slots.length!==4||slots.some(function(v){return v!==''&&READY_PRESET.indexOf(v)<0;}))return null;
@@ -6851,14 +6911,14 @@ for(var i=0;i<4;i++)if(presetBlank(fields[i])&&!next[i]){next[i]=url;known[url]=
 return{fields:fields,slots:slots,visible:visible,next:next,added:added,signature:JSON.stringify([fields,slots])};
 }catch(ignore){return null;}
 }
-  function presetWriteOverlay(slots){
+function presetWriteOverlay(slots){
 try{
 Lampa.Storage.set(READY_PRESET_KEY,slots.slice());
 var current=presetState();
 return !!(current&&JSON.stringify(current.slots)===JSON.stringify(slots));
 }catch(ignore){return false;}
 }
-  function presetDialog(title,items,choose){
+function presetDialog(title,items,choose){
 var ticket=++parserMenuSequence,used=false;
 items.push({title:'Отмена',value:'cancel',selected:true});
 Lampa.Select.show({title:title,items:items,onDraw:parserMenuCompactDraw,onBack:function(){
@@ -6868,7 +6928,7 @@ if(used||ticket!==parserMenuSequence)return;used=true;parserMenuSequence++;retur
 if(a&&a.value!=='cancel')choose(a.value);else manageParserFields();
 }});
 }
-  function openReadyPreset(){
+function openReadyPreset(){
 var plan=presetState();
 if(!plan){libraryNotice('Набор недоступен. Личные поля не изменены.');return;}
 var items=READY_PRESET.map(function(url){
@@ -6886,12 +6946,12 @@ libraryNotice('Подготовлено: '+latest.added+'. Выберите ну
 manageParserFields();
 });
 }
-  function clearReadyPresetSlot(index,expected){
+function clearReadyPresetSlot(index,expected){
 var current=presetState();
 if(!current||!current.slots[index]||expected&&current.slots[index]!==expected)return;
 current.slots[index]='';presetWriteOverlay(current.slots);
 }
-  function activateReadyPreset(index,edit){
+function activateReadyPreset(index,edit){
 var before=presetState(),url=before&&before.visible[index];
 if(!url)return;
 var items=[{title:url,subtitle:'Только пустое поле. Без запроса и смены ключей.',noenter:true},
@@ -6915,34 +6975,46 @@ libraryNotice(saved?'Адрес сохранён. Выберите его в с�
 manageParserFields();
 });
 }
-  function settingsParserMenu() {
-if(!Lampa.Select || typeof Lampa.Select.show !== 'function')return;
+function parserEmptyRow(i,plan){
+var raw=Lampa.Storage.get(USER_PARSER_KEYS[i],''),pending=plan&&plan.visible[i],url=userParserUrl(raw);
+return{title:'Мой парсер '+(i+1),subtitle:escapeText(pending?pending+' · готовый, не сохранён':url?url+' · повтор адреса':presetBlank(raw)?'Адрес не задан':'Проверьте сохранённый адрес'),value:i};
+}
+function settingsParserMenu(){
+if(!Lampa.Select||typeof Lampa.Select.show!=='function')return;
 var external=externalParserActive(),profiles=external?[]:visibleParserProfiles(),problem=parserProblem(),ticket=++parserMenuSequence,epoch=parserExternalEpoch;
 var items=external?externalParserRows():parserRows(profiles);
+if(!external){
+var plan=presetState(),native=items.filter(function(row,i){return !profiles[i].custom;});
+for(var i=0;i<4;i++){var index=-1;profiles.some(function(p,j){if(p.slot==='custom'+i){index=j;return true;}return false;});
+if(index>=0)native.push(items[index]);else{var row=parserEmptyRow(i,plan);row.noenter=true;row.value='empty';native.push(row);}}
+items=native;
+}
+if(parserOfferEligible())items.push(parserOfferRow());
 if(userParserProfiles().length){
-items.unshift({title:'Проверить доступность',subtitle:'Обновить статус личных адресов · без поиска фильма',value:'check'});
-items.unshift({title:'Автовыбор',subtitle:'Самый быстрый подтверждённый личный источник сейчас',value:'auto'});
+items.push({title:'Проверить доступность',subtitle:'Обновить статус личных адресов · без поиска фильма',value:'check'});
+items.push({title:'Автовыбор',subtitle:'Самый быстрый подтверждённый личный источник сейчас',value:'auto'});
 }
 if(problem&&!external)items.push({title:'Парсер недоступен',subtitle:problem,value:'help'});
 items.push({title:'Редактировать личные адреса',subtitle:'До четырёх адресов · QR-ввод в настройках CrabServer',value:'edit'});
-  function back(){if(ticket===parserMenuSequence)parserMenuSequence++;returnToSettings();}
-  function apply(p,manual){
-if(!(manual ? parserSelectManual(p): parserSelect(p)))return;
+function back(){if(ticket===parserMenuSequence)parserMenuSequence++;returnToSettings();}
+function apply(p,manual){
+if(!(manual?parserSelectManual(p):parserSelect(p)))return;
 if(!manual)clearParserManual();
 libraryNotice('Выбран '+escapeText(p.name));
-try{if(Lampa.Settings && typeof Lampa.Settings.update==='function' && Lampa.Controller && typeof Lampa.Controller.enabled==='function' && Lampa.Controller.enabled().name==='settings_component')Lampa.Settings.update();}catch(ignore){}
+try{if(Lampa.Settings&&typeof Lampa.Settings.update==='function'&&Lampa.Controller&&typeof Lampa.Controller.enabled==='function'&&Lampa.Controller.enabled().name==='settings_component')Lampa.Settings.update();}catch(ignore){}
 }
 Lampa.Select.show({title:'Мои парсеры',items:items,onDraw:parserMenuCompactDraw,onBack:back,onSelect:function(a){
 externalParserActive();
 if(ticket!==parserMenuSequence){if(epoch!==parserExternalEpoch){back();libraryNotice(parserProblem()||'Откройте список парсеров заново.');}return;}
-if(!a||a.value==='external_info'||external&&a.value!=='native_parser'&&a.value!=='edit')return;
+if(!a||a.value==='empty'||a.value==='external_info'||external&&a.value!=='native_parser'&&a.value!=='edit')return;
 back();
 if(a.value==='native_parser'){if(external&&!openNativeParserSettings())libraryNotice('Настройки Lampa → Парсер');return;}
 if(a.value==='help'){libraryNotice(parserProblem());return;}
 if(a.value==='edit'){manageParserFields();return;}
+if(a.value==='offer'){toggleAutoParser(true);return;}
 if(parserProblem()){libraryNotice(parserProblem());return;}
 var context=Lampa.Activity&&Lampa.Activity.active&&Lampa.Activity.active(),waitTicket=parserMenuSequence;
-  function same(){return !externalParserActive() && waitTicket===parserMenuSequence && (!context || Lampa.Activity.active()===context) && (!Lampa.Controller || typeof Lampa.Controller.enabled!=='function' || Lampa.Controller.enabled().name==='settings_component');}
+function same(){return !externalParserActive()&& waitTicket===parserMenuSequence &&(!context || Lampa.Activity.active()===context)&&(!Lampa.Controller || typeof Lampa.Controller.enabled!=='function' || Lampa.Controller.enabled().name==='settings_component');}
 if(a.value==='check'||a.value==='auto'){
 verifyActiveParserServer(function(ok){
 if(!same())return;
@@ -6962,14 +7034,14 @@ if(problem&&!external)libraryNotice(problem);
 var MERGED_MODE_KEY='crabserver_merge_sources_test',
 mergedTicket=0,
 mergedWrapper=null;
-  function smartRequested() {
-return String(Lampa.Storage.get(MERGED_MODE_KEY,false))=== 'true';
+function smartRequested(){
+return String(Lampa.Storage.get(MERGED_MODE_KEY,false))==='true';
 }
-  function mergeEnabled() {
-return !externalParserActive()&& smartRequested()&& freshBandwidth()> 0;
+function mergeEnabled(){
+return !externalParserActive()&&smartRequested()&&freshBandwidth()>0;
 }
-  function normalizedInfoHash(value) {
-var hash=String(value || '').trim();
+function normalizedInfoHash(value){
+var hash=String(value||'').trim();
 if(/^[a-f0-9]{40}$/i.test(hash))return hash.toLowerCase();
 if(!/^[A-Z2-7]{32}$/i.test(hash))return '';
 var abc='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567',
@@ -6977,20 +7049,20 @@ bits=0,
 acc=0,
 hex='';
 hash=hash.toUpperCase();
-for(var i=0;i < hash.length;i++){
+for(var i=0;i<hash.length;i++){
 acc=acc << 5 | abc.indexOf(hash[i]);
 bits += 5;
-if(bits >= 8){
+if(bits>=8){
 bits -= 8;
 hex +=('0' +(acc >> bits & 255).toString(16)).slice(-2);
 }
 }
-return hex.length === 40 ? hex : '';
+return hex.length===40?hex:'';
 }
-  function resultIdentity(row) {
-var direct=normalizedInfoHash(row.InfoHash || row.Infohash);
+function resultIdentity(row){
+var direct=normalizedInfoHash(row.InfoHash||row.Infohash);
 if(direct)return 'btih:' + direct;
-var magnet=String(row.MagnetUri || row.Magnet || '');
+var magnet=String(row.MagnetUri||row.Magnet||'');
 var match=magnet.match(/[?&]xt=([^&]+)/i),
 value='';
 if(match){
@@ -7002,19 +7074,19 @@ if(/^urn:btih:/i.test(value)){
 var hash=normalizedInfoHash(value.slice(9));
 if(hash)return 'btih:' + hash;
 }
-var link=String(row.downloadUrl || row.Link || '');
-return /^https?:\/\//i.test(link)&& link.length <= 2048 ? 'url:' + link : '';
+var link=String(row.downloadUrl||row.Link||'');
+return /^https?:\/\//i.test(link)&&link.length<=2048?'url:' + link:'';
 }
-  function mergeMetadata(groups) {
+function mergeMetadata(groups){
 var seen=Object.create(null),
 result=[];
 groups.forEach(function(group){
 if(!Array.isArray(group))return;
 group.forEach(function(row){
-if(!row || typeof row.Title !== 'string' || !row.Title.trim())return;
+if(!row||typeof row.Title!=='string'||!row.Title.trim())return;
 var id=resultIdentity(row),
-index=id && Object.prototype.hasOwnProperty.call(seen,id)? seen[id] : -1;
-if(index < 0){
+index=id&&Object.prototype.hasOwnProperty.call(seen,id)?seen[id]:-1;
+if(index<0){
 if(id)seen[id]=result.length;
 result.push(row);
 return;
@@ -7023,41 +7095,41 @@ var current=result[index],
 nextSeeds=Number(row.Seeders),
 oldSeeds=Number(current.Seeders);
 // Keep one coherent observation. Never add peer counts or mix metadata.
-if(isFinite(nextSeeds)&&(!isFinite(oldSeeds)|| nextSeeds > oldSeeds))result[index]=row;
+if(isFinite(nextSeeds)&&(!isFinite(oldSeeds)||nextSeeds>oldSeeds))result[index]=row;
 });
 });
 return result;
 }
-  function collectMetadata(profiles, request, onComplete, timeout) {
+function collectMetadata(profiles,request,onComplete,timeout){
 var groups=[],
 pending=profiles.length,
 good=0,
 finished=false;
-  function finish() {
+function finish(){
 if(finished)return;
 finished=true;
 clearTimeout(timer);
 onComplete({
-Results: mergeMetadata(groups),
-sources: good,
-total: profiles.length
+Results:mergeMetadata(groups),
+sources:good,
+total:profiles.length
 });
 }
-var timer=setTimeout(finish,timeout || 4500);
+var timer=setTimeout(finish,timeout||4500);
 if(!pending){
 finish();
 return;
 }
 profiles.forEach(function(profile,index){
 var settled=false;
-  function settle(data) {
-if(settled || finished)return;
+function settle(data){
+if(settled||finished)return;
 settled=true;
-if(data && Array.isArray(data.Results)){
+if(data&&Array.isArray(data.Results)){
 groups[index]=data.Results;
 good++;
 }
-if(--pending === 0)finish();
+if(--pending===0)finish();
 }
 try{
 request(profile,index,settle,function(){
@@ -7068,19 +7140,19 @@ settle(null);
 }
 });
 }
-  function installMergedAdapter() {
+function installMergedAdapter(){
 if(externalParserActive())return false;
 var parser=Lampa.Parser;
-if(!parser || typeof parser.get !== 'function' || typeof parser.jackett !== 'function')return false;
-if(mergedWrapper && parser.get === mergedWrapper)return true;
+if(!parser||typeof parser.get!=='function'||typeof parser.jackett!=='function')return false;
+if(mergedWrapper&&parser.get===mergedWrapper)return true;
 var nativeGet=parser.get;
 var wrapper=function(params,done,fail){
-var active=Lampa.Activity && Lampa.Activity.active && Lampa.Activity.active();
-if(!params || !params.crabserver_local_parser || !params.crabserver_merged || !active || active.component !== 'torrents' || !active.crabserver_merged || !mergeEnabled())return nativeGet.apply(this,arguments);
+var active=Lampa.Activity&&Lampa.Activity.active&&Lampa.Activity.active();
+if(!params||!params.crabserver_local_parser||!params.crabserver_merged||!active||active.component!=='torrents'||!active.crabserver_merged||!mergeEnabled())return nativeGet.apply(this,arguments);
 var ticket=++mergedTicket,
 profiles=userParserProfiles();
-  function relevant() {
-return ticket === mergedTicket && Lampa.Activity.active()=== active && active.crabserver_merged && mergeEnabled();
+function relevant(){
+return ticket===mergedTicket&&Lampa.Activity.active()===active&&active.crabserver_merged&&mergeEnabled();
 }
 collectMetadata(profiles,function(profile,index,ok,error){
 if(!approvedProfile(profile)){
@@ -7097,37 +7169,37 @@ ok(data);
 },function(result){
 if(!relevant())return;
 if(!result.sources){
-if(typeof fail === 'function')fail('Объединённый поиск недоступен. Выберите обычный парсер.');
+if(typeof fail==='function')fail('Объединённый поиск недоступен. Выберите обычный парсер.');
 return;
 }
 libraryNotice('Источники: ' + result.sources + ' из ' + result.total + ' · без дублей: ' + result.Results.length);
-if(typeof done === 'function')done({
-Results: result.Results
+if(typeof done==='function')done({
+Results:result.Results
 });
 },4500);
 };
 try{
 parser.get=wrapper;
-if(parser.get !== wrapper)return false;
+if(parser.get!==wrapper)return false;
 mergedWrapper=wrapper;
 return true;
 }catch(ignore){
 return false;
 }
 }
-  function refreshParserMode(card, merged) {
+function refreshParserMode(card,merged){
 if(card)card.crabserver_merged=!!merged;
-if(Lampa.Activity && typeof Lampa.Activity.refresh === 'function')Lampa.Activity.refresh();
+if(Lampa.Activity&&typeof Lampa.Activity.refresh==='function')Lampa.Activity.refresh();
 }
-  function nativeRoute(movie, profile, merged, manual, clearManual) {
-if(!movie || !requireInternalClient())return;
+function nativeRoute(movie,profile,merged,manual,clearManual){
+if(!movie||!requireInternalClient())return;
 if(externalParserActive()){libraryNotice(externalParserMessage());return;}
-var title=String(movie.title || movie.name || ''),
-original=String(movie.original_title || movie.original_name || title);
-if(!title && !original)return;
+var title=String(movie.title||movie.name||''),
+original=String(movie.original_title||movie.original_name||title);
+if(!title&&!original)return;
 if(merged){
-if(!mergeEnabled()|| !userParserProfiles().length || !installMergedAdapter())return;
-}else if(!(manual ? parserSelectManual(profile): parserSelect(profile)))return;
+if(!mergeEnabled()||!userParserProfiles().length||!installMergedAdapter())return;
+}else if(!(manual?parserSelectManual(profile):parserSelect(profile)))return;
 if(clearManual)clearParserManual();
 var info={};
 Object.keys(movie).forEach(function(k){
@@ -7138,117 +7210,119 @@ info.original_title=original;
 if(!Array.isArray(info.genres))info.genres=[];
 // Open Lampa's own torrent screen, which uses the active user-configured server profile.
 Lampa.Activity.push({
-url: '',
-title: merged ? 'CrabServer · общий список' : 'CrabServer · раздачи',
-component: 'torrents',
-search: original || title,
-search_one: title || original,
-search_two: original || title,
-movie: info,
-page: 1,
-crabserver_local_parser: true,
-crabserver_merged: !!merged
+url:'',
+title:merged?'CrabServer · общий список':'CrabServer · раздачи',
+component:'torrents',
+search:original||title,
+search_one:title||original,
+search_two:original||title,
+movie:info,
+page:1,
+crabserver_local_parser:true,
+crabserver_merged:!!merged
 });
 }
-  function parserMenu(movie, card, fromList, presenceChecked) {
-if(!Lampa.Select || typeof Lampa.Select.show !== 'function' || !requireInternalClient())return;
+function parserMenu(movie,card,fromList,presenceChecked){
+if(!Lampa.Select||typeof Lampa.Select.show!=='function'||!requireInternalClient())return;
 var external=externalParserActive();
-if(!external && !fromList && !presenceChecked && libraryPresenceScope()){
+if(!external&&!fromList&&!presenceChecked&&libraryPresenceScope()){
 var requestTicket=++parserMenuSequence;
 refreshLibraryPresence().then(function(){
-if(requestTicket===parserMenuSequence &&(!card || Lampa.Activity.active()===card)&&
+if(requestTicket===parserMenuSequence&&(!card||Lampa.Activity.active()===card)&&
 !(window.document&&window.document.hidden)&&
 !(Lampa.Player&&Lampa.Player.opened&&Lampa.Player.opened()))parserMenu(movie,card,false,true);
 });
 return;
 }
 var profiles=external?[]:visibleParserProfiles(),items=external?externalParserRows():parserRows(profiles),ticket=++parserMenuSequence,epoch=parserExternalEpoch;
-if(mergeEnabled()&& userParserProfiles().length && installMergedAdapter())items.unshift({
-title: 'Все мои парсеры',
-subtitle: 'Объединённый список разрешённых источников',
-value: 'merged'
+if(mergeEnabled()&&userParserProfiles().length&&installMergedAdapter())items.unshift({
+title:'Все мои парсеры',
+subtitle:'Объединённый список разрешённых источников',
+value:'merged'
 });
 if(userParserProfiles().length)items.unshift({
-title: 'Проверить доступность',
-subtitle: 'Обновить статус личных адресов без поиска фильма',
-value: 'check'
+title:'Проверить доступность',
+subtitle:'Обновить статус личных адресов без поиска фильма',
+value:'check'
 });
 if(userParserProfiles().length)items.unshift({
-title: 'Автовыбор парсера',
-subtitle: 'Проверить сохранённые адреса без API-ключей и выбрать быстрый доступный Jackett',
-value: 'auto'
+title:'Автовыбор парсера',
+subtitle:'Проверить сохранённые адреса без API-ключей и выбрать быстрый доступный Jackett',
+value:'auto'
 });
-if(!fromList && libraryPresenceKnown())items.push({
-title: 'Моя библиотека CrabServer',
-subtitle: 'Уже добавленные файлы',
-value: 'library'
+if(!fromList&&libraryPresenceKnown())items.push({
+title:'Моя библиотека CrabServer',
+subtitle:'Уже добавленные файлы',
+value:'library'
 });
+if(parserOfferEligible())items.push(parserOfferRow());
 var blocked=parserProblem();
 if(!external)items.push({
-title: blocked ? 'Парсер недоступен' : 'Настроить свой парсер',
-subtitle: blocked || 'Настройки Lampa → Парсер. Добавьте собственный Jackett или адрес в настройках CrabServer.',
-value: 'help'
+title:blocked?'Парсер недоступен':'Настроить свой парсер',
+subtitle:blocked||'Настройки Lampa → Парсер. Добавьте собственный Jackett или адрес в настройках CrabServer.',
+value:'help'
 });
-  function back() {
+function back(){
 if(ticket===parserMenuSequence)parserMenuSequence++;
-if(Lampa.Controller && Lampa.Controller.toggle)Lampa.Controller.toggle('content');
+if(Lampa.Controller&&Lampa.Controller.toggle)Lampa.Controller.toggle('content');
 }
 Lampa.Select.show({
-title: 'Смотреть через CrabServer — парсер',
-items: items,
-onDraw: parserMenuCompactDraw,
-onBack: back,
-onSelect: function(a){
+title:'Смотреть через CrabServer — парсер',
+items:items,
+onDraw:parserMenuCompactDraw,
+onBack:back,
+onSelect:function(a){
 externalParserActive();
 if(ticket!==parserMenuSequence){if(epoch!==parserExternalEpoch){back();libraryNotice(parserProblem()||'Откройте список парсеров заново.');}return;}
 if(!a||a.value==='external_info'||external&&a.value!=='native_parser'&&a.value!=='library')return;
 if(a.value==='native_parser'){back();if(external&&!openNativeParserSettings())libraryNotice('Настройки Lampa → Парсер');return;}
-if(a.value === 'help'){
+if(a.value==='offer'){back();toggleAutoParser(true,function(){if(Lampa.Controller&&Lampa.Controller.toggle)Lampa.Controller.toggle('content');});return;}
+if(a.value==='help'){
 back();
-libraryNotice(parserProblem()|| 'Откройте настройки CrabServer и добавьте адреса разрешённых парсеров');
+libraryNotice(parserProblem()||'Откройте настройки CrabServer и добавьте адреса разрешённых парсеров');
 return;
 }
-if(a.value === 'library'){
+if(a.value==='library'){
 back();
 openLibrary(card);
 return;
 }
-if(a.value === 'merged'){
+if(a.value==='merged'){
 back();
 var generation=parserAutoRevision;
 openLibrary(card,function(){
 if(externalParserActive()||generation!==parserAutoRevision)return;
 if(fromList){
-if(requireInternalClient()&& installMergedAdapter())refreshParserMode(card,true);
+if(requireInternalClient()&&installMergedAdapter())refreshParserMode(card,true);
 }else nativeRoute(movie,null,true);
 });
 return;
 }
-if(a.value === 'check'){
+if(a.value==='check'){
 back();
 var waitTicket=parserMenuSequence;
 openLibrary(card,function(){
 if(waitTicket!==parserMenuSequence)return;
-checkPersonalParsers(userParserProfiles(),function(){if(waitTicket===parserMenuSequence && Lampa.Activity.active()===card)parserMenu(movie,card,fromList);});
+checkPersonalParsers(userParserProfiles(),function(){if(waitTicket===parserMenuSequence&&Lampa.Activity.active()===card)parserMenu(movie,card,fromList);});
 });
 return;
 }
-if(a.value === 'auto'){
+if(a.value==='auto'){
 back();
 var generation=parserAutoRevision;
 openLibrary(card,function(){
 if(externalParserActive()||generation!==parserAutoRevision)return;
 autoParser(function(p){
-if(Lampa.Activity.active()!== card)return;
+if(Lampa.Activity.active()!==card)return;
 if(fromList){
-if(requireInternalClient()&& parserSelect(p)){clearParserManual();refreshParserMode(card,false);}
+if(requireInternalClient()&&parserSelect(p)){clearParserManual();refreshParserMode(card,false);}
 }else nativeRoute(movie,p,false,false,true);
 },null,true);
 });
 return;
 }
 var p=profiles[Number(a.value)];
-if(!p || !approvedProfile(p)){
+if(!p||!approvedProfile(p)){
 back();
 if(parserProblem())libraryNotice(parserProblem());
 return;
@@ -7258,7 +7332,7 @@ var generation=parserAutoRevision;
 openLibrary(card,function(){
 if(externalParserActive()||generation!==parserAutoRevision||!approvedProfile(p))return;
 if(fromList){
-if(requireInternalClient()&& parserSelectManual(p))refreshParserMode(card,false);
+if(requireInternalClient()&&parserSelectManual(p))refreshParserMode(card,false);
 }else nativeRoute(movie,p,false,true);
 });
 }
@@ -7267,7 +7341,7 @@ if(requireInternalClient()&& parserSelectManual(p))refreshParserMode(card,false)
 // Explicit card action starts a bounded availability check only for user-configured addresses.
 // Manual switching remains in the list. Never select a provider not configured by the user.
 var directTicket=0;
-  function openDirectCard(movie, card) {
+function openDirectCard(movie,card){
 if(externalParserActive()){openDirectCardSelected(movie,card);return;}
 if(!smartServerRequested()){openDirectCardSelected(movie,card);return;}
 if(!requireInternalClient())return;
@@ -7279,20 +7353,20 @@ smartServerRun(activity,function(reason){
 // A skipped check (e.g. status scan busy, no bridge) must not suppress
 // the original card action. Suppress only stale/playing/hidden contexts.
 try{
-if(reason!=='playback' && reason!=='hidden' && ticket===smartServerCardTicket && Lampa.Activity.active()===activity &&
+if(reason!=='playback'&&reason!=='hidden'&&ticket===smartServerCardTicket&&Lampa.Activity.active()===activity&&
 !(window.document&&window.document.hidden)&&
 !(Lampa.Player&&Lampa.Player.opened&&Lampa.Player.opened()))openDirectCardSelected(movie,card);
 }catch(ignore){}
 });
 }
-  function openDirectCardSelected(movie, card) {
+function openDirectCardSelected(movie,card){
 if(!requireInternalClient())return;
 if(externalParserActive()){parserMenu(movie,card,false);return;}
 var ticket=++directTicket;
-  function stillActive() {
-return !externalParserActive()&& ticket === directTicket &&(!card || Lampa.Activity.active()=== card)&& internalClientEnabled();
+function stillActive(){
+return !externalParserActive()&&ticket===directTicket&&(!card||Lampa.Activity.active()===card)&&internalClientEnabled();
 }
-  function fallback() {
+function fallback(){
 if(stillActive())parserMenu(movie,card,false);
 }
 openLibrary(card,function(){
@@ -7300,7 +7374,7 @@ if(!stillActive())return;
 var manual=selectedManualParser();
 if(manual){nativeRoute(movie,manual);return;}
 if(parserAutoHold){fallback();return;}
-if(mergeEnabled()&& userParserProfiles().length){
+if(mergeEnabled()&&userParserProfiles().length){
 if(installMergedAdapter()){
 nativeRoute(movie,null,true);
 return;
@@ -7309,57 +7383,57 @@ libraryNotice('Объединённый поиск: эта версия Lampa н
 }
 if(userParserProfiles().length){
 autoParser(function(p){
-if(stillActive()&& approvedProfile(p))nativeRoute(movie,p);
+if(stillActive()&&approvedProfile(p))nativeRoute(movie,p);
 },fallback);
 }else{
-var slot=String(readParser('parser_use_link','one')|| 'one'),
+var slot=String(readParser('parser_use_link','one')||'one'),
 profiles=parserProfiles();
 var current=profiles.filter(function(p){
-return !p.custom && p.slot === slot;
-})[0] || profiles[0];
-if(current && approvedProfile(current))nativeRoute(movie,current);else fallback();
+return !p.custom&&p.slot===slot;
+})[0]||profiles[0];
+if(current&&approvedProfile(current))nativeRoute(movie,current);else fallback();
 }
 });
 }
-  function addLibraryButton(e) {
-if(!e || e.type !== 'complite' || !libraryEnabled()|| !libraryCapable())return;
-var root=e.body || e.object && e.object.activity && e.object.activity.render && e.object.activity.render();
-if(!root || typeof root.find !== 'function' || typeof window.$ !== 'function')return;
+function addLibraryButton(e){
+if(!e||e.type!=='complite'||!libraryEnabled()||!libraryCapable())return;
+var root=e.body||e.object&&e.object.activity&&e.object.activity.render&&e.object.activity.render();
+if(!root||typeof root.find!=='function'||typeof window.$!=='function')return;
 if(root.find('.view--crabserver-library').length)return;
 var container=root.find('.full-start-new__buttons').first();
 if(!container.length)container=root.find('.full-start__buttons').first();
 if(!container.length)return;
 var button=window.$('<div class="full-start__button selector view--crabserver-library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v14H4z"/><path d="m10 9 5 3-5 3z"/></svg><span>Смотреть через CrabServer</span></div>');
 button.on('hover:enter',function(){
-var card=Lampa.Activity && typeof Lampa.Activity.active === 'function' ? Lampa.Activity.active(): null;
-var movie=e.data && e.data.movie;
-if(movie && Lampa.Select && typeof Lampa.Select.show === 'function')openDirectCard(movie,card);else openLibrary(card);
+var card=Lampa.Activity&&typeof Lampa.Activity.active==='function'?Lampa.Activity.active():null;
+var movie=e.data&&e.data.movie;
+if(movie&&Lampa.Select&&typeof Lampa.Select.show==='function')openDirectCard(movie,card);else openLibrary(card);
 });
 container.prepend(button);
 }
 var filterRevision=0;
-  function addParserSwitcher(e) {
-if(!e || e.component !== 'torrents' || e.type !== 'start' && e.type !== 'init')return;
-var active=Lampa.Activity && Lampa.Activity.active && Lampa.Activity.active();
-if(!active || !active.crabserver_local_parser)return;
+function addParserSwitcher(e){
+if(!e||e.component!=='torrents'||e.type!=='start'&&e.type!=='init')return;
+var active=Lampa.Activity&&Lampa.Activity.active&&Lampa.Activity.active();
+if(!active||!active.crabserver_local_parser)return;
 var ticket=++filterRevision,
 tries=0;
-  function render() {
-if(ticket !== filterRevision || Lampa.Activity.active()!== active || ++tries > 20)return;
-var root=active.activity && active.activity.render && active.activity.render();
-var filter=root && root.find && root.find('.torrent-filter').first();
-if(!filter || !filter.length){
+function render(){
+if(ticket!==filterRevision||Lampa.Activity.active()!==active||++tries>20)return;
+var root=active.activity&&active.activity.render&&active.activity.render();
+var filter=root&&root.find&&root.find('.torrent-filter').first();
+if(!filter||!filter.length){
 setTimeout(render,250);
 return;
 }
 if(filter.find('.crab-local-parser-switch').length)return;
-if(typeof window.$ !== 'function')return;
+if(typeof window.$!=='function')return;
 var slot=String(readParser('parser_use_link','one'));
 var activeUrl=userParserUrl(readParser(nativeSlot(slot).url,''));
 var custom=userParserProfiles().filter(function(p){
-return p.url === activeUrl;
+return p.url===activeUrl;
 })[0];
-var label=externalParserActive()?'Внешний парсер':active.crabserver_merged ? 'Все мои парсеры' : custom ? custom.name : slot === 'two' ? 'Jackett 2' : 'Jackett 1';
+var label=externalParserActive()?'Внешний парсер':active.crabserver_merged?'Все мои парсеры':custom?custom.name:slot==='two'?'Jackett 2':'Jackett 1';
 var btn=window.$('<div class="simple-button simple-button--filter selector crab-local-parser-switch">Парсер: ' + label + '</div>');
 btn.on('hover:enter',function(){
 parserMenu(active.movie,active,true);
@@ -7374,52 +7448,52 @@ render();
 // Mark the existing resolution chip, not HDR, audio, subtitles or the whole row.
 // The numeric badges are independent signals, not measured download speeds.
 // Reference bands: <=50 red, 200 amber, >=1000 green; invert for peers.
-  function releaseCountColor(value, descending) {
-var count=String(value || '').trim().replace(/[\s\u00a0\u202f]/g,'');
+function releaseCountColor(value,descending){
+var count=String(value||'').trim().replace(/[\s\u00a0\u202f]/g,'');
 if(!/^\d+$/.test(count))return '';
 var n=Number(count);
-var fraction=n <= 50 ? 0 : n < 200 ? 0.5 *(n - 50)/ 150 : 0.5 + 0.5 * Math.min(1,(n - 200)/ 800);
+var fraction=n<=50?0:n<200?0.5 *(n - 50)/ 150:0.5 + 0.5 * Math.min(1,(n - 200)/ 800);
 if(descending)fraction=1 - fraction;
 var red=[255,119,124],
 amber=[255,206,120],
 green=[101,232,161];
-var a=fraction < 0.5 ? red : amber,
-b=fraction < 0.5 ? amber : green;
-var t=fraction < 0.5 ? fraction * 2 :(fraction - 0.5)* 2;
+var a=fraction<0.5?red:amber,
+b=fraction<0.5?amber:green;
+var t=fraction<0.5?fraction * 2:(fraction - 0.5)* 2;
 return 'rgb(' + a.map(function(c,i){
-return Math.round(c +(b[i] - c)* t);
+return Math.round(c +(b[i]- c)* t);
 }).join(', ')+ ')';
 }
-  function paintReleaseCount(row, selector, descending) {
+function paintReleaseCount(row,selector,descending){
 if(!row.querySelector)return;
 var badge=row.querySelector(selector);
-if(!badge || !badge.style)return;
+if(!badge||!badge.style)return;
 var color=releaseCountColor(badge.textContent,descending);
 if(!color)return;
-if(badge.parentElement && badge.parentElement.style)badge.parentElement.style.setProperty('color',color,'important');
+if(badge.parentElement&&badge.parentElement.style)badge.parentElement.style.setProperty('color',color,'important');
 badge.style.setProperty('background-color',color,'important');
 badge.style.setProperty('color','#201c19','important');
 }
-  function releaseSizeColor(bytes) {
+function releaseSizeColor(bytes){
 var n=Number(bytes);
-if(!isFinite(n)|| n <= 0)return '';
+if(!isFinite(n)||n<=0)return '';
 var gib=n / 1073741824;
-var fraction=gib <= 3 ? 0 : gib < 12 ? 0.5 *(gib - 3)/ 9 : 0.5 + 0.5 * Math.min(1,(gib - 12)/ 28);
+var fraction=gib<=3?0:gib<12?0.5 *(gib - 3)/ 9:0.5 + 0.5 * Math.min(1,(gib - 12)/ 28);
 var green=[101,232,161],
 amber=[255,206,120],
 red=[255,119,124];
-var a=fraction < 0.5 ? green : amber,
-b=fraction < 0.5 ? amber : red;
-var t=fraction < 0.5 ? fraction * 2 :(fraction - 0.5)* 2;
+var a=fraction<0.5?green:amber,
+b=fraction<0.5?amber:red;
+var t=fraction<0.5?fraction * 2:(fraction - 0.5)* 2;
 return 'rgb(' + a.map(function(c,i){
-return Math.round(c +(b[i] - c)* t);
+return Math.round(c +(b[i]- c)* t);
 }).join(', ')+ ')';
 }
-  function paintReleaseSize(row, data) {
-if(!row.querySelector || !data)return;
+function paintReleaseSize(row,data){
+if(!row.querySelector||!data)return;
 var badge=row.querySelector('.torrent-item__size'),
 color=releaseSizeColor(data.Size);
-if(!badge || !badge.style || !color)return;
+if(!badge||!badge.style||!color)return;
 badge.style.setProperty('background-color',color,'important');
 badge.style.setProperty('color','#201c19','important');
 }
@@ -7432,38 +7506,38 @@ var SPEED_BYTES=6000000,
 SPEED_DAY=86400000,
 speedTestRunning=false,
 speedRow=null;
-  function freshBandwidth() {
+function freshBandwidth(){
 var saved=Lampa.Storage.get(SPEED_RESULT_KEY,{});
-var mbps=saved && Number(saved.mbps),
-age=Date.now()- Number(saved && saved.at);
-return isFinite(mbps)&& mbps > 0 && age >= 0 && age < SPEED_DAY ? mbps : 0;
+var mbps=saved&&Number(saved.mbps),
+age=Date.now()- Number(saved&&saved.at);
+return isFinite(mbps)&&mbps>0&&age>=0&&age<SPEED_DAY?mbps:0;
 }
-  function connectionBudget() {
+function connectionBudget(){
 var measured=freshBandwidth();
 if(measured)return measured;
-var c=window.navigator && window.navigator.connection;
-var estimate=c && Number(c.downlink);
-return isFinite(estimate)&& estimate > 0 ? estimate : 0;
+var c=window.navigator&&window.navigator.connection;
+var estimate=c&&Number(c.downlink);
+return isFinite(estimate)&&estimate>0?estimate:0;
 }
-  function measureBandwidthSample(request, clock) {
+function measureBandwidthSample(request,clock){
 var ctrl=new AbortController(),
 start=clock(),
 timer=setTimeout(function(){
 ctrl.abort();
 },8000);
 var url='https://speed.cloudflare.com/__down?bytes=' + SPEED_BYTES;
-  function consume(resp) {
-if(!resp || resp.status !== 200 || resp.redirected || !resp.body || !resp.body.getReader)throw Error('speed test unsupported');
+function consume(resp){
+if(!resp||resp.status!==200||resp.redirected||!resp.body||!resp.body.getReader)throw Error('speed test unsupported');
 var reader=resp.body.getReader(),
 count=0;
-  function read() {
+function read(){
 return reader.read().then(function(part){
 if(part.done){
-if(count !== SPEED_BYTES)throw Error('incomplete sample');
+if(count!==SPEED_BYTES)throw Error('incomplete sample');
 return count;
 }
 count += part.value.byteLength;
-if(count > SPEED_BYTES){
+if(count>SPEED_BYTES){
 ctrl.abort();
 throw Error('oversize sample');
 }
@@ -7474,19 +7548,19 @@ return read();
 }
 return Promise.resolve().then(function(){
 return request(url,{
-method: 'GET',
-mode: 'cors',
-credentials: 'omit',
-cache: 'no-store',
-redirect: 'error',
-referrerPolicy: 'no-referrer',
-signal: ctrl.signal
+method:'GET',
+mode:'cors',
+credentials:'omit',
+cache:'no-store',
+redirect:'error',
+referrerPolicy:'no-referrer',
+signal:ctrl.signal
 });
 }).then(consume).then(function(bytes){
 var ms=clock()- start;
-if(!isFinite(ms)|| ms < 10)throw Error('invalid duration');
+if(!isFinite(ms)||ms<10)throw Error('invalid duration');
 var value=bytes * 8 /(ms * 1000);
-if(!isFinite(value)|| value <= 0 || value > 10000)throw Error('invalid speed');
+if(!isFinite(value)||value<=0||value>10000)throw Error('invalid speed');
 return Math.round(value * 10)/ 10;
 }).then(function(v){
 clearTimeout(timer);
@@ -7496,27 +7570,27 @@ clearTimeout(timer);
 throw err;
 });
 }
-  function runBandwidthTest(manual, enableAfter) {
+function runBandwidthTest(manual,enableAfter){
 if(remoteModeBlocks())return;
-if(speedTestRunning || typeof fetch !== 'function' || typeof AbortController !== 'function')return;
+if(speedTestRunning||typeof fetch!=='function'||typeof AbortController!=='function')return;
 if(!manual){
 if(!smartRequested())return;
 var last=Number(Lampa.Storage.get(SPEED_ATTEMPT_KEY,0));
-if(last > 0 && Date.now()- last < SPEED_DAY)return;
-var active=Lampa.Activity && Lampa.Activity.active && Lampa.Activity.active();
-if(active && active.component !== 'main' && active.component !== 'category')return;
-if(window.document && window.document.hidden)return;
+if(last>0&&Date.now()- last<SPEED_DAY)return;
+var active=Lampa.Activity&&Lampa.Activity.active&&Lampa.Activity.active();
+if(active&&active.component!=='main'&&active.component!=='category')return;
+if(window.document&&window.document.hidden)return;
 }
 speedTestRunning=true;
 Lampa.Storage.set(SPEED_ATTEMPT_KEY,Date.now());
 if(manual)libraryNotice('Измерение скорости…');
 renderBandwidth();
 measureBandwidthSample(fetch,function(){
-return window.performance && window.performance.now ? window.performance.now(): Date.now();
+return window.performance&&window.performance.now?window.performance.now():Date.now();
 }).then(function(value){
 Lampa.Storage.set(SPEED_RESULT_KEY,{
-mbps: value,
-at: Date.now()
+mbps:value,
+at:Date.now()
 });
 if(enableAfter)Lampa.Storage.set(MERGED_MODE_KEY,true);
 if(manual)libraryNotice('Измерено примерно ' + value + ' Мбит/с.');
@@ -7530,34 +7604,34 @@ speedTestRunning=false;
 renderBandwidth();
 });
 }
-  function rankInitialCandidate(entries, speed) {
-if(!isFinite(speed)|| speed <= 0)return null;
+function rankInitialCandidate(entries,speed){
+if(!isFinite(speed)||speed<=0)return null;
 var ceiling=speed * 0.65,
 best=null,
 bestScore=-1;
-for(var i=0;i < entries.length;i++){
-var data=entries[i].data ||{},
+for(var i=0;i<entries.length;i++){
+var data=entries[i].data||{},
 bitrate=Number(data.bitrate),
 seeds=Number(data.Seeders),
 peers=Number(data.Peers);
-if(!isFinite(bitrate)|| bitrate <= 0 || bitrate > ceiling || !isFinite(seeds)|| seeds < 100)continue;
+if(!isFinite(bitrate)||bitrate<=0||bitrate>ceiling||!isFinite(seeds)||seeds<100)continue;
 // Use reported availability only. A healthy band wins over a higher
 // bitrate with a sparse listing; never interpret reported seeds as live peers.
-var band=seeds >= 500 ? 2 : seeds >= 200 ? 1 : 0;
+var band=seeds>=500?2:seeds>=200?1:0;
 var availability=Math.min(1,Math.log(1 + seeds)/ Math.log(1001));
-var balance=isFinite(peers)&& peers >= 0 ? seeds /(seeds + peers + 1): 0.5;
+var balance=isFinite(peers)&&peers>=0?seeds /(seeds + peers + 1):0.5;
 var score=band + 0.70 * availability + 0.20 * balance + 0.10 * bitrate / ceiling;
-if(score > bestScore){
+if(score>bestScore){
 best=entries[i];
 bestScore=score;
 }
 }
 return best;
 }
-  function markInitialRecommendation(row) {
-if(!row || !row.querySelector || !row.ownerDocument || !row.ownerDocument.createElement || row.querySelector('.crabserver-recommended'))return;
-var bitrate=row.querySelector('.torrent-item__bitrate')|| row.querySelector('.bitrate');
-if(!bitrate || !bitrate.parentNode)return;
+function markInitialRecommendation(row){
+if(!row||!row.querySelector||!row.ownerDocument||!row.ownerDocument.createElement||row.querySelector('.crabserver-recommended'))return;
+var bitrate=row.querySelector('.torrent-item__bitrate')||row.querySelector('.bitrate');
+if(!bitrate||!bitrate.parentNode)return;
 var badge=row.ownerDocument.createElement('span');
 badge.className='crabserver-recommended';
 badge.textContent='РЕКОМЕНДУЕМ';
@@ -7571,19 +7645,19 @@ badge.style.whiteSpace='nowrap';
 bitrate.parentNode.insertBefore(badge,bitrate);
 }
 var initialFocus=null;
-  function queueInitialFocus(active, row, data) {
-if(!active || !active.crabserver_merged || !mergeEnabled()|| !row || !data || !row.ownerDocument)return;
-if(!initialFocus || initialFocus.active !== active){
-if(initialFocus && initialFocus.finish)initialFocus.finish();
+function queueInitialFocus(active,row,data){
+if(!active||!active.crabserver_merged||!mergeEnabled()||!row||!data||!row.ownerDocument)return;
+if(!initialFocus||initialFocus.active!==active){
+if(initialFocus&&initialFocus.finish)initialFocus.finish();
 var state={
-active: active,
-entries: [],
-done: false,
-interacted: false,
-timer: null
+active:active,
+entries:[],
+done:false,
+interacted:false,
+timer:null
 };
 var doc=row.ownerDocument;
-  function interaction() {
+function interaction(){
 state.interacted=true;
 state.finish();
 }
@@ -7599,18 +7673,18 @@ doc.addEventListener('pointerdown',interaction,true);
 // Rendering can precede activation of the content controller, especially
 // on slower TVs. Retry only within a bounded initial window.
 var deadline=Date.now()+ 2000;
-  function attempt() {
+function attempt(){
 if(state.done)return;
-if(state.interacted || Lampa.Activity.active()!== active || !active.crabserver_merged || !mergeEnabled()){
+if(state.interacted||Lampa.Activity.active()!==active||!active.crabserver_merged||!mergeEnabled()){
 state.finish();
 return;
 }
 var ctrl=Lampa.Controller,
-enabled=ctrl && typeof ctrl.enabled === 'function' && ctrl.enabled();
-var root=element(active.activity && active.activity.render && active.activity.render());
-if(enabled && enabled.name === 'content' && root && root.contains && typeof ctrl.collectionFocus === 'function'){
+enabled=ctrl&&typeof ctrl.enabled==='function'&&ctrl.enabled();
+var root=element(active.activity&&active.activity.render&&active.activity.render());
+if(enabled&&enabled.name==='content'&&root&&root.contains&&typeof ctrl.collectionFocus==='function'){
 var best=rankInitialCandidate(state.entries.filter(function(entry){
-return root.contains(entry.row)&& entry.row.offsetParent !== null;
+return root.contains(entry.row)&&entry.row.offsetParent!==null;
 }),connectionBudget());
 if(best){
 state.finish();
@@ -7619,7 +7693,7 @@ markInitialRecommendation(best.row);
 return;
 }
 }
-if(Date.now()>= deadline){
+if(Date.now()>=deadline){
 state.finish();
 return;
 }
@@ -7628,24 +7702,24 @@ state.timer=setTimeout(attempt,150);
 state.timer=setTimeout(attempt,450);
 }
 if(!initialFocus.done)initialFocus.entries.push({
-row: row,
-data: data
+row:row,
+data:data
 });
 }
-  function speedGuide(value) {
-return 'Минимум: 10 Мбит/с  ·  Ваша скорость: ' +(value > 0 ? value + ' Мбит/с' : '—')+ '  ·  Рекомендуемая: 50 Мбит/с';
+function speedGuide(value){
+return 'Минимум: 10 Мбит/с  ·  Ваша скорость: ' +(value>0?value + ' Мбит/с':'—')+ '  ·  Рекомендуемая: 50 Мбит/с';
 }
-  function renderBandwidth() {
-if(!speedRow || !speedRow.querySelector)return;
+function renderBandwidth(){
+if(!speedRow||!speedRow.querySelector)return;
 var name=speedRow.querySelector('.settings-param__name'),
 description=speedRow.querySelector('.settings-param__descr');
 var saved=Lampa.Storage.get(SPEED_RESULT_KEY,{}),
-v=Number(saved && saved.mbps);
-if(name)name.textContent='Умный поиск раздач · ' +(speedTestRunning ? 'замер…' : mergeEnabled()? 'Да' : smartRequested()? 'ожидает замера' : 'Нет');
-if(description)description.textContent='Рекомендует подходящий вариант по измеренной скорости интернета. ' + speedGuide(isFinite(v)&& v > 0 ? v : 0)+(v > 0 && !freshBandwidth()? ' · замер устарел' : '');
-if(speedRow.style)speedRow.style.opacity=speedTestRunning ? '.6' : '';
+v=Number(saved&&saved.mbps);
+if(name)name.textContent='Умный поиск раздач · ' +(speedTestRunning?'замер…':mergeEnabled()?'Да':smartRequested()?'ожидает замера':'Нет');
+if(description)description.textContent='Рекомендует подходящий вариант по измеренной скорости интернета. ' + speedGuide(isFinite(v)&&v>0?v:0)+(v>0&&!freshBandwidth()?' · замер устарел':'');
+if(speedRow.style)speedRow.style.opacity=speedTestRunning?'.6':'';
 }
-  function toggleSmartSearch() {
+function toggleSmartSearch(){
 if(speedTestRunning)return;
 if(smartRequested()){
 Lampa.Storage.set(MERGED_MODE_KEY,false);
@@ -7654,29 +7728,29 @@ return;
 }
 runBandwidthTest(true,true);
 }
-  function renameLibraryAction(event) {
-if(!event || event.type !== 'onlong' || !Array.isArray(event.menu))return;
-var active=Lampa.Activity && Lampa.Activity.active && Lampa.Activity.active();
-if(!active || active.component !== 'torrents' || !active.crabserver_local_parser)return;
+function renameLibraryAction(event){
+if(!event||event.type!=='onlong'||!Array.isArray(event.menu))return;
+var active=Lampa.Activity&&Lampa.Activity.active&&Lampa.Activity.active();
+if(!active||active.component!=='torrents'||!active.crabserver_local_parser)return;
 event.menu.forEach(function(action){
-if(action && action.tomy === true)action.title='Добавить в мою библиотеку CrabServer';
+if(action&&action.tomy===true)action.title='Добавить в мою библиотеку CrabServer';
 });
 }
-  function highlightReleaseQuality(event) {
-if(!event || event.type !== 'render')return;
-var active=Lampa.Activity && Lampa.Activity.active && Lampa.Activity.active();
-if(!active || active.component !== 'torrents' || !active.crabserver_local_parser)return;
+function highlightReleaseQuality(event){
+if(!event||event.type!=='render')return;
+var active=Lampa.Activity&&Lampa.Activity.active&&Lampa.Activity.active();
+if(!active||active.component!=='torrents'||!active.crabserver_local_parser)return;
 var row=element(event.item);
-if(!row || !row.querySelectorAll)return;
+if(!row||!row.querySelectorAll)return;
 paintReleaseCount(row,'.torrent-item__seeds span',false);
 paintReleaseCount(row,'.torrent-item__grabs span',true);
 paintReleaseSize(row,event.element);
 queueInitialFocus(active,row,event.element);
 var chips=row.querySelectorAll('.torrent-item__ffprobe .m-resolution');
-for(var i=0;i < chips.length;i++){
+for(var i=0;i<chips.length;i++){
 var chip=chips[i],
-label=String(chip.textContent || '').trim();
-if(!/^(?:8K|4K|2K|UHD|FHD|HD|SD|LD|4320p|2160p|1440p|1080p|720p|480p|360p)$/i.test(label)|| !chip.style)continue;
+label=String(chip.textContent||'').trim();
+if(!/^(?:8K|4K|2K|UHD|FHD|HD|SD|LD|4320p|2160p|1440p|1080p|720p|480p|360p)$/i.test(label)||!chip.style)continue;
 chip.style.setProperty('background-color','#75e8a4','important');
 chip.style.setProperty('color','#092619','important');
 chip.style.setProperty('border-color','#75e8a4','important');
@@ -7684,13 +7758,13 @@ chip.style.setProperty('border-color','#75e8a4','important');
 }
 // Single native file chooser only; preserve native row, size, focus and handlers.
 var oneFileList=null,oneFileRow=null,oneFileModal=null,oneFileStyle=null,ONE_FILE_CLASS='crab-r38-file-dialog';
-  function oneFileReset(){
+function oneFileReset(){
 if(oneFileModal&&oneFileModal.classList)oneFileModal.classList.remove(ONE_FILE_CLASS);
 if(oneFileStyle&&oneFileStyle.parentNode)oneFileStyle.parentNode.removeChild(oneFileStyle);
 oneFileList=oneFileRow=oneFileModal=oneFileStyle=null;
 }
-  function oneFileHas(n,c){return !!(n&&n.classList&&n.classList.contains(c));}
-  function oneFileCompact(e,row,path){
+function oneFileHas(n,c){return !!(n&&n.classList&&n.classList.contains(c));}
+function oneFileCompact(e,row,path){
 var p=e.params,el=e.element,f=p&&p.files,items=e.items,list=row.parentNode;
 if(!Array.isArray(items)||items.length!==1||items[0]!==el||!Array.isArray(f)||f.length!==1||!f[0]||f[0].path!==path||el.id==null||f[0].id!==el.id||!isFinite(Number(el.length))||Number(el.length)<=0||p.seasons||p.movie&&p.movie.name||el.episode||!oneFileHas(list,'torrent-files')||!oneFileHas(row,'selector'))return null;
 var file=oneFileHas(row,'torrent-file'),serial=oneFileHas(row,'torrent-serial');
@@ -7700,7 +7774,7 @@ if(!body||!size||!String(size.textContent||'').trim())return null;
 if(list.children.length===1&&list.children[0]===row){oneFileList=list;oneFileRow=row;}
 return body;
 }
-  function oneFileUpdate(e){
+function oneFileUpdate(e){
 var list=oneFileList,row=oneFileRow,root=e&&element(e.html),updated=e&&element(e.new_html);
 oneFileReset();
 if(!list||list!==updated||!oneFileHas(root,'modal')||!oneFileHas(root,'modal--large')||oneFileHas(root,ONE_FILE_CLASS)||!root.contains(list)||list.children.length!==1||list.children[0]!==row)return;
@@ -7711,13 +7785,13 @@ var style=doc.createElement('style');style.id=ONE_FILE_CLASS;
 style.textContent='@media(min-width:481px){.modal.'+ONE_FILE_CLASS+'>.modal__content{width:86%;max-width:48em;box-sizing:border-box;height:auto;min-height:0}}@media(min-width:481px) and (max-width:900px){.modal.'+ONE_FILE_CLASS+'>.modal__content{width:98%}}';
 doc.head.appendChild(style);oneFileList=list;oneFileRow=row;oneFileStyle=style;oneFileModal=root;root.classList.add(ONE_FILE_CLASS);
 }
-  function localMediaInfo(event) {
-if(String(Lampa.Storage.get('crabserver_local_mediainfo',true))=== 'false' || !event || event.type !== 'render' || !event.element || !event.item)return;
+function localMediaInfo(event){
+if(String(Lampa.Storage.get('crabserver_local_mediainfo',true))==='false'||!event||event.type!=='render'||!event.element||!event.item)return;
 var el=event.element,
-path=el.path || el.path_human || '';
-if(typeof path !== 'string' || !/\.(mkv|mp4|webm|mov|avi|m4v|ts|m2ts|mpeg|mpg|wmv)$/i.test(path))return;
+path=el.path||el.path_human||'';
+if(typeof path!=='string'||!/\.(mkv|mp4|webm|mov|avi|m4v|ts|m2ts|mpeg|mpg|wmv)$/i.test(path))return;
 var row=element(event.item);
-if(!row || !row.querySelector || !row.appendChild || row.querySelector('.crab-local-mediainfo'))return;
+if(!row||!row.querySelector||!row.appendChild||row.querySelector('.crab-local-mediainfo'))return;
 var compact=oneFileCompact(event,row,path);
 var name=(compact?path.split(/[\\\/]/).pop():path).slice(-512).replace(/_/g,' '),
 inferred=[],
@@ -7727,59 +7801,59 @@ hints.forEach(function(pair){
 if(pair[0].test(name))inferred.push(pair[1]);
 });
 if(compact){var res=inferred.filter(function(x){return /^(2160p|1080p|720p)/.test(x);}),codec=inferred.filter(function(x){return /^(HEVC|AVC|AV1)$/.test(x);});inferred=inferred.filter(function(x){return !(res.length>1&&res.indexOf(x)>=0||codec.length>1&&codec.indexOf(x)>=0);});}
-  function number(value, limit) {
+function number(value,limit){
 var n=Number(value);
-return isFinite(n)&& n > 0 && n <= limit ? Math.round(n): 0;
+return isFinite(n)&&n>0&&n<=limit?Math.round(n):0;
 }
-  function word(value) {
-return typeof value === 'string' && /^[a-z0-9][a-z0-9._-]{0,23}$/i.test(value)? value.toUpperCase(): '';
+function word(value){
+return typeof value==='string'&&/^[a-z0-9][a-z0-9._-]{0,23}$/i.test(value)?value.toUpperCase():'';
 }
 // Older Lampa may reuse shared ffprobe across several files. Only trust it for one-file lists.
-if(Array.isArray(event.items)&& event.items.length === 1){
+if(Array.isArray(event.items)&&event.items.length===1){
 var probeData=el.ffprobe,
-streams=Array.isArray(probeData)? probeData : probeData && probeData.streams;
+streams=Array.isArray(probeData)?probeData:probeData&&probeData.streams;
 if(Array.isArray(streams))streams.slice(0,64).forEach(function(st){
-if(!st || typeof st !== 'object' || observed.length >= 12)return;
+if(!st||typeof st!=='object'||observed.length>=12)return;
 var codec=word(st.codec_name),
-lang=word(st.tags && st.tags.language);
-if(st.codec_type === 'video' &&(!st.disposition || Number(st.disposition.attached_pic)!== 1)){
+lang=word(st.tags&&st.tags.language);
+if(st.codec_type==='video'&&(!st.disposition||Number(st.disposition.attached_pic)!==1)){
 var w=number(st.width,16384),
 h=number(st.height,16384);
-if(w && h || codec)observed.push('Видео: ' +(w && h ? w + '×' + h : '')+(w && h && codec ? ' · ' : '')+ codec);
-}else if(st.codec_type === 'audio'){
+if(w&&h||codec)observed.push('Видео: ' +(w&&h?w + '×' + h:'')+(w&&h&&codec?' · ':'')+ codec);
+}else if(st.codec_type==='audio'){
 var channels=number(st.channels,32);
-if(codec || channels || lang)observed.push('Аудио: ' + [codec,channels ? channels + ' кан.' : '',lang].filter(Boolean).join(' · '));
-}else if(st.codec_type === 'subtitle' &&(codec || lang))observed.push('Субтитры: ' + [codec,lang].filter(Boolean).join(' · '));
+if(codec||channels||lang)observed.push('Аудио: ' +[codec,channels?channels + ' кан.':'',lang].filter(Boolean).join(' · '));
+}else if(st.codec_type==='subtitle'&&(codec||lang))observed.push('Субтитры: ' +[codec,lang].filter(Boolean).join(' · '));
 });
 }
-if(!observed.length && !inferred.length && !compact)return;
+if(!observed.length&&!inferred.length&&!compact)return;
 var wrap=window.document.createElement('div');
 wrap.className='crab-local-mediainfo';
 wrap.style.cssText='font-size:.76em;line-height:1.45;margin-top:.35em;opacity:.85;white-space:normal;overflow-wrap:anywhere'+(compact?';word-wrap:break-word;max-width:100%':'');
-wrap.textContent=observed.length ? 'MediaInfo: ' + observed.join(' | '): inferred.length ? 'По имени файла: ' + inferred.join(' · '): 'Качество и кодек не определены';
-(compact || row.querySelector('.torrent-serial__content')|| row).appendChild(wrap);
+wrap.textContent=observed.length?'MediaInfo: ' + observed.join(' | '):inferred.length?'По имени файла: ' + inferred.join(' · '):'Качество и кодек не определены';
+(compact||row.querySelector('.torrent-serial__content')||row).appendChild(wrap);
 }
 // Poster resolution from user-approved release metadata. No media downloads,
 // no third-party defaults, no Parser.get monkey patch and no native setting writes.
 var QUALITY_KEY='crabserver_card_quality',qualityRunning=false,qualityObserver,qualityMutation,qualityTimer,qualitySweepTimer,qualityJobs=[],
 qualityCards=[],qualityQueue=[],qualityCache=Object.create(null),qualityOrder=[],qualityRequests=[],qualityDetail=null,qualityScope='',qualityLast=0,qualityPriorityPass=null,qualityPrioritySerial=0;
 var QUALITY_LIMIT=12,QUALITY_INTERVAL=1200,QUALITY_TTL=30 * 60 * 1000,QUALITY_NEGATIVE=3 * 60 * 1000,QUALITY_BYTES=524288;
-  function qualityParallelism() {
+function qualityParallelism(){
 var n=window.navigator||{},ua=String(n.userAgent||''),android=/Android\s+([0-9]+)/i.exec(ua);
-if(/Android/i.test(ua)&&(!android||Number(android[1])<=8)|| isBrowserTV()|| Number(n.deviceMemory)>0&&Number(n.deviceMemory)<=2 || Number(n.hardwareConcurrency)>0&&Number(n.hardwareConcurrency)<=2)return 1;
+if(/Android/i.test(ua)&&(!android||Number(android[1])<=8)||isBrowserTV()||Number(n.deviceMemory)>0&&Number(n.deviceMemory)<=2||Number(n.hardwareConcurrency)>0&&Number(n.hardwareConcurrency)<=2)return 1;
 return 2;
 }
-  function qualityBusy(){ return qualityJobs.length>0; }
-  function qualityCancelAll(){ qualityJobs.slice().forEach(function(j){j.cancel();}); }
-  function qualityEnabled() { return String(Lampa.Storage.get(QUALITY_KEY, false)) === 'true'; }
-  function qualityWords(v) {
-var s=String(v || '').slice(0,512).toLowerCase().replace(/ё/g,'е');
+function qualityBusy(){return qualityJobs.length>0;}
+function qualityCancelAll(){qualityJobs.slice().forEach(function(j){j.cancel();});}
+function qualityEnabled(){return String(Lampa.Storage.get(QUALITY_KEY,false))=== 'true';}
+function qualityWords(v){
+var s=String(v||'').slice(0,512).toLowerCase().replace(/ё/g,'е');
 return s.replace(/[^0-9a-z\u00c0-\u024f\u0400-\u052f\u0370-\u03ff\u3040-\u30ff\u3400-\u9fff]+/g,' ').trim().replace(/\s+/g,' ');
 }
-  function qualityMovie(m) {
-if(!m || m.adult || m.blocked || m.lgbt || m.media_type === 'person' || m.media_type==='collection' || typeof m.gender !== 'undefined')return null;
+function qualityMovie(m){
+if(!m||m.adult||m.blocked||m.lgbt||m.media_type==='person'||m.media_type==='collection'||typeof m.gender!=='undefined')return null;
 var serial=m.media_type==='tv'||!!m.original_name||!!m.first_air_date||Number(m.number_of_seasons)>0;
-var id=String(m.id || ''),year=String(serial?m.first_air_date||m.release_year||'':m.release_date||m.release_year||'').slice(0,4),
+var id=String(m.id||''),year=String(serial?m.first_air_date||m.release_year||'':m.release_date||m.release_year||'').slice(0,4),
 title=String(serial?m.name||m.original_name||'':m.title||m.original_title||'').trim().slice(0,160),names=[];
 var source=String(m.source||'tmdb');
 if(!/^[a-z0-9_-]{1,60}$/i.test(id)||!/^[a-z0-9_-]{1,24}$/i.test(source)||!/^(?:19|20)\d{2}$/.test(year)||!title)return null;
@@ -7790,45 +7864,45 @@ names.sort(function(a,b){return b.length-a.length;});
 var imdb=/^tt\d{5,12}$/.test(String(m.imdb_id||''))?String(m.imdb_id):'';
 return{key:source+':'+(serial?'tv:':'')+id+':'+year,title:title,original:String(original||title).slice(0,160),names:names,year:year,imdb:imdb,serial:serial};
 }
-  function qualityReleaseTail(movie, title) {
-if(!movie || typeof title !== 'string' || title.length > 512)return null;
+function qualityReleaseTail(movie,title){
+if(!movie||typeof title!=='string'||title.length>512)return null;
 // .ts at the end can be a transport-stream extension, not TeleSync.
 var clean=title.replace(/\.(?:mkv|mp4|avi|m4v|mov|webm|mpeg|mpg|m2ts|ts|wmv)$/i,'');
 var n=qualityWords(clean);
-for(var i=0;i < movie.names.length;i++){
+for(var i=0;i<movie.names.length;i++){
 var name=movie.names[i];
-if(n.indexOf(name + ' ')!== 0)continue;
+if(n.indexOf(name + ' ')!==0)continue;
 var rest=n.slice(name.length + 1);
 // A dual-language release may include the other complete movie title before its year.
-for(var j=0;j < movie.names.length;j++){
+for(var j=0;j<movie.names.length;j++){
 var alt=movie.names[j];
-if(rest.indexOf(alt + ' ')=== 0){rest=rest.slice(alt.length + 1);break;}
+if(rest.indexOf(alt + ' ')===0){rest=rest.slice(alt.length + 1);break;}
 }
-if(rest === movie.year)return '';
-if(rest.indexOf(movie.year + ' ')=== 0)return rest.slice(5);
+if(rest===movie.year)return '';
+if(rest.indexOf(movie.year + ' ')===0)return rest.slice(5);
 }
 return null;
 }
-  function qualityResolution(meta) {
-var streams=Array.isArray(meta)? meta : meta && meta.streams;
+function qualityResolution(meta){
+var streams=Array.isArray(meta)?meta:meta&&meta.streams;
 if(!Array.isArray(streams))return '';
-var video=streams.filter(function(st){return st && st.codec_type === 'video' &&(!st.disposition || Number(st.disposition.attached_pic)!== 1);});
-if(video.length !== 1)return '';
+var video=streams.filter(function(st){return st&&st.codec_type==='video'&&(!st.disposition||Number(st.disposition.attached_pic)!==1);});
+if(video.length!==1)return '';
 var w=Number(video[0].width),h=Number(video[0].height);
-if(!(w > 0 && h > 0 && w <= 16384 && h <= 16384))return '';
-if(w >= 7600 && h >= 3000 || h >= 4200 && w >= 5500)return '8K';
-if(w >= 3800 && h >= 1500 || h >= 2100 && w >= 3000)return '4K';
-if(w >= 2500 && h >= 1000 || h >= 1400 && w >= 1900)return 'QHD';
-if(w >= 1900 && h >= 760 || h >= 1060 && w >= 1400)return 'FHD';
-if(w >= 1260 && h >= 500 || h >= 700 && w >= 900)return 'HD';
-if(w >= 480 && h >= 240)return 'SD';
+if(!(w>0&&h>0&&w<=16384&&h<=16384))return '';
+if(w>=7600&&h>=3000||h>=4200&&w>=5500)return '8K';
+if(w>=3800&&h>=1500||h>=2100&&w>=3000)return '4K';
+if(w>=2500&&h>=1000||h>=1400&&w>=1900)return 'QHD';
+if(w>=1900&&h>=760||h>=1060&&w>=1400)return 'FHD';
+if(w>=1260&&h>=500||h>=700&&w>=900)return 'HD';
+if(w>=480&&h>=240)return 'SD';
 return '';
 }
-  function qualityClassify(movie, title, trustedMeta) {
+function qualityClassify(movie,title,trustedMeta){
 var tail=qualityReleaseTail(movie,title);
-if(tail === null)return null;
+if(tail===null)return null;
 var t=' ' + tail + ' ',type='',camera=false;
-  function has(re) { return re.test(t); }
+function has(re){return re.test(t);}
 if(has(/ (?:hdcam|hd cam|camrip|cam rip|cam) /)){type='CAMRip';camera=true;}
 else if(has(/ (?:hdts|hd ts|telesync|tele sync|ts) /)){type='TS';camera=true;}
 else if(has(/ (?:telecine|tele cine|hdtc|hd tc|tc|dvdscr|dvd scr|screener) /)){type='TC/SCR';camera=true;}
@@ -7847,32 +7921,32 @@ else if(has(/ (?:1080p|1080i|fhd|full hd) /))resolution='FHD';
 else if(has(/ (?:720p|720i|hd) /))resolution='HD';
 else if(has(/ (?:576p|576i|480p|480i|sd) /))resolution='SD';
 }
-var rank={'8K':60,'4K':50,'QHD':40,'FHD':30,'HD':20,'SD':10},label=camera ? type : resolution || type;
+var rank={'8K':60,'4K':50,'QHD':40,'FHD':30,'HD':20,'SD':10},label=camera?type:resolution||type;
 if(!label)return null;
 // A cinema recording never outranks a non-camera release regardless of pixel count.
-return{label:label,type:type,resolution:resolution,verified:!!observed && !camera,camera:camera,score:camera ?(type==='CAMRip'?1:type==='TS'?2:3):(rank[resolution] || 8)* 10 +(observed?2:0)+(type?1:0)};
+return{label:label,type:type,resolution:resolution,verified:!!observed&&!camera,camera:camera,score:camera?(type==='CAMRip'?1:type==='TS'?2:3):(rank[resolution]||8)* 10 +(observed?2:0)+(type?1:0)};
 }
-  function qualityBest(movie, list) {
+function qualityBest(movie,list){
 if(!Array.isArray(list))return null;
 var best=null;
 list.slice(0,256).forEach(function(r){
-if(!r || typeof r.Title !== 'string')return;
+if(!r||typeof r.Title!=='string')return;
 // If the source explicitly reports zero seeders, do not claim a version is available.
-if(r.Seeders !== undefined && r.Seeders !== null && r.Seeders !== '' && isFinite(Number(r.Seeders))&& Number(r.Seeders)<= 0)return;
+if(r.Seeders!==undefined&&r.Seeders!==null&&r.Seeders!==''&&isFinite(Number(r.Seeders))&&Number(r.Seeders)<=0)return;
 var next=qualityClassify(movie,r.Title,null);
-if(next &&(!best || next.score > best.score))best=next;
+if(next&&(!best||next.score>best.score))best=next;
 });
 return best;
 }
 // Read only the single currently selected native Jackett slot. Native Lampa
 // supports "both"; there is no unique source in that mode.
-  function qualityEmptySetting(v){return v===undefined||v===null||v==='';}
-  function qualityProfile() {
+function qualityEmptySetting(v){return v===undefined||v===null||v==='';}
+function qualityProfile(){
 try{
 if(!parserEnabled())return null;
 var storage=Lampa.Storage;
 if(!storage||typeof storage.get!=='function')return null;
-  function field(name){return typeof storage.field==='function'?storage.field(name):storage.get(name,'');}
+function field(name){return typeof storage.field==='function'?storage.field(name):storage.get(name,'');}
 var slot=field('parser_use_link'),rawSlot=storage.get('parser_use_link','');
 if(slot!=='one'&&slot!=='two'||!qualityEmptySetting(rawSlot)&&rawSlot!==slot)return null;
 var rawType=storage.get('parser_torrent_type',''),rawUse=storage.get('parser_use','');
@@ -7898,20 +7972,20 @@ if(preferred)return preferred;
 return parserProfiles().filter(function(p){return !p.custom&&p.url===active&&p.slot===slot;})[0]||null;
 }catch(ignore){return null;}
 }
-  function qualityProfileScope(profile){return profile?profile.slot+'|'+profile.url:'';}
+function qualityProfileScope(profile){return profile?profile.slot+'|'+profile.url:'';}
 var QUALITY_DISK_KEY='crabserver_quality_cache_v1',qualityDisk=null,qualityDiskSeen=false,qualityDiskEpoch=0,qualityDiskPending=0;
-  function qualityDiskClear(){
+function qualityDiskClear(){
 qualityDiskEpoch++;qualityDiskPending=0;qualityDisk=null;
 try{window.localStorage.removeItem(QUALITY_DISK_KEY);}catch(ignore){}
 }
-  function qualityDiskHex(buf){var out='';for(var i=0;i<buf.length;i++)out+=('0'+buf[i].toString(16)).slice(-2);return out;}
-  function qualityDiskRow(row,now){
+function qualityDiskHex(buf){var out='';for(var i=0;i<buf.length;i++)out+=('0'+buf[i].toString(16)).slice(-2);return out;}
+function qualityDiskRow(row,now){
 if(!Array.isArray(row)||row.length!==6||typeof row[0]!=='string'||! /^[1-9]\d{0,11}$/.test(row[0])||typeof row[1]!=='string'||! /^(19|20)\d{2}$/.test(row[1])||typeof row[2]!=='number'||!isFinite(row[2])||Math.floor(row[2])!==row[2]||row[2]<=now||row[2]>now+QUALITY_TTL||typeof row[3]!=='string'||! /^(?:CAMRip|TS|TC\/SCR|BluRay|WEB-DL|WEBRip|HDTV|DVD)?$/.test(row[3])||typeof row[4]!=='string'||! /^(?:8K|4K|QHD|FHD|HD|SD)?$/.test(row[4])||typeof row[5]!=='boolean')return null;
 var t=row[3],r=row[4],v=row[5],camera=/^(CAMRip|TS|TC\/SCR)$/.test(t),label=camera?t:r||t,rank={'8K':60,'4K':50,'QHD':40,'FHD':30,'HD':20,'SD':10};
 if(!label||v&&(!r||camera))return null;
-return {key:'tmdb:'+row[0]+':'+row[1],until:row[2],best:{label:label,type:t,resolution:r,verified:v,camera:camera,score:camera?(t==='CAMRip'?1:t==='TS'?2:3):(rank[r]||8)*10+(v?2:0)+(t?1:0)}};
+return{key:'tmdb:'+row[0]+':'+row[1],until:row[2],best:{label:label,type:t,resolution:r,verified:v,camera:camera,score:camera?(t==='CAMRip'?1:t==='TS'?2:3):(rank[r]||8)*10+(v?2:0)+(t?1:0)}};
 }
-  function qualityDiskWrite(){
+function qualityDiskWrite(){
 if(!qualityDisk||!qualityRunning||!qualityEnabled())return;
 try{
 if(qualityProfileScope(qualityProfile())!==qualityScope){qualityDiskClear();return;}
@@ -7923,7 +7997,7 @@ var raw=JSON.stringify({v:1,s:disk.s,h:disk.h,r:rows.slice(-250)});
 if(raw!==disk.last){window.localStorage.setItem(QUALITY_DISK_KEY,raw);disk.last=raw;}
 }catch(ignore){qualityDiskClear();}
 }
-  function qualityDiskOpen(scope,restore){
+function qualityDiskOpen(scope,restore){
 var epoch=++qualityDiskEpoch;qualityDiskPending=0;qualityDisk=null;
 try{
 var store=window.localStorage,c=window.crypto;
@@ -7948,9 +8022,9 @@ qualityDiskWrite();if(rows.length)qualitySweep();else qualitySchedule();
 },function(){if(epoch===qualityDiskEpoch){qualityDiskClear();qualitySchedule();}});
 }catch(ignore){qualityDiskClear();}
 }
-  function qualityTrackScope() {
+function qualityTrackScope(){
 var profile=qualityProfile(),scope=qualityProfileScope(profile);
-if(scope !== qualityScope){
+if(scope!==qualityScope){
 var restore=!qualityDiskSeen;qualityDiskSeen=true;
 qualityScope=scope;qualityCache=Object.create(null);qualityOrder=[];qualityQueue=[];qualityDiskOpen(scope,restore);
 qualityCancelAll();
@@ -7959,7 +8033,7 @@ if(qualityDetail)qualityRender(qualityDetail.node,qualityDetail.movie,true);
 }else if(!scope&&!qualityDiskSeen){qualityDiskSeen=true;qualityDiskClear();}
 return profile;
 }
-  function qualityLookup(movie) {
+function qualityLookup(movie){
 var old=qualityCache[movie.key],now=Date.now();
 if(!old)return null;if(old.until<=now){delete qualityCache[movie.key];qualityOrder=qualityOrder.filter(function(k){var e=qualityCache[k];if(e&&e.until>now)return true;delete qualityCache[k];return false;});qualityDiskWrite();return null;}
 if(movie.serial&&old.episodes){
@@ -7969,11 +8043,11 @@ old.best=e.bestUntil>now?e.best:e.latest;
 }
 return old;
 }
-  function qualityRenderStored(movie){
+function qualityRenderStored(movie){
 qualityCards.forEach(function(c){if(c.movie.key===movie.key)qualityRender(c.node,c.movie,false);});
-if(qualityDetail && qualityDetail.movie.key===movie.key)qualityRender(qualityDetail.node,movie,true);
+if(qualityDetail&&qualityDetail.movie.key===movie.key)qualityRender(qualityDetail.node,movie,true);
 }
-  function qualityStoreEpisode(movie,best,ttl){
+function qualityStoreEpisode(movie,best,ttl){
 // Only the most recently actually verified episode is displayed, never the
 // highest-numbered or highest-quality episode across the series. Within one
 // episode retain a stronger still-fresh observation without extending its TTL.
@@ -7989,16 +8063,16 @@ if(!Object.prototype.hasOwnProperty.call(qualityCache,movie.key))qualityOrder.pu
 qualityCache[movie.key]=entry;while(qualityOrder.length>250)delete qualityCache[qualityOrder.shift()];
 qualityRenderStored(movie);
 }
-  function qualityStore(movie, best, ttl, merge) {
+function qualityStore(movie,best,ttl,merge){
 if(movie.serial){qualityStoreEpisode(movie,best,ttl);return;}
 var old=qualityLookup(movie);
-if(merge && old && old.best &&(!best || old.best.score>=best.score))return;
+if(merge&&old&&old.best&&(!best||old.best.score>=best.score))return;
 if(!Object.prototype.hasOwnProperty.call(qualityCache,movie.key))qualityOrder.push(movie.key);
 qualityCache[movie.key]={best:best,until:Date.now()+ttl};
 while(qualityOrder.length>250)delete qualityCache[qualityOrder.shift()];
 qualityRenderStored(movie);if(best)qualityDiskWrite();
 }
-  function qualityBadgeText(s) {
+function qualityBadgeText(s){
 var t=String(s||'').trim().replace(/^[≈~✓ ]+|[≈~✓ ]+$/g,'');
 if(t.length>40)return false;
 var parts=t.replace(/[·|+]/g,' ').replace(/FULL HD/gi,'FHD').replace(/WEB[ -]?DL/gi,'WEB-DL').replace(/BLU[ -]?RAY/gi,'BLURAY').split(/\s+/);
@@ -8008,31 +8082,31 @@ return parts.some(function(x){return primary.test(x);})&&parts.every(function(x)
 // Resolution coexistence: explicit semantic badges are evidence of an
 // existing quality display, never evidence of another plugin's identity.
 var qualityOwnerToken={},qualityStyleToken="q"+Math.random().toString(36).slice(2),QUALITY_BADGE_SELECTOR='.card__quality,.card__quality-badge,[data-quality-badge]';
-  function qualityOwnedNode(node){return !!node&&node.__csR36QualityOwner===qualityOwnerToken;}
-  function qualityOwnedTree(node){for(var n=node;n;n=n.parentNode)if(qualityOwnedNode(n))return true;return false;}
+function qualityOwnedNode(node){return !!node&&node.__csR36QualityOwner===qualityOwnerToken;}
+function qualityOwnedTree(node){for(var n=node;n;n=n.parentNode)if(qualityOwnedNode(n))return true;return false;}
 var qualityNativeStyle=null;
-  function qualityNativeExpected(poster){
+function qualityNativeExpected(poster){
 try{
 var card=poster&&poster.parentNode,d=card&&card.card_data,v=d&&(d.quality||d.release_quality);
 if(!qualityRunning||!qualityNativeStyle||!qualityNativeStyle.parentNode||window.document.body.getAttribute('data-cs-native-quality')!==qualityStyleToken||!poster.classList.contains('card__view')||!card.classList.contains('card')||!v||d.original_name||String(Lampa.Storage.field('card_quality'))!=='true')return '';
 return typeof v==='string'||typeof v==='number'?String(v):'';
 }catch(ignore){return '';}
 }
-  function qualityNativeShape(poster,n,expected){
+function qualityNativeShape(poster,n,expected){
 var child=n&&n.firstElementChild;
 return !!(expected&&n&&n.parentNode===poster&&n.tagName==='DIV'&&n.className==='card__quality'&&(n.attributes.length===1||n.attributes.length===2&&n.getAttribute('data-cs-native-quality-owner')===qualityStyleToken)&&n.childNodes.length===1&&child&&child.tagName==='DIV'&&!child.attributes.length&&!child.children.length&&child.textContent===expected);
 }
-  function qualityNativeMark(poster,n){
+function qualityNativeMark(poster,n){
 var old=poster.__csNativeQuality;
 if(old&&old!==n&&old.getAttribute('data-cs-native-quality-owner')===qualityStyleToken)old.removeAttribute('data-cs-native-quality-owner');
 if(n){if(n.getAttribute('data-cs-native-quality-owner')!==qualityStyleToken)n.setAttribute('data-cs-native-quality-owner',qualityStyleToken);poster.__csNativeQuality=n;}
 else delete poster.__csNativeQuality;
 }
-  function qualityForeign(poster){
+function qualityForeign(poster){
 if(!poster||!poster.querySelectorAll)return false;
 var nodes=poster.querySelectorAll(QUALITY_BADGE_SELECTOR),expected=qualityNativeExpected(poster),native=null,count=0;
 if(expected)for(var j=0;j<nodes.length;j++)if(qualityNativeShape(poster,nodes[j],expected)){native=nodes[j];count++;}
-if(count!==1)native=null;qualityNativeMark(poster,native);
+if(count!==1)native=null;poster.__csNativeCandidate=native;if(poster.__csNativeQuality!==native)qualityNativeMark(poster,null);
 for(var i=0;i<nodes.length;i++){
 var n=nodes[i];if(n===native||qualityOwnedTree(n))continue;
 if(n.matches&&n.matches('button,a,input,select,.selector')||n.querySelector&&n.querySelector('button,a,input,select,.selector'))continue;
@@ -8040,57 +8114,58 @@ if(qualityBadgeText(n.textContent))return true;
 }
 return false;
 }
-  function qualityForeignCached(poster,movie){
+function qualityForeignCached(poster,movie){
 if(!poster)return false;
 var old=poster.__csR36QualityRenderState,expected=qualityNativeExpected(poster);
-if(!qualityMutation||!old||old.native!==expected||poster.__csNativeQuality&&!qualityNativeShape(poster,poster.__csNativeQuality,expected)||old.owner!==qualityOwnerToken||old.key!==movie.key||poster.__csR36QualityDirty){
+if(!qualityMutation||!old||old.native!==expected||poster.__csNativeCandidate&&!qualityNativeShape(poster,poster.__csNativeCandidate,expected)||old.owner!==qualityOwnerToken||old.key!==movie.key||poster.__csR36QualityDirty){
 old={owner:qualityOwnerToken,key:movie.key,native:expected,foreign:qualityForeign(poster)};poster.__csR36QualityRenderState=old;delete poster.__csR36QualityDirty;
 }
 return old.foreign;
 }
-  function qualityOwnBadge(poster){var badge=poster&&poster.__csR36QualityBadge;return qualityOwnedNode(badge)&&badge.parentNode===poster?badge:null;}
-  function qualityPristine(badge){return qualityOwnedNode(badge)&&!(badge.children&&badge.children.length)&&!(badge.childNodes&&badge.childNodes.length>1)&&String(badge.textContent||'')===String(badge.__csR36QualityText||'');}
-  function qualityDropBadge(poster){if(!poster)return;var badge=qualityOwnBadge(poster);if(badge&&!qualityPristine(badge))return;if(badge)badge.remove();delete poster.__csR36QualityBadge;}
-  function qualityDropPoster(poster){if(!poster)return;qualityNativeMark(poster,null);qualityDropBadge(poster);if(poster.__csR36QualityRenderState&&poster.__csR36QualityRenderState.owner===qualityOwnerToken)delete poster.__csR36QualityRenderState;delete poster.__csR36QualityDirty;}
-  function qualityPoster(root, detail) {return root && root.querySelector && root.querySelector(detail ? '.full-start-new__poster,.full-start__poster' : '.card__view');}
-  function qualityRender(root,movie,detail) {
+function qualityOwnBadge(poster){var badge=poster&&poster.__csR36QualityBadge;return qualityOwnedNode(badge)&&badge.parentNode===poster?badge:null;}
+function qualityPristine(badge){return qualityOwnedNode(badge)&&!(badge.children&&badge.children.length)&&!(badge.childNodes&&badge.childNodes.length>1)&&String(badge.textContent||'')===String(badge.__csR36QualityText||'');}
+function qualityDropBadge(poster){if(!poster)return;qualityNativeMark(poster,null);var badge=qualityOwnBadge(poster);if(badge&&!qualityPristine(badge))return;if(badge)badge.remove();delete poster.__csR36QualityBadge;}
+function qualityDropPoster(poster){if(!poster)return;qualityDropBadge(poster);delete poster.__csNativeCandidate;if(poster.__csR36QualityRenderState&&poster.__csR36QualityRenderState.owner===qualityOwnerToken)delete poster.__csR36QualityRenderState;delete poster.__csR36QualityDirty;}
+function qualityPoster(root,detail){return root && root.querySelector && root.querySelector(detail ? '.full-start-new__poster,.full-start__poster':'.card__view');}
+function qualityRender(root,movie,detail){
 var poster=qualityPoster(root,detail);if(!poster)return;
 var badge=qualityOwnBadge(poster);
 if(!qualityRunning){qualityDropPoster(poster);return;}
 var cached=qualityLookup(movie),result=cached&&cached.best;
 if(qualityForeignCached(poster,movie)||!result){qualityDropBadge(poster);return;}
-if(badge&&!qualityPristine(badge))return;
+if(badge&&!qualityPristine(badge)){qualityNativeMark(poster,null);return;}
 if(!badge){badge=window.document.createElement('div');badge.className='cs-quality-badge';badge.__csR36QualityOwner=qualityOwnerToken;badge.setAttribute('data-cs-quality-owner','r36');badge.setAttribute('data-cs-quality-scope',qualityStyleToken);poster.appendChild(badge);poster.__csR36QualityBadge=badge;}
 var text=result.label+(result.verified?' ✓':'')+(result.episode?' · '+result.episode:'');if(badge.textContent!==text)badge.textContent=text;badge.__csR36QualityText=text;
 var tone=result.camera?'camera':result.label==='4K'||result.label==='8K'?'high':'normal';
 if(!badge.getAttribute||badge.getAttribute('data-cs-quality-tone')!==tone)badge.setAttribute('data-cs-quality-tone',tone);
-var hint=(result.episode?'Проверен отдельный эпизод '+result.episode+': ':'Найдена версия: ')+result.label+(result.type && result.type!==result.label?' · '+result.type:'')+' · '+(result.verified?'разрешение подтверждено MediaInfo':'по маркировке раздачи');
+var hint=(result.episode?'Проверен отдельный эпизод '+result.episode+': ':'Найдена версия: ')+result.label+(result.type&&result.type!==result.label?' · '+result.type:'')+' · '+(result.verified?'разрешение подтверждено MediaInfo':'по маркировке раздачи');
 if(!badge.getAttribute||badge.getAttribute('title')!==hint)badge.setAttribute('title',hint);
 if(!badge.getAttribute||badge.getAttribute('aria-label')!==hint)badge.setAttribute('aria-label',hint);
+qualityNativeMark(poster,qualityOwnBadge(poster)===badge&&qualityPristine(badge)?poster.__csNativeCandidate||null:null);
 }
-  function qualityAllowed() {
+function qualityAllowed(){
 if(parserPresetApplying||!qualityRunning||!qualityEnabled()||!parserEnabled()||!window.document||window.document.hidden)return false;
-try{if(Lampa.Player&&Lampa.Player.opened&&Lampa.Player.opened())return false;if(Lampa.Modal&&Lampa.Modal.opened&&Lampa.Modal.opened())return false;var c=Lampa.Controller&&Lampa.Controller.enabled&&Lampa.Controller.enabled();if(c && /^(?:settings|select|input|keyboard|modal)/.test(c.name||''))return false;}catch(ignore){}
+try{if(Lampa.Player&&Lampa.Player.opened&&Lampa.Player.opened())return false;if(Lampa.Modal&&Lampa.Modal.opened&&Lampa.Modal.opened())return false;var c=Lampa.Controller&&Lampa.Controller.enabled&&Lampa.Controller.enabled();if(c&&/^(?:settings|select|input|keyboard|modal)/.test(c.name||''))return false;}catch(ignore){}
 return true;
 }
-  function qualityConnected(node){return !!(node&&(typeof node.isConnected==='boolean'?node.isConnected:window.document&&window.document.body&&window.document.body.contains(node)));}
+function qualityConnected(node){return !!(node&&(typeof node.isConnected==='boolean'?node.isConnected:window.document&&window.document.body&&window.document.body.contains(node)));}
 // Visibility/geometry is stable inside one synchronous sweep or pump only.
 // Discard the memo before yielding, so scroll/activity changes always recheck.
-  function qualityFocusedCard(){
+function qualityFocusedCard(){
 try{if(!qualityAllowed()||Lampa.Controller.enabled().name!=='content')return null;var nodes=window.document.querySelectorAll('.card.focus');return nodes.length===1?nodes[0]:null;}catch(ignore){return null;}
 }
-  function qualityPriorityBatch(run){
+function qualityPriorityBatch(run){
 if(qualityPriorityPass)return run();
 qualityPriorityPass={id:++qualityPrioritySerial,movies:Object.create(null),focus:qualityFocusedCard()};
 try{return run();}finally{qualityPriorityPass=null;}
 }
-  function qualityPriority(c) {
+function qualityPriority(c){
 if(!c)return 0;
 if(!qualityPriorityPass)return qualityPriorityNow(c);
 if(c.__csQualityPriorityStamp!==qualityPriorityPass.id){c.__csQualityPriorityStamp=qualityPriorityPass.id;c.__csQualityPriorityValue=qualityPriorityNow(c);}
 return c.__csQualityPriorityValue;
 }
-  function qualityPriorityNow(c) {
+function qualityPriorityNow(c){
 if(!qualityConnected(c.node)||qualityForeignCached(qualityPoster(c.node,!!c.detail),c.movie))return 0;
 if(c.detail)return 4;
 var r=c.node.getBoundingClientRect&&c.node.getBoundingClientRect(),near=qualityParallelism()===2?160:0;
@@ -8099,8 +8174,8 @@ if(!r&&qualityObserver&&c.visible)return 2;
 if(near&&r&&r.width>0&&r.height>0&&r.bottom>-near&&r.right>-near&&r.top<window.innerHeight+near&&r.left<window.innerWidth+near)return 1;
 return 0;
 }
-  function qualityVisible(c){return qualityPriority(c)>0;}
-  function qualityMoviePriority(movie){
+function qualityVisible(c){return qualityPriority(c)>0;}
+function qualityMoviePriority(movie){
 var memo=qualityPriorityPass&&qualityPriorityPass.movies;
 if(memo&&Object.prototype.hasOwnProperty.call(memo,movie.key))return memo[movie.key];
 var p=0;qualityCards.forEach(function(c){if(c.movie.key===movie.key)p=Math.max(p,qualityPriority(c));});
@@ -8108,8 +8183,8 @@ if(qualityDetail&&qualityDetail.movie.key===movie.key)p=Math.max(p,qualityPriori
 if(memo)memo[movie.key]=p;
 return p;
 }
-  function qualityRelevant(movie){return qualityMoviePriority(movie)>0;}
-  function qualityEnqueue(c){
+function qualityRelevant(movie){return qualityMoviePriority(movie)>0;}
+function qualityEnqueue(c){
 if(!qualityRunning||c.movie.serial||qualityLookup(c.movie)||!qualityScope||qualityJobs.some(function(j){return j.movie.key===c.movie.key;})||qualityQueue.some(function(m){return m.key===c.movie.key;})||!qualityVisible(c))return;
 if(qualityQueue.length>=12){
 var worst=0;
@@ -8119,14 +8194,14 @@ qualityQueue.splice(worst,1);
 }
 qualityQueue.push(c.movie);qualitySchedule();
 }
-  function qualitySchedule(){
+function qualitySchedule(){
 if(qualityTimer||qualityJobs.length>=qualityParallelism()||cardInfoJob||!qualityRunning||!qualityQueue.length)return;
 if(!qualityAllowed())return;
 qualityRequests=qualityRequests.filter(function(t){return Date.now()-t<60000;});
 var wait=Math.max(0,qualityLast+QUALITY_INTERVAL-Date.now(),qualityDiskPending-Date.now());if(qualityRequests.length>=QUALITY_LIMIT)wait=Math.max(wait,qualityRequests[0]+60000-Date.now()+10);
 qualityTimer=setTimeout(function(){qualityTimer=null;qualityPump();},wait);
 }
-  function qualityReadResponse(r) {
+function qualityReadResponse(r){
 if(!r||r.status!==200||r.redirected)return Promise.reject(new Error('invalid response'));
 var len=Number(r.headers&&r.headers.get&&r.headers.get('content-length'));if(len>QUALITY_BYTES)return Promise.reject(new Error('large response'));
 if(!r.body||typeof r.body.getReader!=='function'||typeof TextDecoder!=='function'){
@@ -8135,11 +8210,11 @@ if(!(len>0&&len<=QUALITY_BYTES))return Promise.reject(new Error('unbounded respo
 return r.text().then(function(s){if(s.length>QUALITY_BYTES)throw new Error('large response');return JSON.parse(s);});
 }
 var reader=r.body.getReader(),decoder=new TextDecoder('utf-8'),total=0,s='';
-  function next(){return reader.read().then(function(part){if(part.done)return JSON.parse(s+decoder.decode());total+=part.value.byteLength;if(total>QUALITY_BYTES){reader.cancel();throw new Error('large response');}s+=decoder.decode(part.value,{stream:true});return next();});}
+function next(){return reader.read().then(function(part){if(part.done)return JSON.parse(s+decoder.decode());total+=part.value.byteLength;if(total>QUALITY_BYTES){reader.cancel();throw new Error('large response');}s+=decoder.decode(part.value,{stream:true});return next();});}
 return next();
 }
-  function qualityPump() {return qualityPriorityBatch(qualityPumpNow);}
-  function qualityPumpNow() {
+function qualityPump(){return qualityPriorityBatch(qualityPumpNow);}
+function qualityPumpNow(){
 if(!qualityAllowed()||qualityJobs.length>=qualityParallelism()||cardInfoJob)return;
 if(qualityDiskPending){if(Date.now()<qualityDiskPending){qualitySchedule();return;}qualityDiskClear();}
 var profile=qualityTrackScope();if(!profile||typeof fetch!=='function'||typeof AbortController!=='function')return;
@@ -8150,7 +8225,7 @@ var selected=0;for(var i=1;i<qualityQueue.length;i++)if(qualityMoviePriority(qua
 var m=qualityQueue.splice(selected,1)[0],controller=new AbortController(),job={movie:m,controller:controller,scope:qualityScope,cancel:function(){controller.abort();finish(null,false);}};
 qualityJobs.push(job);qualityLast=Date.now();qualityRequests.push(qualityLast);
 var timeout=setTimeout(function(){controller.abort();finish(null,false,true);},4000),finished=false;
-  function finish(v,ok,timedOut){
+function finish(v,ok,timedOut){
 if(finished)return;finished=true;clearTimeout(timeout);qualityJobs=qualityJobs.filter(function(j){return j!==job;});
 if(!externalParserActive()&&qualityRunning&&qualityEnabled()&&job.scope===qualityScope&&job.scope===qualityProfileScope(qualityProfile())&&(!controller.signal.aborted||timedOut))qualityStore(m,v,ok&&v?QUALITY_TTL:ok?QUALITY_NEGATIVE:60000,true);
 cardInfoSchedule();qualitySchedule();qualityDeferSweep();
@@ -8159,21 +8234,21 @@ var endpoint=profile.url+'/api/v2.0/indexers/all/results?apikey=&Query='+encodeU
 try{fetch(endpoint,{method:'GET',credentials:'omit',redirect:'error',cache:'no-store',signal:controller.signal}).then(qualityReadResponse).then(function(data){if(!data||!Array.isArray(data.Results))return finish(null,false);finish(qualityBest(m,data.Results),true);},function(){finish(null,false);});}catch(ignore){finish(null,false);}
 qualitySchedule();
 }
-  function qualityInspect(node) {
+function qualityInspect(node){
 if(!node||!node.classList)return;
 var c=node.__csQualityCard,unsupported=node.classList.contains('card--collection')||node.classList.contains('card--category')||node.classList.contains('card-episode');
 var m=unsupported?null:qualityMovie(node.card_data);
 if(!m||!qualityPoster(node,false)){
 var poster=qualityPoster(node,false);
 if(c){if(qualityObserver)qualityObserver.unobserve(node);qualityCards=qualityCards.filter(function(x){return x!==c;});delete node.__csQualityCard;qualityDropPoster(poster);}
-if(poster)qualityForeign(poster);return;
+if(poster){qualityDropBadge(poster);qualityForeign(poster);}return;
 }
 if(c&&c.movie.key!==m.key){if(qualityObserver)qualityObserver.unobserve(node);qualityCards=qualityCards.filter(function(x){return x!==c;});c=null;}
 if(!c){c={node:node,movie:m,visible:false};node.__csQualityCard=c;qualityCards.push(c);var poster=qualityPoster(node,false);if(poster)poster.__csR36QualityDirty=true;if(qualityObserver)qualityObserver.observe(node);}
 qualityRender(node,m,false);
 }
-  function qualitySweep() {return qualityPriorityBatch(qualitySweepNow);}
-  function qualitySweepNow() {
+function qualitySweep(){return qualityPriorityBatch(qualitySweepNow);}
+function qualitySweepNow(){
 if(!qualityRunning)return;qualityTrackScope();
 qualityCards=qualityCards.filter(function(c){if(qualityConnected(c.node))return true;if(qualityObserver)qualityObserver.unobserve(c.node);var poster=qualityPoster(c.node,false);qualityDropPoster(poster);delete c.node.__csQualityCard;return false;});
 var doc=window.document,nodes=doc.querySelectorAll('.card');for(var i=0;i<nodes.length;i++)qualityInspect(nodes[i]);
@@ -8185,15 +8260,15 @@ qualityJobs.slice().forEach(function(j){if(!qualityRelevant(j.movie))j.cancel();
 if(qualityDetail&&qualityConnected(qualityDetail.node)){qualityRender(qualityDetail.node,qualityDetail.movie,true);qualityEnqueue(qualityDetail);}
 qualitySchedule();
 }
-  function qualityDeferSweep(){if(!qualityRunning||qualitySweepTimer)return;qualitySweepTimer=setTimeout(function(){qualitySweepTimer=null;qualitySweep();},qualityParallelism()===1?180:65);}
-  function qualityFull(e){if(!qualityRunning||!e||e.type!=='complite'||!e.data||!e.data.movie)return;var m=qualityMovie(e.data.movie),root=element(e.body);if(qualityDetail&&qualityDetail.node!==root)qualityDropPoster(qualityPoster(qualityDetail.node,true));qualityDetail=m&&root?{movie:m,node:root,detail:true}:null;qualityDeferSweep();}
-  function qualityObserveRelease(e){
+function qualityDeferSweep(){if(!qualityRunning||qualitySweepTimer)return;qualitySweepTimer=setTimeout(function(){qualitySweepTimer=null;qualitySweep();},qualityParallelism()===1?180:65);}
+function qualityFull(e){if(!qualityRunning||!e||e.type!=='complite'||!e.data||!e.data.movie)return;var m=qualityMovie(e.data.movie),root=element(e.body);if(qualityDetail&&qualityDetail.node!==root)qualityDropPoster(qualityPoster(qualityDetail.node,true));qualityDetail=m&&root?{movie:m,node:root,detail:true}:null;qualityDeferSweep();}
+function qualityObserveRelease(e){
 if(!qualityRunning||externalParserActive()||!e||e.type!=='render'||!e.element)return;
 try{var a=Lampa.Activity.active(),m=a&&a.component==='torrents'&&!a.from_search&&qualityMovie(a.movie);if(!m||m.serial||!qualityTrackScope())return;
 if(e.element.Seeders!==undefined&&e.element.Seeders!==null&&e.element.Seeders!==''&&isFinite(Number(e.element.Seeders))&&Number(e.element.Seeders)<=0)return;
 var best=qualityClassify(m,e.element.Title,null);if(best)qualityStore(m,best,QUALITY_TTL,true);}catch(ignore){}
 }
-  function qualityLocalFile(el){
+function qualityLocalFile(el){
 try{
 var slot=String(Lampa.Storage.get('torrserver_use_link','one')),configured=normalize(Lampa.Storage.get(slot==='two'?'torrserver_url_two':'torrserver_url',''));
 if(!configured||typeof URL!=='function'||typeof el.url!=='string')return false;
@@ -8205,7 +8280,7 @@ var h=base.hostname;if(h==='localhost'||h==='127.0.0.1'||h==='[::1]')return true
 return !!privateTvAddress(base.origin.replace(/^https:/,'http:'));
 }catch(ignore){return false;}
 }
-  function qualityEpisode(movie,path,el){
+function qualityEpisode(movie,path,el){
 if(!movie.serial||!qualityLocalFile(el))return '';
 var tail=qualityReleaseTail(movie,path);
 if(tail===null)return '';
@@ -8215,7 +8290,7 @@ var season=Number(hit[1]),episode=Number(hit[2]);
 if(season<1||episode<1||season!==Number(el.season)||episode!==Number(el.episode))return '';
 return 'S'+('0'+season).slice(-2)+'E'+(episode<10?'0':'')+episode;
 }
-  function qualityObserveFile(e){
+function qualityObserveFile(e){
 if(!qualityRunning||!e||e.type!=='render'||!e.element||!Array.isArray(e.items)||e.items.length!==1)return;
 try{var a=Lampa.Activity.active(),m=a&&a.component==='torrents'&&qualityMovie(a.movie);if(!m)return;
 qualityTrackScope();
@@ -8224,7 +8299,7 @@ if(!x||!x.verified)return;
 if(m.serial){x.episode=qualityEpisode(m,path,e.element);if(!x.episode)return;}
 qualityStore(m,x,QUALITY_TTL,true);}catch(ignore){}
 }
-  function qualityStop(){
+function qualityStop(){
 qualityRunning=false;qualityDiskSeen=true;qualityDiskClear();qualityScope='';qualityCache=Object.create(null);qualityOrder=[];
 try{var doc=window.document;if(doc.body.getAttribute('data-cs-native-quality')===qualityStyleToken)doc.body.removeAttribute('data-cs-native-quality');var marked=doc.querySelectorAll('[data-cs-native-quality-owner="'+qualityStyleToken+'"]');for(var i=0;i<marked.length;i++){var n=marked[i],p=n.parentNode;n.removeAttribute('data-cs-native-quality-owner');if(p&&p.__csNativeQuality===n)delete p.__csNativeQuality;}}catch(ignore){}
 clearTimeout(qualityTimer);qualityTimer=null;clearTimeout(qualitySweepTimer);qualitySweepTimer=null;qualityQueue=[];
@@ -8233,19 +8308,19 @@ if(qualityObserver){qualityObserver.disconnect();qualityObserver=null;}if(qualit
 qualityCards.forEach(function(c){qualityRender(c.node,c.movie,false);delete c.node.__csQualityCard;});qualityCards=[];
 if(qualityDetail){qualityRender(qualityDetail.node,qualityDetail.movie,true);qualityDetail=null;}
 }
-  function qualityStart(){
+function qualityStart(){
 if(!qualityEnabled()){qualityStop();return;}if(qualityRunning){qualityDeferSweep();return;}
 var doc=window.document;if(!doc||!doc.body||!doc.querySelectorAll)return;
 qualityRunning=true;
 if(!doc.getElementById('cs-quality-r36-owned-style')){var style=doc.createElement('style');style.id='cs-quality-r36-owned-style';style.textContent='.cs-quality-badge[data-cs-quality-owner="r36"]{box-sizing:border-box;position:absolute;top:.42em;right:.42em;z-index:4;pointer-events:none;border-radius:.5em;padding:.31em .49em;font-size:.92em;line-height:1.15;font-weight:800;letter-spacing:.035em;text-shadow:0 1px 2px #0008;color:#b8e4ff;background:rgba(13,20,33,.90);border:1px solid #a6d9ff99;box-shadow:0 2px 6px #0009;white-space:nowrap}.cs-quality-badge[data-cs-quality-owner="r36"][data-cs-quality-tone="high"]{border-color:#83edb4b5;color:#98f7bf}.cs-quality-badge[data-cs-quality-owner="r36"][data-cs-quality-tone="camera"]{border-color:#ff7f8ab5;color:#ff9ea6}';style.textContent=style.textContent.split('[data-cs-quality-owner="r36"]').join('[data-cs-quality-scope="'+qualityStyleToken+'"]')+'body[data-cs-native-quality="'+qualityStyleToken+'"] .card__view>[class="card__quality"][data-cs-native-quality-owner="'+qualityStyleToken+'"]{display:none!important}';(doc.head||doc.body).appendChild(style);qualityNativeStyle=style;}
 if(qualityNativeStyle&&qualityNativeStyle.parentNode)doc.body.setAttribute('data-cs-native-quality',qualityStyleToken);
 if(typeof window.IntersectionObserver==='function')qualityObserver=new window.IntersectionObserver(function(entries){entries.forEach(function(e){var c=e.target.__csQualityCard;if(!c)return;c.visible=e.isIntersecting&&e.intersectionRatio>=.2;if(e.isIntersecting){qualityRender(c.node,c.movie,false);qualityPriorityBatch(function(){qualityEnqueue(c);});}});qualitySchedule();},{threshold:[0,.2],rootMargin:qualityParallelism()===2?'160px':'0px'});
-if(typeof window.MutationObserver==='function'){qualityMutation=new window.MutationObserver(function(records){var relevant=false,stock=[];records.forEach(function(r){var target=r.target;if(qualityOwnedTree(target))return;var posterTarget=target&&target.closest&&target.closest('.card__view,.full-start-new__poster,.full-start__poster');function changed(n){if(qualityOwnedTree(n))return;if(posterTarget){relevant=true;posterTarget.__csR36QualityDirty=true;if(stock.indexOf(posterTarget)<0&&(posterTarget.__csNativeQuality||qualityNativeExpected(posterTarget)))stock.push(posterTarget);return;}if(n.nodeType===1&&(n.matches&&n.matches('.card')||n.querySelector&&n.querySelector('.card')))relevant=true;}for(var i=0;i<r.addedNodes.length;i++)changed(r.addedNodes[i]);for(var j=0;j<r.removedNodes.length;j++)changed(r.removedNodes[j]);});stock.forEach(function(p){if(qualityForeign(p))qualityDropBadge(p);});if(relevant)qualityDeferSweep();});qualityMutation.observe(doc.body,{childList:true,subtree:true});}
+if(typeof window.MutationObserver==='function'){qualityMutation=new window.MutationObserver(function(records){var relevant=false,stock=[];records.forEach(function(r){var target=r.target;if(qualityOwnedTree(target)){for(var own=target;own&&!qualityOwnedNode(own);own=own.parentNode){}if(own&&own.parentNode&&!qualityPristine(own))qualityNativeMark(own.parentNode,null);return;}var posterTarget=target&&target.closest&&target.closest('.card__view,.full-start-new__poster,.full-start__poster');function changed(n){if(qualityOwnedTree(n)){if(posterTarget&&posterTarget.__csNativeQuality&&!qualityOwnBadge(posterTarget))qualityNativeMark(posterTarget,null);return;}if(posterTarget){relevant=true;posterTarget.__csR36QualityDirty=true;if(stock.indexOf(posterTarget)<0&&(posterTarget.__csNativeQuality||qualityNativeExpected(posterTarget)))stock.push(posterTarget);return;}if(n.nodeType===1&&(n.matches&&n.matches('.card')||n.querySelector&&n.querySelector('.card')))relevant=true;}for(var i=0;i<r.addedNodes.length;i++)changed(r.addedNodes[i]);for(var j=0;j<r.removedNodes.length;j++)changed(r.removedNodes[j]);});stock.forEach(function(p){var c=p.parentNode&&p.parentNode.__csQualityCard;if(c&&qualityPoster(c.node,false)===p)qualityRender(c.node,c.movie,false);else{qualityNativeMark(p,null);qualityForeign(p);}});if(relevant)qualityDeferSweep();});qualityMutation.observe(doc.body,{childList:true,subtree:true});}
 qualitySweep();
 }
-  function qualityChanged(){if(qualityEnabled()){qualityStart();qualityDeferSweep();}else qualityStop();}
-  function qualitySettings(){
-Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:QUALITY_KEY,type:'trigger',default:false},field:{name:'Отображать качество на карточках',description:'По данным выбранного личного парсера. Штатную плашку Lampa скрываем, другие сохраняем. Выбранная карточка в приоритете. CAMRip/TS красным. Кэш до 30 мин, локально при поддержке клиента. Для сериалов — последняя проверенная серия (SxxExx).'},onChange:qualityChanged});
+function qualityChanged(){if(qualityEnabled()){qualityStart();qualityDeferSweep();}else qualityStop();}
+function qualitySettings(){
+Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:QUALITY_KEY,type:'trigger',default:false},field:{name:'Отображать качество на карточках',description:'По данным выбранного личного парсера. Штатная плашка Lampa остаётся до получения нашего качества; другие сохраняем. Выбранная карточка в приоритете. CAMRip/TS красным. Кэш до 30 мин, локально при поддержке клиента. Для сериалов — последняя проверенная серия (SxxExx).'},onChange:qualityChanged});
 if(Lampa.Storage.listener&&Lampa.Storage.listener.follow)Lampa.Storage.listener.follow('change',function(e){if(!e)return;var name=String(e.name||'');if(name===QUALITY_KEY)qualityChanged();else if(name==='card_quality'&&qualityRunning)qualityDeferSweep();else if(/^crabserver_parser_url_[1-4]$|^parser_use_link$|^parser_use$|^parser_torrent_type$|^jackett_url(?:_?two)?$|^jackett_key(?:_?two)?$/.test(name)&&qualityRunning&&!parserPresetApplying){qualityTrackScope();qualityDeferSweep();}});
 if(Lampa.Listener&&Lampa.Listener.follow){Lampa.Listener.follow('full',qualityFull);Lampa.Listener.follow('torrent',qualityObserveRelease);Lampa.Listener.follow('torrent_file',qualityObserveFile);Lampa.Listener.follow('activity',function(){qualityDeferSweep();});}
 if(Lampa.Settings&&Lampa.Settings.listener)Lampa.Settings.listener.follow('close',qualityDeferSweep);
@@ -8261,18 +8336,18 @@ qualityStart();
 
 // Card type and TV schedule information from the app's own catalog, independent of resolution.
 var CARD_INFO_KEY='crabserver_card_type_info',cardInfoRunning=false,cardInfoCards=[],cardInfoDetail=null,cardInfoObserver,cardInfoMutation,cardInfoSweepTimer,cardInfoTimer,cardInfoJob,cardInfoQueue=[],cardInfoCache=Object.create(null),cardInfoOrder=[];
-  function cardInfoEnabled(){return String(Lampa.Storage.get(CARD_INFO_KEY,true))==='true';}
-  function cardInfoNum(v,max,zero){if(v===null||v===undefined||v==='')return null;var n=Number(v);return isFinite(n)&&Math.floor(n)===n&&n>=(zero?0:1)&&n<=max?n:null;}
-  function cardInfoKind(d){
+function cardInfoEnabled(){return String(Lampa.Storage.get(CARD_INFO_KEY,true))==='true';}
+function cardInfoNum(v,max,zero){if(v===null||v===undefined||v==='')return null;var n=Number(v);return isFinite(n)&&Math.floor(n)===n&&n>=(zero?0:1)&&n<=max?n:null;}
+function cardInfoKind(d){
 if(!d||d.adult||d.blocked||d.lgbt||d.media_type==='person'||typeof d.gender!=='undefined'||d.media_type==='collection'||!d.id)return '';
 if(d.media_type==='tv'||d.original_name||d.first_air_date||Number(d.number_of_seasons)>0)return 'tv';
 if(d.media_type==='movie'||d.original_title||d.release_date||d.release_year&&d.title)return 'movie';return '';
 }
-  function cardInfoIdentity(d){var kind=cardInfoKind(d);if(!kind)return null;var id=String(d.id),source=String(d.source||'tmdb').toLowerCase();if(!/^[a-z0-9_-]{1,60}$/i.test(id)||!/^[a-z0-9_-]{1,24}$/.test(source))return null;return {kind:kind,id:id,source:source,key:source+':'+kind+':'+id,raw:d};}
-  function cardInfoDate(v){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return '';var t=new Date(v+'T00:00:00Z');return isFinite(t.getTime())&&t.toISOString().slice(0,10)===v?v:'';}
-  function cardInfoToday(){var d=new Date();function pad(n){return ('0'+n).slice(-2);}return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
-  function cardInfoStatus(v){var s=String(v||'').trim().toLowerCase().replace(/ё/g,'е');if(/^(ended|завершен|завершена|completed)$/.test(s))return 'Завершён';if(/^(canceled|cancelled|закрыт|отменен)$/.test(s))return 'Закрыт';if(/^(returning series|returning|продолжается)$/.test(s))return 'Продолжается';if(/^(in production|в производстве)$/.test(s))return 'В производстве';if(/^(planned|анонсирован|pilot)$/.test(s))return 'Ожидается';return '';}
-  function cardInfoSummary(raw){
+function cardInfoIdentity(d){var kind=cardInfoKind(d);if(!kind)return null;var id=String(d.id),source=String(d.source||'tmdb').toLowerCase();if(!/^[a-z0-9_-]{1,60}$/i.test(id)||!/^[a-z0-9_-]{1,24}$/.test(source))return null;return{kind:kind,id:id,source:source,key:source+':'+kind+':'+id,raw:d};}
+function cardInfoDate(v){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return '';var t=new Date(v+'T00:00:00Z');return isFinite(t.getTime())&&t.toISOString().slice(0,10)===v?v:'';}
+function cardInfoToday(){var d=new Date();function pad(n){return('0'+n).slice(-2);}return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
+function cardInfoStatus(v){var s=String(v||'').trim().toLowerCase().replace(/ё/g,'е');if(/^(ended|завершен|завершена|completed)$/.test(s))return 'Завершён';if(/^(canceled|cancelled|закрыт|отменен)$/.test(s))return 'Закрыт';if(/^(returning series|returning|продолжается)$/.test(s))return 'Продолжается';if(/^(in production|в производстве)$/.test(s))return 'В производстве';if(/^(planned|анонсирован|pilot)$/.test(s))return 'Ожидается';return '';}
+function cardInfoSummary(raw){
 raw=raw||{};var seasons=cardInfoNum(raw.number_of_seasons,500,true),total=cardInfoNum(raw.number_of_episodes,100000,true),map=Object.create(null),seasonRows=raw.seasons,status=cardInfoStatus(raw.status);
 if(Array.isArray(seasonRows))seasonRows.slice(0,501).forEach(function(s){if(!s)return;var n=cardInfoNum(s.season_number,500,false),count=cardInfoNum(s.episode_count,10000,true);if(n!==null&&count!==null)map[n]=count;});
 else if(seasonRows&&typeof seasonRows==='object')Object.keys(seasonRows).slice(0,501).forEach(function(k){var n=cardInfoNum(k,500,false),count=cardInfoNum(seasonRows[k],10000,true);if(n!==null&&count!==null)map[n]=count;});
@@ -8283,7 +8358,7 @@ var current=lastSeason!==null?lastSeason:nextSeason!==null?nextSeason:null;
 var currentTotal=current!==null&&Object.prototype.hasOwnProperty.call(map,current)?map[current]:null;
 return{seasons:seasons,total:total,status:status,current:current,currentTotal:currentTotal,lastEpisode:lastEpisode,lastSeason:lastSeason,lastDate:lastDate,nextDate:cardInfoDate(next.air_date),map:map,progress:null};
 }
-  function cardInfoAired(summary,episodes,today){
+function cardInfoAired(summary,episodes,today){
 if(!summary||summary.current===null||!Array.isArray(episodes)||!episodes.length)return null;
 today=cardInfoDate(today)||cardInfoToday();var seen=Object.create(null),count=0,known=0,unknown=0;
 episodes.slice(0,10000).forEach(function(e){if(!e||cardInfoNum(e.season_number,500,false)!==summary.current)return;var number=cardInfoNum(e.episode_number,10000,false);if(number===null||seen[number])return;seen[number]=true;known++;var day=cardInfoDate(e.air_date);
@@ -8298,10 +8373,10 @@ if(known>total||count>total)return null;
 var exact=summary.currentTotal!==null&&known===total&&unknown===0;
 return{aired:count,total:summary.currentTotal!==null?total:null,exact:exact};
 }
-  function cardInfoMerge(raw,detail){var out={};['number_of_seasons','number_of_episodes','seasons','status','last_episode_to_air','next_episode_to_air'].forEach(function(k){if(raw&&raw[k]!==undefined&&raw[k]!==null)out[k]=raw[k];if(detail&&detail[k]!==undefined&&detail[k]!==null)out[k]=detail[k];});return out;}
-  function cardInfoCacheRead(m){var c=cardInfoCache[m.key];return c&&c.until>Date.now()?c:null;}
-  function cardInfoCacheWrite(m,info,phase,failed){if(!Object.prototype.hasOwnProperty.call(cardInfoCache,m.key))cardInfoOrder.push(m.key);cardInfoCache[m.key]={info:info,phase:phase,until:Date.now()+(failed?180000:info.status==='Завершён'||info.status==='Закрыт'?21600000:1800000)};while(cardInfoOrder.length>200)delete cardInfoCache[cardInfoOrder.shift()];cardInfoCards.forEach(function(c){if(c.movie.key===m.key)cardInfoRender(c.node,c.movie,false);});if(cardInfoDetail&&cardInfoDetail.movie.key===m.key)cardInfoRender(cardInfoDetail.node,cardInfoDetail.movie,true);}
-  function cardInfoLines(s){var lines=[],parts=[];if(s.seasons!==null)parts.push(s.seasons+' сез.');if(s.total!==null)parts.push(s.total+' сер.');if(parts.length)lines.push(parts.join(' · '));
+function cardInfoMerge(raw,detail){var out={};['number_of_seasons','number_of_episodes','seasons','status','last_episode_to_air','next_episode_to_air'].forEach(function(k){if(raw&&raw[k]!==undefined&&raw[k]!==null)out[k]=raw[k];if(detail&&detail[k]!==undefined&&detail[k]!==null)out[k]=detail[k];});return out;}
+function cardInfoCacheRead(m){var c=cardInfoCache[m.key];return c&&c.until>Date.now()?c:null;}
+function cardInfoCacheWrite(m,info,phase,failed){if(!Object.prototype.hasOwnProperty.call(cardInfoCache,m.key))cardInfoOrder.push(m.key);cardInfoCache[m.key]={info:info,phase:phase,until:Date.now()+(failed?180000:info.status==='Завершён'||info.status==='Закрыт'?21600000:1800000)};while(cardInfoOrder.length>200)delete cardInfoCache[cardInfoOrder.shift()];cardInfoCards.forEach(function(c){if(c.movie.key===m.key)cardInfoRender(c.node,c.movie,false);});if(cardInfoDetail&&cardInfoDetail.movie.key===m.key)cardInfoRender(cardInfoDetail.node,cardInfoDetail.movie,true);}
+function cardInfoLines(s){var lines=[],parts=[];if(s.seasons!==null)parts.push(s.seasons+' сез.');if(s.total!==null)parts.push(s.total+' сер.');if(parts.length)lines.push(parts.join(' · '));
 if(s.current!==null){var line='Сезон '+s.current,p=s.progress;
 if(p&&p.total!==null&&(p.exact||p.aired>0))line+=' · '+(p.exact?'':'≥')+p.aired+'/'+p.total+' вышло';
 else if(s.lastSeason===s.current&&s.lastEpisode!==null)line+=' · посл. '+s.lastEpisode+(s.currentTotal!==null&&s.lastEpisode<=s.currentTotal?'/'+s.currentTotal:'')+' сер.';
@@ -8310,24 +8385,24 @@ lines.push(line);
 }return lines;
 }
 var cardInfoOwnerToken={},cardInfoStyleToken="i"+Math.random().toString(36).slice(2),CARD_TYPE_SELECTOR='.card__type,.card__media-type,[data-card-media-type]';
-  function cardInfoOwned(n){return !!n&&n.__csR36InfoOwner===cardInfoOwnerToken;}
-  function cardInfoMark(n){n.__csR36InfoOwner=cardInfoOwnerToken;n.__csR36InfoText="";n.setAttribute('data-cs-info-owned','r36');n.setAttribute('data-cs-info-scope',cardInfoStyleToken);return n;}
-  function cardInfoOwnedTree(node){for(var n=node;n;n=n.parentNode)if(cardInfoOwned(n)||(typeof qualityOwnedNode==='function'&&qualityOwnedNode(n)))return true;return false;}
-  function cardInfoTypePresent(poster){
+function cardInfoOwned(n){return !!n&&n.__csR36InfoOwner===cardInfoOwnerToken;}
+function cardInfoMark(n){n.__csR36InfoOwner=cardInfoOwnerToken;n.__csR36InfoText="";n.setAttribute('data-cs-info-owned','r36');n.setAttribute('data-cs-info-scope',cardInfoStyleToken);return n;}
+function cardInfoOwnedTree(node){for(var n=node;n;n=n.parentNode)if(cardInfoOwned(n)||(typeof qualityOwnedNode==='function'&&qualityOwnedNode(n)))return true;return false;}
+function cardInfoTypePresent(poster){
 var nodes=poster.querySelectorAll(CARD_TYPE_SELECTOR);
 for(var i=0;i<nodes.length;i++){var n=nodes[i];if(cardInfoOwnedTree(n))continue;if(n.matches&&n.matches('button,a,input,select,.selector')||n.querySelector&&n.querySelector('button,a,input,select,.selector'))continue;if(/^(?:TV|MOV|MOVIE|ФИЛЬМ|СЕРИАЛ)$/i.test(String(n.textContent||'').trim()))return true;}
 return false;
 }
-  function cardInfoPristine(n){if(!cardInfoOwned(n))return false;var children=n.children||[],nodes=n.childNodes;if(!children.length)return !(nodes&&nodes.length>1)&&String(n.textContent||'')===String(n.__csR36InfoText||'');if(nodes)for(var j=0;j<nodes.length;j++)if(nodes[j].nodeType!==1)return false;for(var i=0;i<children.length;i++)if(!cardInfoPristine(children[i]))return false;return true;}
-  function cardInfoWriteText(n,text){if(!cardInfoPristine(n))return;if(n.textContent!==text)n.textContent=text;n.__csR36InfoText=text;}
-  function cardInfoDropFooter(poster){
+function cardInfoPristine(n){if(!cardInfoOwned(n))return false;var children=n.children||[],nodes=n.childNodes;if(!children.length)return !(nodes&&nodes.length>1)&&String(n.textContent||'')===String(n.__csR36InfoText||'');if(nodes)for(var j=0;j<nodes.length;j++)if(nodes[j].nodeType!==1)return false;for(var i=0;i<children.length;i++)if(!cardInfoPristine(children[i]))return false;return true;}
+function cardInfoWriteText(n,text){if(!cardInfoPristine(n))return;if(n.textContent!==text)n.textContent=text;n.__csR36InfoText=text;}
+function cardInfoDropFooter(poster){
 if(!poster)return;
 if(cardInfoPristine(poster.__csR36SeriesPanel)){poster.__csR36SeriesPanel.remove();delete poster.__csR36SeriesPanel;}
 if(cardInfoPristine(poster.__csR36SeriesStatus)){poster.__csR36SeriesStatus.remove();delete poster.__csR36SeriesStatus;}
 }
-  function cardInfoDropType(poster){var type=poster&&poster.__csR36TypeBadge;if(cardInfoOwned(type)&&type.parentNode===poster){if(!cardInfoPristine(type))return;type.remove();}if(poster)delete poster.__csR36TypeBadge;}
-  function cardInfoRestore(poster){if(!poster)return;cardInfoDropFooter(poster);cardInfoDropType(poster);}
-  function cardInfoRender(root,m,detail){
+function cardInfoDropType(poster){var type=poster&&poster.__csR36TypeBadge;if(cardInfoOwned(type)&&type.parentNode===poster){if(!cardInfoPristine(type))return;type.remove();}if(poster)delete poster.__csR36TypeBadge;}
+function cardInfoRestore(poster){if(!poster)return;cardInfoDropFooter(poster);cardInfoDropType(poster);}
+function cardInfoRender(root,m,detail){
 var poster=qualityPoster(root,detail);if(!poster)return;if(!cardInfoRunning||!m){cardInfoRestore(poster);return;}
 var doc=window.document,type=poster.__csR36TypeBadge;
 if(cardInfoTypePresent(poster))cardInfoDropType(poster);else{
@@ -8349,21 +8424,21 @@ if(!panel){panel=cardInfoMark(doc.createElement('div'));panel.className='cs-seri
 var signature=lines.join('|')+'|'+status+'|'+Boolean(age);
 if(panel.getAttribute('data-cs-signature')!==signature&&cardInfoPristine(panel)){panel.setAttribute('data-cs-signature',signature);panel.textContent='';if(status&&!age){var state=cardInfoMark(doc.createElement('div'));state.className='cs-series-state';cardInfoWriteText(state,status);state.setAttribute('data-cs-series-state',status==='Завершён'?'done':status==='Закрыт'?'closed':'ongoing');panel.appendChild(state);}lines.forEach(function(line){var el=cardInfoMark(doc.createElement('div'));el.className='cs-series-line';cardInfoWriteText(el,line);panel.appendChild(el);});panel.setAttribute('title',lines.join(' · ')+(status?' · '+status:'')+' · данные каталога');panel.setAttribute('aria-label',panel.getAttribute('title'));}
 }
-  function cardInfoVisible(c){if(!c||!qualityConnected(c.node))return false;if(c.detail)return true;if(cardInfoObserver)return !!c.visible;var r=c.node.getBoundingClientRect&&c.node.getBoundingClientRect();return !!(r&&r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.top<window.innerHeight&&r.left<window.innerWidth);}
-  function cardInfoRelevant(m){return cardInfoCards.some(function(c){return c.movie.key===m.key&&cardInfoVisible(c);})||!!(cardInfoDetail&&cardInfoDetail.movie.key===m.key&&cardInfoVisible(cardInfoDetail));}
-  function cardInfoMayFetch(m){return m&&m.kind==='tv'&&/^(tmdb|cub)$/.test(m.source)&&/^\d{1,10}$/.test(m.id)&&Lampa.TMDB&&typeof Lampa.TMDB.api==='function'&&typeof Lampa.TMDB.key==='function'&&typeof fetch==='function'&&typeof AbortController==='function';}
-  function cardInfoAllowed(){if(!cardInfoRunning||!cardInfoEnabled()||!window.document||window.document.hidden)return false;try{if(Lampa.Player&&Lampa.Player.opened&&Lampa.Player.opened())return false;if(Lampa.Modal&&Lampa.Modal.opened&&Lampa.Modal.opened())return false;var c=Lampa.Controller&&Lampa.Controller.enabled&&Lampa.Controller.enabled();if(c&&/^(?:settings|select|input|keyboard|modal)/.test(c.name||''))return false;}catch(ignore){}return true;}
-  function cardInfoTryTimetable(m,info){if(info.current===null||!Lampa.TimeTable||typeof Lampa.TimeTable.get!=='function')return null;try{var episodes=Lampa.TimeTable.get(m.raw);if(Array.isArray(episodes)){var p=cardInfoAired(info,episodes);if(p&&p.exact)return p;}}catch(ignore){}return null;}
-  function cardInfoPhase(m){
+function cardInfoVisible(c){if(!c||!qualityConnected(c.node))return false;if(c.detail)return true;if(cardInfoObserver)return !!c.visible;var r=c.node.getBoundingClientRect&&c.node.getBoundingClientRect();return !!(r&&r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.top<window.innerHeight&&r.left<window.innerWidth);}
+function cardInfoRelevant(m){return cardInfoCards.some(function(c){return c.movie.key===m.key&&cardInfoVisible(c);})||!!(cardInfoDetail&&cardInfoDetail.movie.key===m.key&&cardInfoVisible(cardInfoDetail));}
+function cardInfoMayFetch(m){return m&&m.kind==='tv'&&/^(tmdb|cub)$/.test(m.source)&&/^\d{1,10}$/.test(m.id)&&Lampa.TMDB&&typeof Lampa.TMDB.api==='function'&&typeof Lampa.TMDB.key==='function'&&typeof fetch==='function'&&typeof AbortController==='function';}
+function cardInfoAllowed(){if(!cardInfoRunning||!cardInfoEnabled()||!window.document||window.document.hidden)return false;try{if(Lampa.Player&&Lampa.Player.opened&&Lampa.Player.opened())return false;if(Lampa.Modal&&Lampa.Modal.opened&&Lampa.Modal.opened())return false;var c=Lampa.Controller&&Lampa.Controller.enabled&&Lampa.Controller.enabled();if(c&&/^(?:settings|select|input|keyboard|modal)/.test(c.name||''))return false;}catch(ignore){}return true;}
+function cardInfoTryTimetable(m,info){if(info.current===null||!Lampa.TimeTable||typeof Lampa.TimeTable.get!=='function')return null;try{var episodes=Lampa.TimeTable.get(m.raw);if(Array.isArray(episodes)){var p=cardInfoAired(info,episodes);if(p&&p.exact)return p;}}catch(ignore){}return null;}
+function cardInfoPhase(m){
 var cached=cardInfoCacheRead(m);if(cached)return cached.phase==='season'?'season':cached.phase==='detail'?'detail':null;
 var info=cardInfoSummary(m.raw),complete=info.seasons!==null&&info.total!==null&&!!info.status&&info.current!==null&&info.currentTotal!==null;
 var cachedProgress=cardInfoTryTimetable(m,info);if(cachedProgress){info.progress=cachedProgress;cardInfoCacheWrite(m,info,complete?'done':'detail',false);return complete?null:'detail';}
 if(complete){cardInfoCacheWrite(m,info,'season',false);return 'season';}
 return 'detail';
 }
-  function cardInfoEnqueue(c){if(!cardInfoRunning||!cardInfoVisible(c)||!cardInfoMayFetch(c.movie)||cardInfoJob&&cardInfoJob.movie.key===c.movie.key||cardInfoQueue.some(function(m){return m.key===c.movie.key;}))return;var phase=cardInfoPhase(c.movie);if(!phase)return;if(cardInfoQueue.length>=12){if(!c.detail)return;cardInfoQueue.pop();}if(c.detail)cardInfoQueue.unshift(c.movie);else cardInfoQueue.push(c.movie);cardInfoSchedule();}
-  function cardInfoSchedule(){if(cardInfoTimer||cardInfoJob||!cardInfoRunning||!cardInfoQueue.length)return;qualityRequests=qualityRequests.filter(function(t){return Date.now()-t<60000;});var wait=Math.max(0,qualityLast+QUALITY_INTERVAL-Date.now());if(qualityRequests.length>=QUALITY_LIMIT)wait=Math.max(wait,qualityRequests[0]+60000-Date.now()+10);cardInfoTimer=setTimeout(function(){cardInfoTimer=null;cardInfoPump();},Math.max(100,wait));}
-  function cardInfoPump(){
+function cardInfoEnqueue(c){if(!cardInfoRunning||!cardInfoVisible(c)||!cardInfoMayFetch(c.movie)||cardInfoJob&&cardInfoJob.movie.key===c.movie.key||cardInfoQueue.some(function(m){return m.key===c.movie.key;}))return;var phase=cardInfoPhase(c.movie);if(!phase)return;if(cardInfoQueue.length>=12){if(!c.detail)return;cardInfoQueue.pop();}if(c.detail)cardInfoQueue.unshift(c.movie);else cardInfoQueue.push(c.movie);cardInfoSchedule();}
+function cardInfoSchedule(){if(cardInfoTimer||cardInfoJob||!cardInfoRunning||!cardInfoQueue.length)return;qualityRequests=qualityRequests.filter(function(t){return Date.now()-t<60000;});var wait=Math.max(0,qualityLast+QUALITY_INTERVAL-Date.now());if(qualityRequests.length>=QUALITY_LIMIT)wait=Math.max(wait,qualityRequests[0]+60000-Date.now()+10);cardInfoTimer=setTimeout(function(){cardInfoTimer=null;cardInfoPump();},Math.max(100,wait));}
+function cardInfoPump(){
 if(!cardInfoAllowed()||cardInfoJob||qualityBusy())return;
 while(cardInfoQueue.length&&(!cardInfoRelevant(cardInfoQueue[0])||!cardInfoMayFetch(cardInfoQueue[0])||!cardInfoPhase(cardInfoQueue[0])))cardInfoQueue.shift();if(!cardInfoQueue.length)return;
 qualityRequests=qualityRequests.filter(function(t){return Date.now()-t<60000;});if(qualityRequests.length>=QUALITY_LIMIT||Date.now()-qualityLast<QUALITY_INTERVAL){cardInfoSchedule();return;}
@@ -8372,7 +8447,7 @@ var m=cardInfoQueue.shift(),phase=cardInfoPhase(m),entry=cardInfoCacheRead(m),in
 var path='tv/'+m.id+(phase==='season'&&info.current!==null?'/season/'+info.current:'');var endpoint;
 try{endpoint=String(Lampa.TMDB.api(path+'?api_key='+encodeURIComponent(Lampa.TMDB.key())));var url=new URL(endpoint);if(!/^https?:$/.test(url.protocol)||url.username||url.password||url.hash)throw new Error('bad catalog route');if(url.hostname==='api.themoviedb.org'&&url.protocol==='http:'){url.protocol='https:';endpoint=url.href;}}catch(ignore){cardInfoCacheWrite(m,info,'done',true);cardInfoSchedule();return;}
 cardInfoJob=job;qualityLast=Date.now();qualityRequests.push(qualityLast);var done=false,timer=setTimeout(function(){controller.abort();finish(null,true);},4000);
-  function finish(data,timedOut){if(done)return;done=true;clearTimeout(timer);if(cardInfoJob===job)cardInfoJob=null;
+function finish(data,timedOut){if(done)return;done=true;clearTimeout(timer);if(cardInfoJob===job)cardInfoJob=null;
 if(cardInfoRunning&&cardInfoEnabled()&&(!controller.signal.aborted||timedOut)&&cardInfoRelevant(m)){
 if(phase==='detail'&&data&&String(data.id)===m.id&&!data.adult&&!data.blocked){info=cardInfoSummary(cardInfoMerge(m.raw,data));var p=cardInfoTryTimetable(m,info);if(p)info.progress=p;cardInfoCacheWrite(m,info,info.current!==null&&!p?'season':'done',false);}
 else if(phase==='season'&&data&&cardInfoNum(data.season_number,500,false)===info.current&&Array.isArray(data.episodes)){if(info.currentTotal===null){var unique=Object.create(null);data.episodes.slice(0,10000).forEach(function(e){if(e&&cardInfoNum(e.season_number,500,false)===info.current){var n=cardInfoNum(e.episode_number,10000,false);if(n!==null)unique[n]=true;}});var count=Object.keys(unique).length;if(count>0)info.currentTotal=count;}var progress=cardInfoAired(info,data.episodes);if(progress)info.progress=progress;cardInfoCacheWrite(m,info,'done',!progress);}
@@ -8382,27 +8457,27 @@ qualitySchedule();cardInfoSchedule();cardInfoDefer();
 }
 try{fetch(endpoint,{method:'GET',credentials:'omit',redirect:'error',cache:'default',signal:controller.signal}).then(qualityReadResponse).then(function(data){finish(data,false);},function(){finish(null,false);});}catch(ignore){finish(null,false);}
 }
-  function cardInfoInspect(node){if(!node||!node.classList)return;var c=node.__csCardInfo,skip=node.classList.contains('card--collection')||node.classList.contains('card--category')||node.classList.contains('card-episode'),m=skip?null:cardInfoIdentity(node.card_data);if(!m||!qualityPoster(node,false)){if(c){if(cardInfoObserver)cardInfoObserver.unobserve(node);cardInfoCards=cardInfoCards.filter(function(x){return x!==c;});delete node.__csCardInfo;cardInfoRestore(qualityPoster(node,false));}return;}
+function cardInfoInspect(node){if(!node||!node.classList)return;var c=node.__csCardInfo,skip=node.classList.contains('card--collection')||node.classList.contains('card--category')||node.classList.contains('card-episode'),m=skip?null:cardInfoIdentity(node.card_data);if(!m||!qualityPoster(node,false)){if(c){if(cardInfoObserver)cardInfoObserver.unobserve(node);cardInfoCards=cardInfoCards.filter(function(x){return x!==c;});delete node.__csCardInfo;cardInfoRestore(qualityPoster(node,false));}return;}
 if(c&&c.movie.key!==m.key){if(cardInfoObserver)cardInfoObserver.unobserve(node);cardInfoCards=cardInfoCards.filter(function(x){return x!==c;});c=null;cardInfoRestore(qualityPoster(node,false));}
 if(!c){c={node:node,movie:m,visible:false};node.__csCardInfo=c;cardInfoCards.push(c);if(cardInfoObserver)cardInfoObserver.observe(node);}else c.movie=m;
 cardInfoRender(node,m,false);if(cardInfoVisible(c))cardInfoEnqueue(c);
 }
-  function cardInfoSweep(){if(!cardInfoRunning)return;cardInfoCards=cardInfoCards.filter(function(c){if(qualityConnected(c.node))return true;if(cardInfoObserver)cardInfoObserver.unobserve(c.node);cardInfoRestore(qualityPoster(c.node,false));delete c.node.__csCardInfo;return false;});var nodes=window.document.querySelectorAll('.card');for(var i=0;i<nodes.length;i++)cardInfoInspect(nodes[i]);if(cardInfoDetail&&cardInfoVisible(cardInfoDetail)){cardInfoRender(cardInfoDetail.node,cardInfoDetail.movie,true);cardInfoEnqueue(cardInfoDetail);}if(cardInfoJob&&!cardInfoRelevant(cardInfoJob.movie))cardInfoJob.controller.abort();cardInfoSchedule();}
-  function cardInfoDefer(){if(!cardInfoRunning||cardInfoSweepTimer)return;cardInfoSweepTimer=setTimeout(function(){cardInfoSweepTimer=null;cardInfoSweep();},180);}
-  function cardInfoFull(e){if(!cardInfoRunning||!e||e.type!=='complite'||!e.data||!e.data.movie)return;var m=cardInfoIdentity(e.data.movie),root=element(e.body);if(cardInfoDetail&&cardInfoDetail.node!==root)cardInfoRestore(qualityPoster(cardInfoDetail.node,true));cardInfoDetail=m&&root?{movie:m,node:root,detail:true}:null;if(cardInfoDetail&&m.kind==='tv'){var info=cardInfoSummary(m.raw),old=cardInfoCacheRead(m);if(info.seasons!==null&&info.total!==null&&info.status){var progress=cardInfoTryTimetable(m,info);if(progress)info.progress=progress;else if(old&&old.info.current===info.current&&old.info.progress)info.progress=old.info.progress;cardInfoCacheWrite(m,info,info.current!==null&&!info.progress?'season':'done',false);}}cardInfoDefer();}
-  function cardInfoStop(){cardInfoRunning=false;clearTimeout(cardInfoTimer);cardInfoTimer=null;clearTimeout(cardInfoSweepTimer);cardInfoSweepTimer=null;cardInfoQueue=[];if(cardInfoJob){cardInfoJob.controller.abort();cardInfoJob=null;}if(cardInfoObserver){cardInfoObserver.disconnect();cardInfoObserver=null;}if(cardInfoMutation){cardInfoMutation.disconnect();cardInfoMutation=null;}cardInfoCards.forEach(function(c){cardInfoRestore(qualityPoster(c.node,false));delete c.node.__csCardInfo;});cardInfoCards=[];if(cardInfoDetail){cardInfoRestore(qualityPoster(cardInfoDetail.node,true));cardInfoDetail=null;}qualitySchedule();}
-  function cardInfoStart(){if(!cardInfoEnabled()){cardInfoStop();return;}if(cardInfoRunning){cardInfoDefer();return;}var doc=window.document;if(!doc||!doc.body||!doc.querySelectorAll)return;cardInfoRunning=true;
+function cardInfoSweep(){if(!cardInfoRunning)return;cardInfoCards=cardInfoCards.filter(function(c){if(qualityConnected(c.node))return true;if(cardInfoObserver)cardInfoObserver.unobserve(c.node);cardInfoRestore(qualityPoster(c.node,false));delete c.node.__csCardInfo;return false;});var nodes=window.document.querySelectorAll('.card');for(var i=0;i<nodes.length;i++)cardInfoInspect(nodes[i]);if(cardInfoDetail&&cardInfoVisible(cardInfoDetail)){cardInfoRender(cardInfoDetail.node,cardInfoDetail.movie,true);cardInfoEnqueue(cardInfoDetail);}if(cardInfoJob&&!cardInfoRelevant(cardInfoJob.movie))cardInfoJob.controller.abort();cardInfoSchedule();}
+function cardInfoDefer(){if(!cardInfoRunning||cardInfoSweepTimer)return;cardInfoSweepTimer=setTimeout(function(){cardInfoSweepTimer=null;cardInfoSweep();},180);}
+function cardInfoFull(e){if(!cardInfoRunning||!e||e.type!=='complite'||!e.data||!e.data.movie)return;var m=cardInfoIdentity(e.data.movie),root=element(e.body);if(cardInfoDetail&&cardInfoDetail.node!==root)cardInfoRestore(qualityPoster(cardInfoDetail.node,true));cardInfoDetail=m&&root?{movie:m,node:root,detail:true}:null;if(cardInfoDetail&&m.kind==='tv'){var info=cardInfoSummary(m.raw),old=cardInfoCacheRead(m);if(info.seasons!==null&&info.total!==null&&info.status){var progress=cardInfoTryTimetable(m,info);if(progress)info.progress=progress;else if(old&&old.info.current===info.current&&old.info.progress)info.progress=old.info.progress;cardInfoCacheWrite(m,info,info.current!==null&&!info.progress?'season':'done',false);}}cardInfoDefer();}
+function cardInfoStop(){cardInfoRunning=false;clearTimeout(cardInfoTimer);cardInfoTimer=null;clearTimeout(cardInfoSweepTimer);cardInfoSweepTimer=null;cardInfoQueue=[];if(cardInfoJob){cardInfoJob.controller.abort();cardInfoJob=null;}if(cardInfoObserver){cardInfoObserver.disconnect();cardInfoObserver=null;}if(cardInfoMutation){cardInfoMutation.disconnect();cardInfoMutation=null;}cardInfoCards.forEach(function(c){cardInfoRestore(qualityPoster(c.node,false));delete c.node.__csCardInfo;});cardInfoCards=[];if(cardInfoDetail){cardInfoRestore(qualityPoster(cardInfoDetail.node,true));cardInfoDetail=null;}qualitySchedule();}
+function cardInfoStart(){if(!cardInfoEnabled()){cardInfoStop();return;}if(cardInfoRunning){cardInfoDefer();return;}var doc=window.document;if(!doc||!doc.body||!doc.querySelectorAll)return;cardInfoRunning=true;
 if(!doc.getElementById('cs-card-info-r36-owned-style')){var style=doc.createElement('style');style.id='cs-card-info-r36-owned-style';style.textContent='.cs-card-type[data-cs-info-owned="r36"],.cs-quality-badge[data-cs-quality-owner="r36"]{box-sizing:border-box;position:absolute;top:.42em;z-index:3;pointer-events:none;white-space:nowrap;line-height:1.15;font-size:.86em;font-weight:700;letter-spacing:.015em;text-shadow:0 1px 2px #0008;border:1px solid rgba(255,255,255,.30);border-radius:.5em;padding:.35em .52em;background:rgba(13,20,33,.88);color:#eaf2ff;box-shadow:0 2px 6px #0008}.cs-card-type[data-cs-info-owned="r36"]{left:.42em}.cs-card-type[data-cs-info-owned="r36"][data-cs-kind="tv"]{border-color:#9bbaff88;color:#dce7ff}.cs-series-panel[data-cs-info-owned="r36"]{pointer-events:none;position:static;box-sizing:border-box;display:block;margin-top:.38em;padding:0;border:0;background:none;color:#b9c9e7;line-height:1.24;font-size:.82em;max-width:100%;white-space:normal}.cs-series-line[data-cs-info-owned="r36"]{white-space:normal;overflow-wrap:anywhere;font-weight:600}.cs-series-line[data-cs-info-owned="r36"]+.cs-series-line[data-cs-info-owned="r36"]{margin-top:.18em;color:#e0eaff;font-weight:500}.cs-series-state[data-cs-info-owned="r36"],.cs-series-state-inline[data-cs-info-owned="r36"]{font-weight:700;color:#c6d9fc;line-height:1.18}.cs-series-state[data-cs-info-owned="r36"]{margin-bottom:.20em}.cs-series-state-inline[data-cs-info-owned="r36"]{margin-left:.5em;white-space:nowrap;font-size:.9em}.cs-series-state-inline[data-cs-info-owned="r36"]:before{content:"·";margin-right:.45em;color:#a8b8ce}.cs-series-state[data-cs-info-owned="r36"][data-cs-series-state="done"],.cs-series-state-inline[data-cs-info-owned="r36"][data-cs-series-state="done"]{color:#8cf0b7}.cs-series-state[data-cs-info-owned="r36"][data-cs-series-state="closed"],.cs-series-state-inline[data-cs-info-owned="r36"][data-cs-series-state="closed"]{color:#ffb18e}.card--small .cs-series-panel[data-cs-info-owned="r36"]{font-size:.72em}.card--small .cs-card-type[data-cs-info-owned="r36"],.card--small .cs-quality-badge[data-cs-quality-owner="r36"]{font-size:.65em}.cs-series-panel--detail[data-cs-info-owned="r36"]{font-size:.98em;margin:.55em 0;line-height:1.4}@media(max-width:600px){.cs-card-type[data-cs-info-owned="r36"],.cs-quality-badge[data-cs-quality-owner="r36"]{font-size:10px;font-size:max(10px,.77em);padding:.30em .38em}.cs-series-panel[data-cs-info-owned="r36"]{font-size:9px;font-size:max(9px,.74em)}.cs-series-state-inline[data-cs-info-owned="r36"]{font-size:9px}.cs-series-panel--detail[data-cs-info-owned="r36"]{font-size:12px}}';style.textContent=style.textContent.split('[data-cs-info-owned="r36"]').join('[data-cs-info-scope="'+cardInfoStyleToken+'"]');style.textContent=style.textContent.split('[data-cs-quality-owner="r36"]').join('[data-cs-quality-scope="'+(typeof qualityStyleToken==='string'?qualityStyleToken:'none')+'"]');(doc.head||doc.body).appendChild(style);}
 if(typeof window.IntersectionObserver==='function')cardInfoObserver=new window.IntersectionObserver(function(entries){entries.forEach(function(e){var c=e.target.__csCardInfo;if(!c)return;c.visible=e.isIntersecting&&e.intersectionRatio>=.2;if(c.visible){cardInfoRender(c.node,c.movie,false);cardInfoEnqueue(c);}});},{threshold:[.2]});
 if(typeof window.MutationObserver==='function'){cardInfoMutation=new window.MutationObserver(function(records){var relevant=false;records.forEach(function(r){var t=r.target;if(cardInfoOwnedTree(t))return;var marker=t&&t.closest&&t.closest(CARD_TYPE_SELECTOR);function changed(n){if(cardInfoOwnedTree(n))return;if(marker){relevant=true;return;}if(n.nodeType===1&&(n.matches&&n.matches('.card,'+CARD_TYPE_SELECTOR)||n.querySelector&&n.querySelector('.card,'+CARD_TYPE_SELECTOR)))relevant=true;}for(var i=0;i<r.addedNodes.length;i++)changed(r.addedNodes[i]);for(var j=0;j<r.removedNodes.length;j++)changed(r.removedNodes[j]);});if(relevant)cardInfoDefer();});cardInfoMutation.observe(doc.body,{childList:true,subtree:true});}
 cardInfoDefer();
 }
-  function cardInfoChanged(){if(cardInfoEnabled())cardInfoStart();else cardInfoStop();}
-  function cardInfoSettings(){Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:CARD_INFO_KEY,type:'trigger',default:true},field:{name:'Тип карточки и сведения о сериале',description:'Фильм / Сериал, число сезонов и серий, выход серий и статус по данным каталога Lampa (TMDB).'},onChange:cardInfoChanged});if(Lampa.Storage.listener&&Lampa.Storage.listener.follow)Lampa.Storage.listener.follow('change',function(e){if(e&&e.name===CARD_INFO_KEY)cardInfoChanged();});if(Lampa.Listener&&Lampa.Listener.follow){Lampa.Listener.follow('full',cardInfoFull);Lampa.Listener.follow('activity',cardInfoDefer);}if(Lampa.Settings&&Lampa.Settings.listener)Lampa.Settings.listener.follow('close',cardInfoDefer);if(window.document&&window.document.addEventListener)window.document.addEventListener('visibilitychange',function(){if(!cardInfoRunning)return;if(window.document.hidden){if(cardInfoJob)cardInfoJob.controller.abort();cardInfoQueue=[];clearTimeout(cardInfoTimer);cardInfoTimer=null;}else cardInfoDefer();});cardInfoStart();}
+function cardInfoChanged(){if(cardInfoEnabled())cardInfoStart();else cardInfoStop();}
+function cardInfoSettings(){Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:CARD_INFO_KEY,type:'trigger',default:true},field:{name:'Тип карточки и сведения о сериале',description:'Фильм / Сериал, число сезонов и серий, выход серий и статус по данным каталога Lampa (TMDB).'},onChange:cardInfoChanged});if(Lampa.Storage.listener&&Lampa.Storage.listener.follow)Lampa.Storage.listener.follow('change',function(e){if(e&&e.name===CARD_INFO_KEY)cardInfoChanged();});if(Lampa.Listener&&Lampa.Listener.follow){Lampa.Listener.follow('full',cardInfoFull);Lampa.Listener.follow('activity',cardInfoDefer);}if(Lampa.Settings&&Lampa.Settings.listener)Lampa.Settings.listener.follow('close',cardInfoDefer);if(window.document&&window.document.addEventListener)window.document.addEventListener('visibilitychange',function(){if(!cardInfoRunning)return;if(window.document.hidden){if(cardInfoJob)cardInfoJob.controller.abort();cardInfoQueue=[];clearTimeout(cardInfoTimer);cardInfoTimer=null;}else cardInfoDefer();});cardInfoStart();}
 
-var __assign=(this && this.__assign)|| function(){
-__assign=Object.assign || function(t){
-for(var s,i=1,n=arguments.length;i < n;i++){
+var __assign=(this&&this.__assign)||function(){
+__assign=Object.assign||function(t){
+for(var s,i=1,n=arguments.length;i<n;i++){
 s=arguments[i];
 for(var p in s)if(Object.prototype.hasOwnProperty.call(s,p))
 t[p]=s[p];
@@ -8411,211 +8486,211 @@ return t;
 };
 return __assign.apply(this,arguments);
 };
-var __awaiter=(this && this.__awaiter)|| function(thisArg,_arguments,P,generator){
-  function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-return new(P ||(P=Promise))(function(resolve,reject){
-  function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-  function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-  function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-step((generator=generator.apply(thisArg,_arguments || [])).next());
+var __awaiter=(this&&this.__awaiter)||function(thisArg,_arguments,P,generator){
+function adopt(value){return value instanceof P ? value:new P(function(resolve){resolve(value);});}
+return new(P||(P=Promise))(function(resolve,reject){
+function fulfilled(value){try{step(generator.next(value));}catch(e){reject(e);}}
+function rejected(value){try{step(generator["throw"](value));}catch(e){reject(e);}}
+function step(result){result.done ? resolve(result.value):adopt(result.value).then(fulfilled,rejected);}
+step((generator=generator.apply(thisArg,_arguments||[])).next());
 });
 };
-var __generator=(this && this.__generator)|| function(thisArg,body){
-var _={label: 0,sent: function(){if(t[0] & 1)throw t[1];return t[1];},trys: [],ops: []},f,y,t,g=Object.create((typeof Iterator === "function" ? Iterator : Object).prototype);
-return g.next=verb(0),g["throw"]=verb(1),g["return"]=verb(2),typeof Symbol === "function" &&(g[Symbol.iterator]=function(){return this;}),g;
-  function verb(n) { return function (v) { return step([n, v]); }; }
-  function step(op) {
+var __generator=(this&&this.__generator)||function(thisArg,body){
+var _={label:0,sent:function(){if(t[0]& 1)throw t[1];return t[1];},trys:[],ops:[]},f,y,t,g=Object.create((typeof Iterator==="function"?Iterator:Object).prototype);
+return g.next=verb(0),g["throw"]=verb(1),g["return"]=verb(2),typeof Symbol==="function"&&(g[Symbol.iterator]=function(){return this;}),g;
+function verb(n){return function(v){return step([n,v]);};}
+function step(op){
 if(f)throw new TypeError("Generator is already executing.");
-while(g &&(g=0,op[0] &&(_=0)),_)try{
-if(f=1,y &&(t=op[0] & 2 ? y["return"] : op[0] ? y["throw"] ||((t=y["return"])&& t.call(y),0): y.next)&& !(t=t.call(y,op[1])).done)return t;
-if(y=0,t)op=[op[0] & 2,t.value];
+while(g&&(g=0,op[0]&&(_=0)),_)try{
+if(f=1,y&&(t=op[0]& 2?y["return"]:op[0]?y["throw"]||((t=y["return"])&&t.call(y),0):y.next)&&!(t=t.call(y,op[1])).done)return t;
+if(y=0,t)op=[op[0]& 2,t.value];
 switch(op[0]){
-case 0: case 1: t=op;break;
-case 4: _.label++;return{value: op[1],done: false};
-case 5: _.label++;y=op[1];op=[0];continue;
-case 7: op=_.ops.pop();_.trys.pop();continue;
+case 0:case 1:t=op;break;
+case 4:_.label++;return{value:op[1],done:false};
+case 5:_.label++;y=op[1];op=[0];continue;
+case 7:op=_.ops.pop();_.trys.pop();continue;
 default:
-if(!(t=_.trys,t=t.length > 0 && t[t.length - 1])&&(op[0] === 6 || op[0] === 2)){_=0;continue;}
-if(op[0] === 3 &&(!t ||(op[1] > t[0] && op[1] < t[3]))){_.label=op[1];break;}
-if(op[0] === 6 && _.label < t[1]){_.label=t[1];t=op;break;}
-if(t && _.label < t[2]){_.label=t[2];_.ops.push(op);break;}
+if(!(t=_.trys,t=t.length>0&&t[t.length - 1])&&(op[0]===6||op[0]===2)){_=0;continue;}
+if(op[0]===3&&(!t||(op[1]>t[0]&&op[1]<t[3]))){_.label=op[1];break;}
+if(op[0]===6&&_.label<t[1]){_.label=t[1];t=op;break;}
+if(t&&_.label<t[2]){_.label=t[2];_.ops.push(op);break;}
 if(t[2])_.ops.pop();
 _.trys.pop();continue;
 }
 op=body.call(thisArg,_);
 }catch(e){op=[6,e];y=0;}finally{f=t=0;}
-if(op[0] & 5)throw op[1];return{value: op[0] ? op[1] : void 0,done: true};
+if(op[0]& 5)throw op[1];return{value:op[0]?op[1]:void 0,done:true};
 }
 };
-var __read=(this && this.__read)|| function(o,n){
-var m=typeof Symbol === "function" && o[Symbol.iterator];
+var __read=(this&&this.__read)||function(o,n){
+var m=typeof Symbol==="function"&&o[Symbol.iterator];
 if(!m)return o;
 var i=m.call(o),r,ar=[],e;
 try{
-while((n === void 0 || n-- > 0)&& !(r=i.next()).done)ar.push(r.value);
+while((n===void 0||n-->0)&&!(r=i.next()).done)ar.push(r.value);
 }
-catch(error){e={error: error};}
+catch(error){e={error:error};}
 finally{
 try{
-if(r && !r.done &&(m=i["return"]))m.call(i);
+if(r&&!r.done&&(m=i["return"]))m.call(i);
 }
 finally{if(e)throw e.error;}
 }
 return ar;
 };
-var __values=(this && this.__values)|| function(o){
-var s=typeof Symbol === "function" && Symbol.iterator,m=s && o[s],i=0;
+var __values=(this&&this.__values)||function(o){
+var s=typeof Symbol==="function"&&Symbol.iterator,m=s&&o[s],i=0;
 if(m)return m.call(o);
-if(o && typeof o.length === "number")return{
-next: function(){
-if(o && i >= o.length)o=void 0;
-return{value: o && o[i++],done: !o};
+if(o&&typeof o.length==="number")return{
+next:function(){
+if(o&&i>=o.length)o=void 0;
+return{value:o&&o[i++],done:!o};
 }
 };
-throw new TypeError(s ? "Object is not iterable." : "Symbol.iterator is not defined.");
+throw new TypeError(s?"Object is not iterable.":"Symbol.iterator is not defined.");
 };
-function createFailoverGate() {
+function createFailoverGate(){
 var WAIT=20000,MAX_GAP=7000,STALL=5000,MIN_FAILURES=3,CACHE_AGE=3000,MAX_PLAN_AGE=12000;
 var s=null,next=0;
-var finite=function(v){return typeof v === "number" && Number.isFinite(v);};
-function canonical(value) {
-var m=/^http:\/\/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}):(\d{1,5})$/.exec(value || "");
+var finite=function(v){return typeof v==="number"&&Number.isFinite(v);};
+function canonical(value){
+var m=/^http:\/\/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}):(\d{1,5})$/.exec(value||"");
 if(!m)
 return "";
 var _a=__read(m.slice(1).map(Number),5),a=_a[0],b=_a[1],c=_a[2],d=_a[3],p=_a[4];
-if(value !== "http://".concat(a,".").concat(b,".").concat(c,".").concat(d,":").concat(p)|| [a,b,c,d].some(function(x){return x > 255;})|| p < 1 || p > 65535 || p === 8091)
+if(value!=="http://".concat(a,".").concat(b,".").concat(c,".").concat(d,":").concat(p)||[a,b,c,d].some(function(x){return x>255;})||p<1||p>65535||p===8091)
 return "";
-return a === 127 && b === 0 && c === 0 && d === 1 || d >= 1 && d <= 254 &&(a === 10 || a === 172 && b >= 16 && b <= 31 || a === 192 && b === 168)? value : "";
+return a===127&&b===0&&c===0&&d===1||d>=1&&d<=254&&(a===10||a===172&&b>=16&&b<=31||a===192&&b===168)?value:"";
 }
-function validSession(a) {
-return !!a && a.authorizedLocalFile === true && a.internal === true && a.direct === true && a.visible === true && a.playing === true && !a.switching && !!canonical(a.primary)&& !!canonical(a.reserve)&& a.primary !== a.reserve && a.reserveApproved === true && /^[a-f0-9]{40}$/.test(a.hash || "")&& Number.isSafeInteger(a.fileId)&& a.fileId > 0 && Number.isSafeInteger(a.length)&& a.length > 0 && finite(a.duration)&& a.duration > 0;
+function validSession(a){
+return !!a&&a.authorizedLocalFile===true&&a.internal===true&&a.direct===true&&a.visible===true&&a.playing===true&&!a.switching&&!!canonical(a.primary)&&!!canonical(a.reserve)&&a.primary!==a.reserve&&a.reserveApproved===true&&/^[a-f0-9]{40}$/.test(a.hash||"")&&Number.isSafeInteger(a.fileId)&&a.fileId>0&&Number.isSafeInteger(a.length)&&a.length>0&&finite(a.duration)&&a.duration>0;
 }
-function same(a) {
-if(!s || !validSession(a))
+function same(a){
+if(!s||!validSession(a))
 return false;
-return a.token === s.token && a.primary === s.primary && a.reserve === s.reserve && a.hash === s.hash && a.fileId === s.fileId && a.length === s.length;
+return a.token===s.token&&a.primary===s.primary&&a.reserve===s.reserve&&a.hash===s.hash&&a.fileId===s.fileId&&a.length===s.length;
 }
-function timeOkay(a, now) {
-return finite(now)&& now >= 0 && finite(a.position)&& a.position >= 0 && a.position < a.duration;
+function timeOkay(a,now){
+return finite(now)&&now>=0&&finite(a.position)&&a.position>=0&&a.position<a.duration;
 }
-function reset() {
+function reset(){
 s.firstFailure=null;
 s.lastFailure=null;
 s.count=0;
 s.plan=null;
 }
-function begin(a, now, health) {
+function begin(a,now,health){
 cancel();
-if(!validSession(a)|| !timeOkay(a,now)|| health !== "healthy")
+if(!validSession(a)||!timeOkay(a,now)||health!=="healthy")
 return false;
 s={
-token: a.token,
-primary: a.primary,
-reserve: a.reserve,
-hash: a.hash,
-fileId: a.fileId,
-length: a.length,
-lastNow: now,
-lastPosition: a.position,
-lastProgress: now,
-handled: false,
-plan: null,
-firstFailure: null,
-lastFailure: null,
-count: 0
+token:a.token,
+primary:a.primary,
+reserve:a.reserve,
+hash:a.hash,
+fileId:a.fileId,
+length:a.length,
+lastNow:now,
+lastPosition:a.position,
+lastProgress:now,
+handled:false,
+plan:null,
+firstFailure:null,
+lastFailure:null,
+count:0
 };
 return true;
 }
-function cancel() {
+function cancel(){
 s=null;
 next++;
 }
 // `health` values from an independently verified exact endpoint:
 // down = explicit 502/503/504 or native no-response confirmation; *never* raw CORS/fetch errors.
-function sample(a, now, health) {
-if(!same(a)|| !timeOkay(a,now)|| now < s.lastNow){
+function sample(a,now,health){
+if(!same(a)||!timeOkay(a,now)||now<s.lastNow){
 cancel();
 return null;
 }
 if(s.handled)
 return null;
-if(Math.abs(a.position - s.lastPosition)> 0.25){
+if(Math.abs(a.position - s.lastPosition)>0.25){
 s.lastProgress=now;
 s.lastPosition=a.position;
 s.plan=null;
 }
 s.lastNow=now;
-if(health !== "down"){
+if(health!=="down"){
 reset();
 return null;
 }
-if(s.lastFailure === null || now - s.lastFailure > MAX_GAP){
+if(s.lastFailure===null||now - s.lastFailure>MAX_GAP){
 reset();
 s.firstFailure=now;
 }
-if(s.lastFailure !== now)
+if(s.lastFailure!==now)
 s.count++;
 s.lastFailure=now;
-if(now - s.firstFailure < WAIT || s.count < MIN_FAILURES || !a.fatal && now - s.lastProgress < STALL)
+if(now - s.firstFailure<WAIT||s.count<MIN_FAILURES||!a.fatal&&now - s.lastProgress<STALL)
 return null;
 if(s.plan)
 return s.plan;
 s.plan=Object.freeze({
-attempt: ++next,
-primary: s.primary,
-reserve: s.reserve,
-hash: s.hash,
-fileId: s.fileId,
-length: s.length,
-position: a.position,
-createdAt: now
+attempt:++next,
+primary:s.primary,
+reserve:s.reserve,
+hash:s.hash,
+fileId:s.fileId,
+length:s.length,
+position:a.position,
+createdAt:now
 });
 return s.plan;
 }
-function fullCoverage(ranges, length, truncated) {
+function fullCoverage(ranges,length,truncated){
 var e_1,_a;
-if(truncated !== false || !Array.isArray(ranges)|| ranges.length === 0 || ranges.length > 256)
+if(truncated!==false||!Array.isArray(ranges)||ranges.length===0||ranges.length>256)
 return false;
 var end=0;
 try{
 for(var ranges_1=__values(ranges),ranges_1_1=ranges_1.next();!ranges_1_1.done;ranges_1_1=ranges_1.next()){
 var interval=ranges_1_1.value;
-if(!Array.isArray(interval)|| interval.length !== 2 || !interval.every(Number.isSafeInteger)|| interval[0] !== end || interval[1] <= end || interval[1] > length)
+if(!Array.isArray(interval)||interval.length!==2||!interval.every(Number.isSafeInteger)||interval[0]!==end||interval[1]<=end||interval[1]>length)
 return false;
 end=interval[1];
 }
 }
-catch(e_1_1){e_1={error: e_1_1};}
+catch(e_1_1){e_1={error:e_1_1};}
 finally{
 try{
-if(ranges_1_1 && !ranges_1_1.done &&(_a=ranges_1.return))_a.call(ranges_1);
+if(ranges_1_1&&!ranges_1_1.done&&(_a=ranges_1.return))_a.call(ranges_1);
 }
 finally{if(e_1)throw e_1.error;}
 }
-return end === length;
+return end===length;
 }
-function finish(a, now, plan, primaryHealth, reserveResult, actions) {
-if(!same(a)|| !timeOkay(a,now)|| now < s.lastNow){
+function finish(a,now,plan,primaryHealth,reserveResult,actions){
+if(!same(a)||!timeOkay(a,now)||now<s.lastNow){
 cancel();
 return false;
 }
-if(primaryHealth !== "down"){
+if(primaryHealth!=="down"){
 reset();
 return false;
 }
-if(!s.plan || s.plan !== plan || s.handled || now - plan.createdAt > MAX_PLAN_AGE || Math.abs(a.position - plan.position)> 0.25 || !a.fatal && now - s.lastProgress < STALL){
+if(!s.plan||s.plan!==plan||s.handled||now - plan.createdAt>MAX_PLAN_AGE||Math.abs(a.position - plan.position)>0.25||!a.fatal&&now - s.lastProgress<STALL){
 s.plan=null;
 return false;
 }
-var response=reserveResult && reserveResult.body;
-var valid=reserveResult && finite(reserveResult.observedAt)&& reserveResult.observedAt >= plan.createdAt && now - reserveResult.observedAt >= 0 && now - reserveResult.observedAt <= CACHE_AGE && reserveResult.url === s.reserve && reserveResult.responseUrl === s.reserve + "/cache" && reserveResult.leaseVerified === true && reserveResult.kind === "CrabServer" && reserveResult.status === 200 && reserveResult.redirected === false && response && response.Hash === s.hash && response.FileId === s.fileId && response.FileLength === s.length && fullCoverage(response.Ranges,s.length,response.Truncated);
+var response=reserveResult&&reserveResult.body;
+var valid=reserveResult&&finite(reserveResult.observedAt)&&reserveResult.observedAt>=plan.createdAt&&now - reserveResult.observedAt>=0&&now - reserveResult.observedAt<=CACHE_AGE&&reserveResult.url===s.reserve&&reserveResult.responseUrl===s.reserve + "/cache"&&reserveResult.leaseVerified===true&&reserveResult.kind==="CrabServer"&&reserveResult.status===200&&reserveResult.redirected===false&&response&&response.Hash===s.hash&&response.FileId===s.fileId&&response.FileLength===s.length&&fullCoverage(response.Ranges,s.length,response.Truncated);
 s.handled=true;
 try{
 actions.savePosition({
-token: s.token,
-hash: s.hash,
-fileId: s.fileId,
-position: plan.position
+token:s.token,
+hash:s.hash,
+fileId:s.fileId,
+position:plan.position
 });
 }
 catch(e){
@@ -8629,13 +8704,13 @@ return false;
 // No implicit add, no process/server switch. Adapter may resume exact already-cached authorized test file.
 try{
 if(actions.resumeCached({
-token: s.token,
-reserve: s.reserve,
-hash: s.hash,
-fileId: s.fileId,
-length: s.length,
-position: plan.position
-})=== true)
+token:s.token,
+reserve:s.reserve,
+hash:s.hash,
+fileId:s.fileId,
+length:s.length,
+position:plan.position
+})===true)
 return true;
 }
 catch(e){}
@@ -8643,27 +8718,27 @@ actions.notice("Не удалось продолжить воспроизвед�
 return false;
 }
 return{
-begin: begin,
-cancel: cancel,
-sample: sample,
-finish: finish,
-fullCoverage: fullCoverage,
-canonical: canonical
+begin:begin,
+cancel:cancel,
+sample:sample,
+finish:finish,
+fullCoverage:fullCoverage,
+canonical:canonical
 };
 }
 // Review-only adapter: deliberately not loaded or enabled by the R26 plugin.
 // The caller must pass an explicit test-file authorization and selected-server lease.
-function buildFailoverAdapter(createFailoverGate) {
-var validHash=function(h){return typeof h === 'string' && /^[a-f0-9]{40}$/.test(h);};
-var number=function(v){return typeof v === 'number' && Number.isFinite(v);};
+function buildFailoverAdapter(createFailoverGate){
+var validHash=function(h){return typeof h==='string'&&/^[a-f0-9]{40}$/.test(h);};
+var number=function(v){return typeof v==='number'&&Number.isFinite(v);};
 var canonical=createFailoverGate().canonical;
 var HEALTH_URL='http://127.0.0.1:8091/health';
-function parseNativeLease(response, expectedUrl, expectedRevision) {
-if(!response || response.currentUrl !== HEALTH_URL || typeof response.body !== 'string' || response.body.length > 2048)
+function parseNativeLease(response,expectedUrl,expectedRevision){
+if(!response||response.currentUrl!==HEALTH_URL||typeof response.body!=='string'||response.body.length>2048)
 return null;
 try{
 var o=JSON.parse(response.body),h=o.health;
-if(o.protocol !== 1 || !h || h.url !== expectedUrl || canonical(h.url)!== expectedUrl || !Number.isSafeInteger(h.revision)|| h.revision !== expectedRevision || !number(h.ageMs)|| h.ageMs < 0 || h.ageMs > 5000 || !['up','down','unknown'].includes(h.state))
+if(o.protocol!==1||!h||h.url!==expectedUrl||canonical(h.url)!==expectedUrl||!Number.isSafeInteger(h.revision)||h.revision!==expectedRevision||!number(h.ageMs)||h.ageMs<0||h.ageMs>5000||!['up','down','unknown'].includes(h.state))
 return null;
 return h.state;
 }
@@ -8671,84 +8746,84 @@ catch(_unused){
 return null;
 }
 }
-function parseNativeHealth(response, expectedUrl, expectedRevision) {
-return parseNativeLease(response,expectedUrl,expectedRevision)|| 'unknown';
+function parseNativeHealth(response,expectedUrl,expectedRevision){
+return parseNativeLease(response,expectedUrl,expectedRevision)||'unknown';
 }
-function healthSignal(web, native, expectedUrl) {
+function healthSignal(web,native,expectedUrl){
 // A verified, direct response always overrides stale speculation.
-if(web && web.kind === 'response'){
-if(web.url !== expectedUrl + '/echo' || web.redirected !== false)
+if(web&&web.kind==='response'){
+if(web.url!==expectedUrl + '/echo'||web.redirected!==false)
 return 'unknown';
-if(web.status === 200 && typeof web.body === 'string' && /^(?:1\.2\s+)?CrabServer[\s.:_-]+v?\d+(?:\.\d+)*(?:[-+][\w.-]+)?$/i.test(web.body.trim()))
+if(web.status===200&&typeof web.body==='string'&&/^(?:1\.2\s+)?CrabServer[\s.:_-]+v?\d+(?:\.\d+)*(?:[-+][\w.-]+)?$/i.test(web.body.trim()))
 return 'healthy';
-if([502,503,504].includes(web.status)&& native !== 'up')
+if([502,503,504].includes(web.status)&&native!=='up')
 return 'down';
 return 'unknown';
 }
 // CORS errors and network errors in fetch alone are ambiguous.
-if(web && web.kind === 'no-response' && native === 'down')
+if(web&&web.kind==='no-response'&&native==='down')
 return 'down';
 return 'unknown';
 }
-function parseReserveCache(response, expectedUrl, leaseVerified) {
-if(!response || response.url !== expectedUrl + '/cache' || response.redirected !== false || response.status !== 200 || typeof response.body !== 'string' || response.body.length > 65536 || leaseVerified !== true)
+function parseReserveCache(response,expectedUrl,leaseVerified){
+if(!response||response.url!==expectedUrl + '/cache'||response.redirected!==false||response.status!==200||typeof response.body!=='string'||response.body.length>65536||leaseVerified!==true)
 return null;
 try{
 return{
-url: expectedUrl,
-responseUrl: response.url,
-kind: 'CrabServer',
-redirected: false,
-status: 200,
-leaseVerified: true,
-body: JSON.parse(response.body)
+url:expectedUrl,
+responseUrl:response.url,
+kind:'CrabServer',
+redirected:false,
+status:200,
+leaseVerified:true,
+body:JSON.parse(response.body)
 };
 }
 catch(_unused2){
 return null;
 }
 }
-function directStream(value, server, hash, id, allowPreload) {
-if(typeof value !== 'string' || !canonical(server)|| !validHash(hash)|| !Number.isSafeInteger(id)|| id < 1)
+function directStream(value,server,hash,id,allowPreload){
+if(typeof value!=='string'||!canonical(server)||!validHash(hash)||!Number.isSafeInteger(id)||id<1)
 return false;
 try{
 var u=new URL(value);
-if(u.origin !== server || u.username || u.password || u.hash || !/^\/stream(?:\/[^/]+)?$/.test(u.pathname))
+if(u.origin!==server||u.username||u.password||u.hash||!/^\/stream(?:\/[^/]+)?$/.test(u.pathname))
 return false;
 var params=Array.from(u.searchParams.keys());
-return params.length === 3 && u.searchParams.getAll('link').length === 1 && u.searchParams.get('link')=== hash && u.searchParams.getAll('index').length === 1 && u.searchParams.get('index')=== String(id)&&(u.searchParams.has('play')&& u.searchParams.get('play')=== '' || allowPreload && u.searchParams.has('preload')&& u.searchParams.get('preload')=== '');
+return params.length===3&&u.searchParams.getAll('link').length===1&&u.searchParams.get('link')===hash&&u.searchParams.getAll('index').length===1&&u.searchParams.get('index')===String(id)&&(u.searchParams.has('play')&&u.searchParams.get('play')===''||allowPreload&&u.searchParams.has('preload')&&u.searchParams.get('preload')==='');
 }
 catch(_unused3){
 return false;
 }
 }
-function begin(Lampa, auth, document) {
+function begin(Lampa,auth,document){
 try{
-if(!auth || auth.authorizedLocalFile !== true || auth.reserveApproved !== true || !validHash(auth.hash)|| !canonical(auth.primary)|| !canonical(auth.reserve)|| auth.primary === auth.reserve || !Number.isSafeInteger(auth.revision)|| auth.revision < 1 || !Number.isSafeInteger(auth.fileId)|| auth.fileId < 1 || !Number.isSafeInteger(auth.length)|| auth.length < 1 || !Lampa.Player.opened()|| document.hidden || String(Lampa.Storage.field('internal_torrclient'))!== 'true')
+if(!auth||auth.authorizedLocalFile!==true||auth.reserveApproved!==true||!validHash(auth.hash)||!canonical(auth.primary)||!canonical(auth.reserve)||auth.primary===auth.reserve||!Number.isSafeInteger(auth.revision)||auth.revision<1||!Number.isSafeInteger(auth.fileId)||auth.fileId<1||!Number.isSafeInteger(auth.length)||auth.length<1||!Lampa.Player.opened()||document.hidden||String(Lampa.Storage.field('internal_torrclient'))!=='true')
 return null;
 var work=Lampa.Player.playdata(),video=Lampa.PlayerVideo.video();
-if(!work || !video || video.tagName !== 'VIDEO' || video.paused || video.ended || video.seeking || document.pictureInPictureElement || !number(video.duration)|| video.duration <= 0 || work.torrent_hash !== auth.hash || work.id !== auth.fileId || work.length !== auth.length || !directStream(work.url,auth.primary,auth.hash,auth.fileId,true)|| !directStream(video.currentSrc,auth.primary,auth.hash,auth.fileId,false)|| work.iptv || work.tv || work.url_reserve || work.error || work.quality || work.translate || Array.isArray(work.subtitles)&& work.subtitles.length > 0 || Array.isArray(work.playlist)&& work.playlist.length > 1 || !work.timeline || work.timeline.stop_recording || work.timeline.waiting_for_user || typeof work.timeline.handler !== 'function')
+if(!work||!video||video.tagName!=='VIDEO'||video.paused||video.ended||video.seeking||document.pictureInPictureElement||!number(video.duration)||video.duration<=0||work.torrent_hash!==auth.hash||work.id!==auth.fileId||work.length!==auth.length||!directStream(work.url,auth.primary,auth.hash,auth.fileId,true)||!directStream(video.currentSrc,auth.primary,auth.hash,auth.fileId,false)||work.iptv||work.tv||work.url_reserve||work.error||work.quality||work.translate||Array.isArray(work.subtitles)&&work.subtitles.length>0||Array.isArray(work.playlist)&&work.playlist.length>1||!work.timeline||work.timeline.stop_recording||work.timeline.waiting_for_user||typeof work.timeline.handler!=='function')
 return null;
 return{
-Lampa: Lampa,
-document: document,
-auth: Object.freeze(__assign({},auth)),
-work: work,
-video: video,
-oldWorkUrl: work.url,
-oldSrc: video.currentSrc,
-duration: video.duration
+Lampa:Lampa,
+document:document,
+auth:Object.freeze(__assign({},auth)),
+work:work,
+video:video,
+oldWorkUrl:work.url,
+oldSrc:video.currentSrc,
+duration:video.duration
 };
 }
 catch(_unused4){
 return null;
 }
 }
-function same(session, signal) {
-return !!session && !(signal !== null && signal !== void 0 && signal.aborted)&& session.Lampa.Player.opened()&& session.Lampa.Player.playdata()=== session.work && session.Lampa.PlayerVideo.video()=== session.video && !session.document.hidden && !session.document.pictureInPictureElement && session.work.url === session.oldWorkUrl && session.work.torrent_hash === session.auth.hash && session.work.id === session.auth.fileId && session.work.length === session.auth.length;
+function same(session,signal){
+return !!session&&!(signal!==null&&signal!==void 0&&signal.aborted)&&session.Lampa.Player.opened()&&session.Lampa.Player.playdata()===session.work&&session.Lampa.PlayerVideo.video()===session.video&&!session.document.hidden&&!session.document.pictureInPictureElement&&session.work.url===session.oldWorkUrl&&session.work.torrent_hash===session.auth.hash&&session.work.id===session.auth.fileId&&session.work.length===session.auth.length;
 }
-function savePosition(session, position) {
-if(!session || !number(position)|| position < 0 || position >= session.duration || session.work.timeline.stop_recording)
+function savePosition(session,position){
+if(!session||!number(position)||position<0||position>=session.duration||session.work.timeline.stop_recording)
 throw Error('timeline unavailable');
 var t=session.work.timeline;
 t.time=position;
@@ -8758,41 +8833,41 @@ t.percent=Math.min(100,Math.round(position / session.duration * 100));
 t.handler(t.percent,t.time,t.duration);
 session.lastSavedPosition=position;
 }
-function waitEvent(element, name, signal, timeout) {
-if(timeout === void 0){timeout=5000;}
+function waitEvent(element,name,signal,timeout){
+if(timeout===void 0){timeout=5000;}
 return new Promise(function(resolve,reject){
 var done=false;
 var cleanup=function(){
 clearTimeout(timer);
 element.removeEventListener(name,ok);
 element.removeEventListener('error',bad);
-signal === null || signal === void 0 || signal.removeEventListener('abort',cancel);
+signal===null||signal===void 0||signal.removeEventListener('abort',cancel);
 };
 var finish=function(error){
 if(done)
 return;
 done=true;
 cleanup();
-error ? reject(error): resolve();
+error?reject(error):resolve();
 };
 var ok=function(){return finish();},bad=function(){return finish(Error('video error'));},cancel=function(){return finish(Error('cancelled'));};
 var timer=setTimeout(function(){return finish(Error(name + ' timeout'));},timeout);
 element.addEventListener(name,ok,{
-once: true
+once:true
 });
 element.addEventListener('error',bad,{
-once: true
+once:true
 });
 if(signal){
 signal.addEventListener('abort',cancel,{
-once: true
+once:true
 });
 if(signal.aborted)
 cancel();
 }
 });
 }
-function resumeCached(session, plan, signal) {
+function resumeCached(session,plan,signal){
 return __awaiter(this,void 0,void 0,function(){
 var v,t,url,touched,changedRecording,pauseOnAbort,metadata,seek,_unused5_1;
 return __generator(this,function(_a){
@@ -8800,23 +8875,23 @@ switch(_a.label){
 case 0:
 // Isolated direct-HTML5 path; leave Torserver global selection unchanged
 // because native Torrent.close()/viewed callbacks use it to address the source.
-if(!same(session,signal)|| !plan || plan.hash !== session.auth.hash || plan.fileId !== session.auth.fileId || plan.length !== session.auth.length || plan.reserve !== session.auth.reserve || !number(plan.position)|| plan.position < 0 || plan.position >= session.duration)
-return [2 /*return*/,false];
+if(!same(session,signal)||!plan||plan.hash!==session.auth.hash||plan.fileId!==session.auth.fileId||plan.length!==session.auth.length||plan.reserve!==session.auth.reserve||!number(plan.position)||plan.position<0||plan.position>=session.duration)
+return[2 /*return*/,false];
 v=session.video,t=session.work.timeline;
-if(t.stop_recording || t.waiting_for_user || v.currentSrc !== session.oldSrc || v.paused || v.ended || v.seeking || Math.abs(v.currentTime - plan.position)> .25)
-return [2 /*return*/,false];
+if(t.stop_recording||t.waiting_for_user||v.currentSrc!==session.oldSrc||v.paused||v.ended||v.seeking||Math.abs(v.currentTime - plan.position)>.25)
+return[2 /*return*/,false];
 url=plan.reserve + '/stream?link=' + plan.hash + '&index=' + plan.fileId + '&play';
 touched=false,changedRecording=false;
 pauseOnAbort=function(){
-if(touched && session.Lampa.Player.playdata()=== session.work && session.Lampa.PlayerVideo.video()=== v && v.currentSrc === url)
+if(touched&&session.Lampa.Player.playdata()===session.work&&session.Lampa.PlayerVideo.video()===v&&v.currentSrc===url)
 v.pause();
 };
-signal === null || signal === void 0 || signal.addEventListener('abort',pauseOnAbort);
+signal===null||signal===void 0||signal.addEventListener('abort',pauseOnAbort);
 _a.label=1;
 case 1:
 _a.trys.push([1,6,7,8]);
 // Freeze local timeline during load, so a timeupdate at zero cannot overwrite our saved position.
-if(session.lastSavedPosition !== plan.position)
+if(session.lastSavedPosition!==plan.position)
 savePosition(session,plan.position);
 t.stop_recording=true;
 changedRecording=true;
@@ -8825,20 +8900,20 @@ v.pause();
 v.src=url;
 touched=true;
 v.load();
-return [4 /*yield*/,metadata];
+return[4 /*yield*/,metadata];
 case 2:
 _a.sent();
-if(!same(session,signal)|| v.currentSrc !== url || !number(v.duration)|| Math.abs(v.duration - session.duration)> 1)
+if(!same(session,signal)||v.currentSrc!==url||!number(v.duration)||Math.abs(v.duration - session.duration)>1)
 throw Error('different or cancelled media');
-if(!(Math.abs(v.currentTime - plan.position)> .15))return [3 /*break*/,4];
+if(!(Math.abs(v.currentTime - plan.position)>.15))return[3 /*break*/,4];
 seek=waitEvent(v,'seeked',signal);
 v.currentTime=plan.position;
-return [4 /*yield*/,seek];
+return[4 /*yield*/,seek];
 case 3:
 _a.sent();
 _a.label=4;
 case 4:
-if(!same(session,signal)|| v.currentSrc !== url || v.seeking || Math.abs(v.currentTime - plan.position)> .75)
+if(!same(session,signal)||v.currentSrc!==url||v.seeking||Math.abs(v.currentTime - plan.position)>.75)
 throw Error('seek failed');
 t.continued=true;
 t.time=plan.position;
@@ -8849,49 +8924,49 @@ session.work.url=url;
 t.stop_recording=false;
 changedRecording=false;
 t.handler(t.percent,t.time,t.duration);
-if(signal !== null && signal !== void 0 && signal.aborted || !session.Lampa.Player.opened()|| session.Lampa.Player.playdata()!== session.work || session.Lampa.PlayerVideo.video()!== v || v.currentSrc !== url)
-return [2 /*return*/,false];
-return [4 /*yield*/,v.play()];
+if(signal!==null&&signal!==void 0&&signal.aborted||!session.Lampa.Player.opened()||session.Lampa.Player.playdata()!==session.work||session.Lampa.PlayerVideo.video()!==v||v.currentSrc!==url)
+return[2 /*return*/,false];
+return[4 /*yield*/,v.play()];
 case 5:
 _a.sent();
-if(signal !== null && signal !== void 0 && signal.aborted)
+if(signal!==null&&signal!==void 0&&signal.aborted)
 pauseOnAbort();
-return [2 /*return*/,!(signal !== null && signal !== void 0 && signal.aborted)&& session.Lampa.Player.opened()&& session.Lampa.Player.playdata()=== session.work && session.Lampa.PlayerVideo.video()=== v && v.currentSrc === url && !v.paused];
+return[2 /*return*/,!(signal!==null&&signal!==void 0&&signal.aborted)&&session.Lampa.Player.opened()&&session.Lampa.Player.playdata()===session.work&&session.Lampa.PlayerVideo.video()===v&&v.currentSrc===url&&!v.paused];
 case 6:
 _unused5_1=_a.sent();
 // Never re-open the old server or play a guessed fallback. If the user
 // already changed player/source, don't interfere.
-if(touched && session.Lampa.Player.playdata()=== session.work && session.Lampa.PlayerVideo.video()=== v && v.currentSrc === url)
+if(touched&&session.Lampa.Player.playdata()===session.work&&session.Lampa.PlayerVideo.video()===v&&v.currentSrc===url)
 v.pause();
-return [2 /*return*/,false];
+return[2 /*return*/,false];
 case 7:
-signal === null || signal === void 0 || signal.removeEventListener('abort',pauseOnAbort);
-if(changedRecording && session.work.timeline === t)
+signal===null||signal===void 0||signal.removeEventListener('abort',pauseOnAbort);
+if(changedRecording&&session.work.timeline===t)
 t.stop_recording=false;
-return [7 /*endfinally*/];
-case 8: return [2 /*return*/];
+return[7 /*endfinally*/];
+case 8:return[2 /*return*/];
 }
 });
 });
 }
 return{
-parseNativeLease: parseNativeLease,
-parseNativeHealth: parseNativeHealth,
-healthSignal: healthSignal,
-parseReserveCache: parseReserveCache,
-directStream: directStream,
-begin: begin,
-same: same,
-savePosition: savePosition,
-resumeCached: resumeCached
+parseNativeLease:parseNativeLease,
+parseNativeHealth:parseNativeHealth,
+healthSignal:healthSignal,
+parseReserveCache:parseReserveCache,
+directStream:directStream,
+begin:begin,
+same:same,
+savePosition:savePosition,
+resumeCached:resumeCached
 };
 }
 // Review-only scheduler. All I/O is dependency-injected. Explicit authorization
 // for a synthetic test file and a preapproved reserve is required on each arm.
-function createReviewController(d, gateFactory, adapterFactory) {
+function createReviewController(d,gateFactory,adapterFactory){
 var gate=gateFactory(),adapter=adapterFactory(gateFactory);
 var current=null;
-function cancel() {
+function cancel(){
 var c=current;
 current=null;
 gate.cancel();
@@ -8900,64 +8975,64 @@ d.clearTimeout(c.timer);
 c.abort.abort();
 }
 }
-function live(c, checkMedia) {
-if(checkMedia === void 0){checkMedia=true;}
-if(current !== c || c.abort.signal.aborted)
+function live(c,checkMedia){
+if(checkMedia===void 0){checkMedia=true;}
+if(current!==c||c.abort.signal.aborted)
 return false;
 try{
-return d.selected()=== c.session.auth.primary && adapter.same(c.session,c.abort.signal)&&(!checkMedia || !c.session.video.paused && !c.session.video.seeking && !c.session.video.ended && c.session.video.currentSrc === c.session.oldSrc);
+return d.selected()===c.session.auth.primary&&adapter.same(c.session,c.abort.signal)&&(!checkMedia||!c.session.video.paused&&!c.session.video.seeking&&!c.session.video.ended&&c.session.video.currentSrc===c.session.oldSrc);
 }
 catch(_unused6){
 return false;
 }
 }
-function state(c) {
+function state(c){
 var s=c.session,v=s.video,a=s.auth;
-return __assign(__assign({},a),{token: c.token,internal: true,direct: true,visible: !d.document.hidden,playing: !v.paused && !v.ended && !v.seeking,switching: false,position: v.currentTime,duration: s.duration,fatal: !!v.error});
+return __assign(__assign({},a),{token:c.token,internal:true,direct:true,visible:!d.document.hidden,playing:!v.paused&&!v.ended&&!v.seeking,switching:false,position:v.currentTime,duration:s.duration,fatal:!!v.error});
 }
-function lease(c) {
+function lease(c){
 return __awaiter(this,void 0,void 0,function(){
 var snapshot;
 return __generator(this,function(_a){
 switch(_a.label){
-case 0: return [4 /*yield*/,d.readCompanion(c.abort.signal)];
+case 0:return[4 /*yield*/,d.readCompanion(c.abort.signal)];
 case 1:
 snapshot=_a.sent();
-return [2 /*return*/,live(c)&& snapshot && !snapshot.scanning && Array.isArray(snapshot.servers)&& snapshot.servers.some(function(x){return x.url === c.session.auth.reserve && x.kind === 'CrabServer';})];
+return[2 /*return*/,live(c)&&snapshot&&!snapshot.scanning&&Array.isArray(snapshot.servers)&&snapshot.servers.some(function(x){return x.url===c.session.auth.reserve&&x.kind==='CrabServer';})];
 }
 });
 });
 }
-function probe(c) {
+function probe(c){
 return __awaiter(this,void 0,void 0,function(){
 var _a,primary,revision,_b,web,native,exact,value;
 return __generator(this,function(_c){
 switch(_c.label){
 case 0:
 _a=c.session.auth,primary=_a.primary,revision=_a.revision;
-return [4 /*yield*/,Promise.all([d.fetchBounded(primary + '/echo','GET',null,512,c.abort.signal),d.readNativeHealth(c.abort.signal)])];
+return[4 /*yield*/,Promise.all([d.fetchBounded(primary + '/echo','GET',null,512,c.abort.signal),d.readNativeHealth(c.abort.signal)])];
 case 1:
 _b=__read.apply(void 0,[_c.sent(),2]),web=_b[0],native=_b[1];
-exact=d.requireNativeRevision ? adapter.parseNativeLease(native,primary,revision): adapter.parseNativeHealth(native,primary,revision);
-if(d.requireNativeRevision && exact === null)
-return [2 /*return*/,'cancelled'];
+exact=d.requireNativeRevision?adapter.parseNativeLease(native,primary,revision):adapter.parseNativeHealth(native,primary,revision);
+if(d.requireNativeRevision&&exact===null)
+return[2 /*return*/,'cancelled'];
 value=adapter.healthSignal(web,exact,primary);
 // Production: neither web 503 nor a fetch failure by itself is sufficient;
 // exact current native identity, revision and matching state are mandatory.
 if(d.requireNativeRevision)
-return [2 /*return*/,exact === 'up' && value === 'healthy' || exact === 'down' && value === 'down' ? value : 'unknown'];
-return [2 /*return*/,value];
+return[2 /*return*/,exact==='up'&&value==='healthy'||exact==='down'&&value==='down'?value:'unknown'];
+return[2 /*return*/,value];
 }
 });
 });
 }
-function schedule(c) {
+function schedule(c){
 if(live(c))
 c.timer=d.setTimeout(function(){return void tick(c);},4000);
-else if(current === c)
+else if(current===c)
 cancel();
 }
-function tick(c) {
+function tick(c){
 return __awaiter(this,void 0,void 0,function(){
 var health,plan,approved,r,verified,_a,echo,cache,healthNow,accept_1,handled_1,ok,_unused7_1;
 return __generator(this,function(_b){
@@ -8965,42 +9040,42 @@ switch(_b.label){
 case 0:
 _b.trys.push([0,9,,10]);
 if(!live(c)){
-if(current === c)
+if(current===c)
 cancel();
-return [2 /*return*/];
+return[2 /*return*/];
 }
-return [4 /*yield*/,probe(c)];
+return[4 /*yield*/,probe(c)];
 case 1:
 health=_b.sent();
-if(health === 'cancelled' || !live(c)){
-if(current === c)
+if(health==='cancelled'||!live(c)){
+if(current===c)
 cancel();
-return [2 /*return*/];
+return[2 /*return*/];
 }
 plan=gate.sample(state(c),d.clock(),health);
 if(!plan){
 schedule(c);
-return [2 /*return*/];
+return[2 /*return*/];
 }
-return [4 /*yield*/,lease(c)];
+return[4 /*yield*/,lease(c)];
 case 2:
 approved=_b.sent();
 if(!live(c)){
-if(current === c)
+if(current===c)
 cancel();
-return [2 /*return*/];
+return[2 /*return*/];
 }
 r=c.session.auth.reserve;
 verified=null;
-if(!approved)return [3 /*break*/,4];
-return [4 /*yield*/,Promise.all([d.fetchBounded(r + '/echo','GET',null,512,c.abort.signal),d.fetchBounded(r + '/cache','POST',{
-action: 'get',
-hash: plan.hash,
-playback_file: plan.fileId
+if(!approved)return[3 /*break*/,4];
+return[4 /*yield*/,Promise.all([d.fetchBounded(r + '/echo','GET',null,512,c.abort.signal),d.fetchBounded(r + '/cache','POST',{
+action:'get',
+hash:plan.hash,
+playback_file:plan.fileId
 },65536,c.abort.signal)])];
 case 3:
 _a=__read.apply(void 0,[_b.sent(),2]),echo=_a[0],cache=_a[1];
-if(adapter.healthSignal(echo,'unknown',r)=== 'healthy'){
+if(adapter.healthSignal(echo,'unknown',r)==='healthy'){
 verified=adapter.parseReserveCache(cache,r,true);
 if(verified)
 verified.observedAt=d.clock();
@@ -9008,63 +9083,63 @@ verified.observedAt=d.clock();
 _b.label=4;
 case 4:
 if(!live(c)){
-if(current === c)
+if(current===c)
 cancel();
-return [2 /*return*/];
+return[2 /*return*/];
 }
-return [4 /*yield*/,probe(c)];
+return[4 /*yield*/,probe(c)];
 case 5:
 healthNow=_b.sent();
-if(healthNow === 'cancelled' || !live(c)){
-if(current === c)
+if(healthNow==='cancelled'||!live(c)){
+if(current===c)
 cancel();
-return [2 /*return*/];
+return[2 /*return*/];
 }
 accept_1=null,handled_1=false;
 gate.finish(state(c),d.clock(),plan,healthNow,verified,{
-savePosition: function(p){
+savePosition:function(p){
 handled_1=true;
 adapter.savePosition(c.session,p.position);
 },
-notice: function(msg){
+notice:function(msg){
 handled_1=true;
-if(current === c)
+if(current===c)
 d.notice(msg);
 },
-resumeCached: function(p){
+resumeCached:function(p){
 accept_1=p;
 return true;
 }
 });
-if(!accept_1)return [3 /*break*/,7];
-return [4 /*yield*/,adapter.resumeCached(c.session,accept_1,c.abort.signal)];
+if(!accept_1)return[3 /*break*/,7];
+return[4 /*yield*/,adapter.resumeCached(c.session,accept_1,c.abort.signal)];
 case 6:
 ok=_b.sent();
-if(current === c && !c.abort.signal.aborted && !ok)
+if(current===c&&!c.abort.signal.aborted&&!ok)
 d.notice('Не удалось продолжить воспроизведение. Позиция сохранена.');
-if(current === c)
+if(current===c)
 cancel();
-return [3 /*break*/,8];
+return[3 /*break*/,8];
 case 7:
 if(handled_1){
-if(current === c)
+if(current===c)
 cancel();
 }
 else
 schedule(c);
 _b.label=8;
-case 8: return [3 /*break*/,10];
+case 8:return[3 /*break*/,10];
 case 9:
 _unused7_1=_b.sent();
-if(current === c)
+if(current===c)
 cancel();
-return [3 /*break*/,10];
-case 10: return [2 /*return*/];
+return[3 /*break*/,10];
+case 10:return[2 /*return*/];
 }
 });
 });
 }
-function arm(auth) {
+function arm(auth){
 return __awaiter(this,void 0,void 0,function(){
 var session,c,health,_unused8_1;
 return __generator(this,function(_a){
@@ -9073,56 +9148,56 @@ case 0:
 cancel();
 session=adapter.begin(d.Lampa,auth,d.document);
 if(!session)
-return [2 /*return*/,false];
+return[2 /*return*/,false];
 c={
-session: session,
+session:session,
 token:{},
-abort: new AbortController(),
-timer: null
+abort:new AbortController(),
+timer:null
 };
 current=c;
 _a.label=1;
 case 1:
 _a.trys.push([1,4,,5]);
-return [4 /*yield*/,lease(c)];
+return[4 /*yield*/,lease(c)];
 case 2:
-if(!(_a.sent())|| !live(c)){
-if(current === c)
+if(!(_a.sent())||!live(c)){
+if(current===c)
 cancel();
-return [2 /*return*/,false];
+return[2 /*return*/,false];
 }
-return [4 /*yield*/,probe(c)];
+return[4 /*yield*/,probe(c)];
 case 3:
 health=_a.sent();
-if(!live(c)|| !gate.begin(state(c),d.clock(),health)){
-if(current === c)
+if(!live(c)||!gate.begin(state(c),d.clock(),health)){
+if(current===c)
 cancel();
-return [2 /*return*/,false];
+return[2 /*return*/,false];
 }
 schedule(c);
-return [2 /*return*/,true];
+return[2 /*return*/,true];
 case 4:
 _unused8_1=_a.sent();
-if(current === c)
+if(current===c)
 cancel();
-return [2 /*return*/,false];
-case 5: return [2 /*return*/];
+return[2 /*return*/,false];
+case 5:return[2 /*return*/];
 }
 });
 });
 }
 return{
-arm: arm,
-cancel: cancel
+arm:arm,
+cancel:cancel
 };
 }
 // Bounded pre-arm retries for real Lampa readiness/scanner startup. Once armed,
 // or after manual cancellation, this work object can never be re-armed.
-function installProductionFailover(d, gateFactory, adapterFactory, controllerFactory) {
+function installProductionFailover(d,gateFactory,adapterFactory,controllerFactory){
 var adapter=adapterFactory(gateFactory),gate=gateFactory();
 var active=null,generation=0,pending=null,timer=null,armed=null;
 var states=new WeakMap(),player=d.Lampa.Player,videoApi=d.Lampa.PlayerVideo;
-var now=d.clock ||(function(){return Date.now();}),delay=d.setTimeout || setTimeout,unschedule=d.clearTimeout || clearTimeout;
+var now=d.clock||(function(){return Date.now();}),delay=d.setTimeout||setTimeout,unschedule=d.clearTimeout||clearTimeout;
 var currentWork=function(){
 try{
 return player.playdata();
@@ -9131,18 +9206,18 @@ catch(_unused9){
 return null;
 }
 };
-function mark(work) {
-if(work && typeof work === 'object'){
+function mark(work){
+if(work&&typeof work==='object'){
 var state=states.get(work)||{};
 state.done=true;
 states.set(work,state);
 }
 }
-function cancel(markCurrent) {
+function cancel(markCurrent){
 generation++;
 if(markCurrent)
 mark(currentWork());
-if(timer !== null){
+if(timer!==null){
 unschedule(timer);
 timer=null;
 }
@@ -9152,39 +9227,39 @@ if(active)
 active.cancel();
 active=null;
 }
-function addresses() {
-if(!d.enabled()|| !d.android()|| !d.canRun()|| d.document.hidden || d.authEnabled())
+function addresses(){
+if(!d.enabled()||!d.android()||!d.canRun()||d.document.hidden||d.authEnabled())
 return null;
 var slot=d.slot();
 var primary=gate.canonical(d.getUrl(slot));
-var reserve=gate.canonical(d.getUrl(slot === 'two' ? 'one' : 'two'));
-if(!primary || !reserve || primary === reserve || d.selected()!== primary)
+var reserve=gate.canonical(d.getUrl(slot==='two'?'one':'two'));
+if(!primary||!reserve||primary===reserve||d.selected()!==primary)
 return null;
 return{
-primary: primary,
-reserve: reserve
+primary:primary,
+reserve:reserve
 };
 }
-function sameAddresses(a, b) {
-return !!a && !!b && a.primary === b.primary && a.reserve === b.reserve;
+function sameAddresses(a,b){
+return !!a&&!!b&&a.primary===b.primary&&a.reserve===b.reserve;
 }
-function retry(work, state, ms, backoff) {
-if(backoff === void 0){backoff=false;}
+function retry(work,state,ms,backoff){
+if(backoff===void 0){backoff=false;}
 if(backoff)
-state.notBefore=Math.max(state.notBefore || 0,now()+ ms);
-if(state.done || currentWork()!== work || now()>= state.deadline || state.attempts >= 4){
+state.notBefore=Math.max(state.notBefore||0,now()+ ms);
+if(state.done||currentWork()!==work||now()>=state.deadline||state.attempts>=4){
 mark(work);
 return;
 }
-if(timer !== null)
+if(timer!==null)
 return;
 timer=delay(function(){
 timer=null;
-if(currentWork()=== work)
+if(currentWork()===work)
 void tryArm();
 },ms);
 }
-function tryArm() {
+function tryArm(){
 return __awaiter(this,void 0,void 0,function(){
 var work,v,auth,state,a,eligible,identity,id,selection,a,currentAddresses,controller,ok,_unused1_1;
 return __generator(this,function(_a){
@@ -9192,52 +9267,52 @@ switch(_a.label){
 case 0:
 try{
 a=addresses();
-if(!a || !player.opened())
-return [2 /*return*/];
+if(!a||!player.opened())
+return[2 /*return*/];
 work=currentWork();
-if(!work || typeof work !== 'object' || pending === work || armed === work)
-return [2 /*return*/];
+if(!work||typeof work!=='object'||pending===work||armed===work)
+return[2 /*return*/];
 state=states.get(work);
 if(!state){
-state=__assign(__assign({},a),{deadline: now()+ 20000,attempts: 0,revision: null,done: false,identity: null,notBefore: 0});
+state=__assign(__assign({},a),{deadline:now()+ 20000,attempts:0,revision:null,done:false,identity:null,notBefore:0});
 states.set(work,state);
 }
 if(state.done)
-return [2 /*return*/];
-if(now()>= state.deadline || state.attempts >= 4 || !sameAddresses(a,state)){
+return[2 /*return*/];
+if(now()>=state.deadline||state.attempts>=4||!sameAddresses(a,state)){
 mark(work);
-return [2 /*return*/];
+return[2 /*return*/];
 }
-if(now()< state.notBefore){
+if(now()<state.notBefore){
 retry(work,state,state.notBefore - now());
-return [2 /*return*/];
+return[2 /*return*/];
 }
 v=videoApi.video();
-if(!v || v.paused || v.ended || v.seeking || v.readyState < 1){
+if(!v||v.paused||v.ended||v.seeking||v.readyState<1){
 retry(work,state,600);
-return [2 /*return*/];
+return[2 /*return*/];
 }
 // Strict original identity checks: no request for unknown/mismatched
 // media, path, hash, length, auth, playlist, subtitles, or external player.
-auth=__assign(__assign({},a),{authorizedLocalFile: true,reserveApproved: true,hash: work.torrent_hash,fileId: work.id,length: work.length,revision: state.revision || 1});
+auth=__assign(__assign({},a),{authorizedLocalFile:true,reserveApproved:true,hash:work.torrent_hash,fileId:work.id,length:work.length,revision:state.revision||1});
 eligible=adapter.begin(d.Lampa,auth,d.document);
 if(!eligible){
 retry(work,state,600);
-return [2 /*return*/];
+return[2 /*return*/];
 }
 identity=[work.url,v.currentSrc,auth.hash,auth.fileId,auth.length,v];
-if(state.identity && identity.some(function(x,i){return x !== state.identity[i];})){
+if(state.identity&&identity.some(function(x,i){return x!==state.identity[i];})){
 mark(work);
-return [2 /*return*/];
+return[2 /*return*/];
 }
 state.identity=identity;
 }
 catch(_unused0){
 if(work)
 mark(work);
-return [2 /*return*/];
+return[2 /*return*/];
 }
-if(timer !== null){
+if(timer!==null){
 unschedule(timer);
 timer=null;
 }
@@ -9247,43 +9322,43 @@ id=++generation;
 _a.label=1;
 case 1:
 _a.trys.push([1,4,,5]);
-return [4 /*yield*/,d.readSelection()];
+return[4 /*yield*/,d.readSelection()];
 case 2:
 selection=_a.sent();
-if(id !== generation || currentWork()!== work)
-return [2 /*return*/];
+if(id!==generation||currentWork()!==work)
+return[2 /*return*/];
 if(!selection){
 pending=null;
 retry(work,state,1500,true);
-return [2 /*return*/];
+return[2 /*return*/];
 }
-if(selection.kind !== 'CrabServer' || selection.url !== auth.primary || !Number.isSafeInteger(selection.revision)|| selection.revision < 1 || state.revision !== null && state.revision !== selection.revision){
+if(selection.kind!=='CrabServer'||selection.url!==auth.primary||!Number.isSafeInteger(selection.revision)||selection.revision<1||state.revision!==null&&state.revision!==selection.revision){
 mark(work);
 cancel(false);
-return [2 /*return*/];
+return[2 /*return*/];
 }
 auth.revision=selection.revision;
 state.revision=selection.revision;
 a=addresses();
-if(!sameAddresses(a,state)|| videoApi.video()!== v){
+if(!sameAddresses(a,state)||videoApi.video()!==v){
 mark(work);
 cancel(false);
-return [2 /*return*/];
+return[2 /*return*/];
 }
 if(!adapter.begin(d.Lampa,auth,d.document)){
 pending=null;
 retry(work,state,600);
-return [2 /*return*/];
+return[2 /*return*/];
 }
-currentAddresses=function(){return sameAddresses(addresses(),state)? state.primary : '';};
-controller=controllerFactory(__assign(__assign({},d),{selected: currentAddresses,requireNativeRevision: true}),gateFactory,adapterFactory);
+currentAddresses=function(){return sameAddresses(addresses(),state)?state.primary:'';};
+controller=controllerFactory(__assign(__assign({},d),{selected:currentAddresses,requireNativeRevision:true}),gateFactory,adapterFactory);
 active=controller;
-return [4 /*yield*/,controller.arm(auth)];
+return[4 /*yield*/,controller.arm(auth)];
 case 3:
 ok=_a.sent();
-if(id !== generation || currentWork()!== work){
+if(id!==generation||currentWork()!==work){
 controller.cancel();
-return [2 /*return*/];
+return[2 /*return*/];
 }
 pending=null;
 if(ok){
@@ -9292,488 +9367,488 @@ mark(work);
 }
 else{
 controller.cancel();
-if (active === controller)
-active = null;
-retry(work, state, 1500, true);
+if(active===controller)
+active=null;
+retry(work,state,1500,true);
 }
-return [3 /*break*/, 5];
+return[3 /*break*/,5];
 case 4:
-_unused1_1 = _a.sent();
-if (id === generation) {
-pending = null;
-if (active)
+_unused1_1=_a.sent();
+if(id===generation){
+pending=null;
+if(active)
 active.cancel();
-active = null;
-retry(work, state, 1500, true);
+active=null;
+retry(work,state,1500,true);
 }
-return [3 /*break*/, 5];
-case 5: return [2 /*return*/];
+return[3 /*break*/,5];
+case 5:return[2 /*return*/];
 }
 });
 });
 }
-function internalLoading() {
-try {
-if (typeof d.internalLoading === 'function')
-return d.internalLoading() === true;
-var rendered = player.render && player.render();
-return !!(rendered && rendered.hasClass && rendered.hasClass('player--loading'));
+function internalLoading(){
+try{
+if(typeof d.internalLoading==='function')
+return d.internalLoading()===true;
+var rendered=player.render&&player.render();
+return !!(rendered&&rendered.hasClass&&rendered.hasClass('player--loading'));
 }
-catch (_unused10) {
+catch(_unused10){
 return false;
 }
 }
-['ready', 'start'].forEach(function (e) { return player.listener.follow(e, tryArm); });
-['loadeddata', 'play', 'timeupdate'].forEach(function (e) { return videoApi.listener.follow(e, tryArm); });
-player.listener.follow('create', function () { return cancel(false); });
-['close', 'destroy', 'external'].forEach(function (e) { return player.listener.follow(e, function () { return cancel(true); }); });
-videoApi.listener.follow('pause', function () {
+['ready','start'].forEach(function(e){return player.listener.follow(e,tryArm);});
+['loadeddata','play','timeupdate'].forEach(function(e){return videoApi.listener.follow(e,tryArm);});
+player.listener.follow('create',function(){return cancel(false);});
+['close','destroy','external'].forEach(function(e){return player.listener.follow(e,function(){return cancel(true);});});
+videoApi.listener.follow('pause',function(){
 // Official Player.loading(true) toggles this class before Video.pause().
 // Ignore only a known internal startup pause, never a pause after arming.
-if (!armed && internalLoading())
+if(!armed&&internalLoading())
 cancel(false);
 else
 cancel(true);
 });
-['rewind', 'destroy'].forEach(function (e) { return videoApi.listener.follow(e, function () { return cancel(true); }); });
-d.document.addEventListener('visibilitychange', function () {
-if (d.document.hidden)
+['rewind','destroy'].forEach(function(e){return videoApi.listener.follow(e,function(){return cancel(true);});});
+d.document.addEventListener('visibilitychange',function(){
+if(d.document.hidden)
 cancel(true);
 });
-if (d.Lampa.Storage.listener)
-d.Lampa.Storage.listener.follow('change', function (e) {
-if (e && ['crabserver_failover_auto', 'torrserver_use_link', 'torrserver_url', 'torrserver_url_two', 'torrserver_auth', 'internal_torrclient', 'player_torrent', 'player'].includes(e.name))
+if(d.Lampa.Storage.listener)
+d.Lampa.Storage.listener.follow('change',function(e){
+if(e&&['crabserver_failover_auto','torrserver_use_link','torrserver_url','torrserver_url_two','torrserver_auth','internal_torrclient','player_torrent','player'].includes(e.name))
 cancel(true);
 });
-return {
-cancel: function () { return cancel(true); }
+return{
+cancel:function(){return cancel(true);}
 };
 }
 // Only a user's explicit failover preference gesture owns a temporary
 // player_torrent change. No global, IPTV, URL, or running-player modification.
-function createFailoverPlayerChoice(Lampa, notice) {
-var S = Lampa.Storage, AUTO = 'crabserver_failover_auto', PLAYER = 'player_torrent', BACKUP = 'crabserver_failover_player_previous';
-var writing = false;
-var enabled = function () { return String(S.get(AUTO, false)) === 'true'; };
-var player = function () { return String((typeof S.field === 'function' ? S.field(PLAYER) : S.get(PLAYER, 'inner')) || ''); };
-var opened = function () {
-try {
+function createFailoverPlayerChoice(Lampa,notice){
+var S=Lampa.Storage,AUTO='crabserver_failover_auto',PLAYER='player_torrent',BACKUP='crabserver_failover_player_previous';
+var writing=false;
+var enabled=function(){return String(S.get(AUTO,false))==='true';};
+var player=function(){return String((typeof S.field==='function'?S.field(PLAYER):S.get(PLAYER,'inner'))||'');};
+var opened=function(){
+try{
 return !!Lampa.Player.opened();
 }
-catch (e) {
+catch(e){
 return true;
 }
 };
-var validPrevious = function (v) { return typeof v === 'string' && v !== 'inner' && /^[a-z0-9_-]{1,48}$/i.test(v); };
-function rawBackup() {
-var v = S.get(BACKUP, '');
-return v && v !== 'null' ? v : null;
+var validPrevious=function(v){return typeof v==='string'&&v!=='inner'&&/^[a-z0-9_-]{1,48}$/i.test(v);};
+function rawBackup(){
+var v=S.get(BACKUP,'');
+return v&&v!=='null'?v:null;
 }
-function backup() {
-var b = rawBackup();
-return b && b.protocol === 1 && validPrevious(b.previous) && typeof b.pending === 'boolean' ? b : null;
+function backup(){
+var b=rawBackup();
+return b&&b.protocol===1&&validPrevious(b.previous)&&typeof b.pending==='boolean'?b:null;
 }
-function write(k, v) {
-var before = writing;
-writing = true;
-try {
-S.set(k, v);
+function write(k,v){
+var before=writing;
+writing=true;
+try{
+S.set(k,v);
 }
-finally {
-writing = before;
+finally{
+writing=before;
 }
 }
-function clearBackup() {
-if (rawBackup() !== null)
-write(BACKUP, '');
+function clearBackup(){
+if(rawBackup()!==null)
+write(BACKUP,'');
 }
-function disable() {
-if (enabled())
-write(AUTO, false);
+function disable(){
+if(enabled())
+write(AUTO,false);
 }
-function restore() {
-var b = backup();
-if (!b)
+function restore(){
+var b=backup();
+if(!b)
 return;
-if (player() !== 'inner') {
+if(player()!=='inner'){
 clearBackup();
 return;
 }
-if (opened()) {
-if (!b.pending)
-write(BACKUP, {
-protocol: 1,
-previous: b.previous,
-pending: true
+if(opened()){
+if(!b.pending)
+write(BACKUP,{
+protocol:1,
+previous:b.previous,
+pending:true
 });
 return;
 }
 // Consume ownership before restoring, so a failed/double action cannot
 // overwrite a later manual choice.
 clearBackup();
-write(PLAYER, b.previous);
+write(PLAYER,b.previous);
 }
-function change(value) {
-var on = String(value) === 'true';
+function change(value){
+var on=String(value)==='true';
 // SettingsApi invokes onChange only after the actual toggle Storage.set.
-if (on !== enabled())
+if(on!==enabled())
 return;
-if (on) {
-if (opened()) {
+if(on){
+if(opened()){
 disable();
 notice('Чтобы включить автопереключение сервера, завершите просмотр.');
 return;
 }
-var prev = player(), b_1 = backup();
-if (prev === 'inner') {
+var prev=player(),b_1=backup();
+if(prev==='inner'){
 // Already built-in: do not claim ownership of a user's own choice.
 // A duplicate enable retains the existing plugin-owned backup.
-if (b_1 && b_1.pending)
-write(BACKUP, {
-protocol: 1,
-previous: b_1.previous,
-pending: false
+if(b_1&&b_1.pending)
+write(BACKUP,{
+protocol:1,
+previous:b_1.previous,
+pending:false
 });
 return;
 }
-if (!validPrevious(prev)) {
+if(!validPrevious(prev)){
 clearBackup();
 disable();
 return;
 }
-try {
-write(BACKUP, {
-protocol: 1,
-previous: prev,
-pending: false
+try{
+write(BACKUP,{
+protocol:1,
+previous:prev,
+pending:false
 });
-write(PLAYER, 'inner');
-if (player() !== 'inner') {
+write(PLAYER,'inner');
+if(player()!=='inner'){
 clearBackup();
 disable();
 }
 }
-catch (e) {
+catch(e){
 clearBackup();
 disable();
 }
 }
-else {
+else{
 restore();
 }
 }
-function manual(e) {
-if (writing || !e || e.name !== PLAYER)
+function manual(e){
+if(writing||!e||e.name!==PLAYER)
 return;
-var value = player();
-if (value !== 'inner') {
+var value=player();
+if(value!=='inner'){
 clearBackup();
-if (enabled()) {
+if(enabled()){
 disable();
 notice('Автопереключение сервера отключено: выбран другой плеер для торрентов.');
 }
 }
 }
-function settle() {
+function settle(){
 var _backup;
 // Pending restore was explicitly authorized by the prior Off gesture.
-if (!enabled() && (_backup = backup()) !== null && _backup !== void 0 && _backup.pending && !opened())
+if(!enabled()&&(_backup=backup())!==null&&_backup!==void 0&&_backup.pending&&!opened())
 restore();
 }
 // Existing R27 settings do not grant permission to rewrite the player on
 // startup. Keep an existing built-in setup; fail closed if it is external.
-var b = backup();
-if (rawBackup() !== null && !b)
+var b=backup();
+if(rawBackup()!==null&&!b)
 clearBackup();
-if (enabled() && player() !== 'inner') {
+if(enabled()&&player()!=='inner'){
 clearBackup();
 disable();
 }
-else if (!enabled() && b && !b.pending)
+else if(!enabled()&&b&&!b.pending)
 clearBackup();
-else if (!enabled() && b && b.pending && !opened())
+else if(!enabled()&&b&&b.pending&&!opened())
 restore();
-if (S.listener && S.listener.follow)
-S.listener.follow('change', manual);
-if (Lampa.Player.listener && Lampa.Player.listener.follow)
-Lampa.Player.listener.follow('close', settle);
-return {
-change: change,
-settle: settle,
-usesInner: function () { return player() === 'inner'; }
+if(S.listener&&S.listener.follow)
+S.listener.follow('change',manual);
+if(Lampa.Player.listener&&Lampa.Player.listener.follow)
+Lampa.Player.listener.follow('close',settle);
+return{
+change:change,
+settle:settle,
+usesInner:function(){return player()==='inner';}
 };
 }
-var HEALTH_URL = 'http://127.0.0.1:8091/health';
-function readHealth(signal) {
-return new Promise(function (resolve) {
-if (!nativeAvailable() || signal.aborted) {
+var HEALTH_URL='http://127.0.0.1:8091/health';
+function readHealth(signal){
+return new Promise(function(resolve){
+if(!nativeAvailable()||signal.aborted){
 resolve(null);
 return;
 }
-var req, done = false, timer;
-var cancel = function () { return finish(null); };
-function finish(x) {
-if (done)
+var req,done=false,timer;
+var cancel=function(){return finish(null);};
+function finish(x){
+if(done)
 return;
-done = true;
+done=true;
 window.clearTimeout(timer);
-signal.removeEventListener('abort', cancel);
-if (req && req.clear)
+signal.removeEventListener('abort',cancel);
+if(req&&req.clear)
 req.clear();
 resolve(x);
 }
-signal.addEventListener('abort', cancel, {
-once: true
+signal.addEventListener('abort',cancel,{
+once:true
 });
-timer = window.setTimeout(cancel, 2200);
-try {
-req = new Lampa.Reguest();
+timer=window.setTimeout(cancel,2200);
+try{
+req=new Lampa.Reguest();
 req.timeout(1500);
-req.native(HEALTH_URL, function (res) {
-try {
-if (typeof res === 'string')
-res = JSON.parse(res);
+req.native(HEALTH_URL,function(res){
+try{
+if(typeof res==='string')
+res=JSON.parse(res);
 finish(res);
 }
-catch (_unused11) {
+catch(_unused11){
 finish(null);
 }
-}, cancel, null, {
-method: 'GET',
-type: 'GET',
-dataType: 'json',
-returnHeaders: true,
-timeout: 1500,
-headers: {}
+},cancel,null,{
+method:'GET',
+type:'GET',
+dataType:'json',
+returnHeaders:true,
+timeout:1500,
+headers:{}
 });
 }
-catch (_unused12) {
+catch(_unused12){
 cancel();
 }
 });
 }
-function reviewCompanion(signal) {
-return new Promise(function (resolve) {
-if (signal.aborted) {
+function reviewCompanion(signal){
+return new Promise(function(resolve){
+if(signal.aborted){
 resolve(null);
 return;
 }
-var stop = function () { };
-var cancel = function () {
+var stop=function(){};
+var cancel=function(){
 stop();
 finish(null);
 };
-function finish(x) {
-signal.removeEventListener('abort', cancel);
+function finish(x){
+signal.removeEventListener('abort',cancel);
 resolve(x);
 }
-signal.addEventListener('abort', cancel, {
-once: true
+signal.addEventListener('abort',cancel,{
+once:true
 });
-stop = readCompanion(finish);
+stop=readCompanion(finish);
 });
 }
-function boundedRequest(url, method, body, limit, outer) {
-return __awaiter(this, void 0, void 0, function () {
-var abort, cancel, timer, res, text, reader, decoder, total, _a, done, value, _unused13_1;
-return __generator(this, function (_b) {
-switch (_b.label) {
+function boundedRequest(url,method,body,limit,outer){
+return __awaiter(this,void 0,void 0,function(){
+var abort,cancel,timer,res,text,reader,decoder,total,_a,done,value,_unused13_1;
+return __generator(this,function(_b){
+switch(_b.label){
 case 0:
-abort = new AbortController(), cancel = function () { return abort.abort(); };
-outer.addEventListener('abort', cancel, {
-once: true
+abort=new AbortController(),cancel=function(){return abort.abort();};
+outer.addEventListener('abort',cancel,{
+once:true
 });
-if (outer.aborted)
+if(outer.aborted)
 cancel();
-timer = window.setTimeout(cancel, 1800);
-_b.label = 1;
+timer=window.setTimeout(cancel,1800);
+_b.label=1;
 case 1:
-_b.trys.push([1, 7, 8, 9]);
-return [4 /*yield*/, fetch(url, {
-method: method,
-body: body === null ? undefined : JSON.stringify(body),
-headers: body === null ? {} : {
-'Content-Type': 'text/plain;charset=UTF-8'
+_b.trys.push([1,7,8,9]);
+return[4 /*yield*/,fetch(url,{
+method:method,
+body:body===null?undefined:JSON.stringify(body),
+headers:body===null?{}:{
+'Content-Type':'text/plain;charset=UTF-8'
 },
-credentials: 'omit',
-cache: 'no-store',
-redirect: 'error',
-mode: 'cors',
-targetAddressSpace: 'local',
-signal: abort.signal
+credentials:'omit',
+cache:'no-store',
+redirect:'error',
+mode:'cors',
+targetAddressSpace:'local',
+signal:abort.signal
 })];
 case 2:
-res = _b.sent();
-if (res.url !== url || res.redirected || !res.body && res.status === 200)
-return [2 /*return*/, null];
-text = '';
-if (!(res.status === 200)) return [3 /*break*/, 6];
-reader = res.body.getReader(), decoder = new TextDecoder();
-total = 0;
-_b.label = 3;
+res=_b.sent();
+if(res.url!==url||res.redirected||!res.body&&res.status===200)
+return[2 /*return*/,null];
+text='';
+if(!(res.status===200))return[3 /*break*/,6];
+reader=res.body.getReader(),decoder=new TextDecoder();
+total=0;
+_b.label=3;
 case 3:
-if (!true) return [3 /*break*/, 5];
-return [4 /*yield*/, reader.read()];
+if(!true)return[3 /*break*/,5];
+return[4 /*yield*/,reader.read()];
 case 4:
-_a = _b.sent(), done = _a.done, value = _a.value;
-if (done)
-return [3 /*break*/, 5];
+_a=_b.sent(),done=_a.done,value=_a.value;
+if(done)
+return[3 /*break*/,5];
 total += value.byteLength;
-if (total > limit) {
+if(total>limit){
 abort.abort();
-return [2 /*return*/, null];
+return[2 /*return*/,null];
 }
-text += decoder.decode(value, {
-stream: true
+text += decoder.decode(value,{
+stream:true
 });
-return [3 /*break*/, 3];
+return[3 /*break*/,3];
 case 5:
 text += decoder.decode();
-_b.label = 6;
-case 6: return [2 /*return*/, {
-kind: 'response',
-url: res.url,
-status: res.status,
-redirected: res.redirected,
-body: text
+_b.label=6;
+case 6:return[2 /*return*/,{
+kind:'response',
+url:res.url,
+status:res.status,
+redirected:res.redirected,
+body:text
 }];
 case 7:
-_unused13_1 = _b.sent();
-return [2 /*return*/, {
-kind: 'no-response'
+_unused13_1=_b.sent();
+return[2 /*return*/,{
+kind:'no-response'
 }];
 case 8:
 window.clearTimeout(timer);
-outer.removeEventListener('abort', cancel);
-return [7 /*endfinally*/];
-case 9: return [2 /*return*/];
+outer.removeEventListener('abort',cancel);
+return[7 /*endfinally*/];
+case 9:return[2 /*return*/];
 }
 });
 });
 }
-var FAILOVER_AUTO = 'crabserver_failover_auto';
-function installR27Failover() {
+var FAILOVER_AUTO='crabserver_failover_auto';
+function installR27Failover(){
 // API absent on old WebViews: fail closed rather than use unbounded or
 // unabortable native requests. Syntax is transpiled separately.
-if (!nativeAvailable() || !Lampa.Player || !Lampa.Player.listener || !Lampa.PlayerVideo || !Lampa.PlayerVideo.listener || typeof AbortController !== 'function' || typeof TextDecoder !== 'function' || typeof fetch !== 'function' || typeof WeakSet !== 'function' || typeof WeakMap !== 'function')
+if(!nativeAvailable()||!Lampa.Player||!Lampa.Player.listener||!Lampa.PlayerVideo||!Lampa.PlayerVideo.listener||typeof AbortController!=='function'||typeof TextDecoder!=='function'||typeof fetch!=='function'||typeof WeakSet!=='function'||typeof WeakMap!=='function')
 return;
-var playerChoice = createFailoverPlayerChoice(Lampa, libraryNotice);
+var playerChoice=createFailoverPlayerChoice(Lampa,libraryNotice);
 Lampa.SettingsApi.addParam({
-component: COMPONENT,
-param: {
-name: FAILOVER_AUTO,
-type: 'trigger',
-default: false
+component:COMPONENT,
+param:{
+name:FAILOVER_AUTO,
+type:'trigger',
+default:false
 },
-field: {
-name: 'Автопереключение сервера',
-description: 'При включении тип плеера для торрентов автоматически изменится на встроенный плеер Lampa. После 20 секунд недоступности продолжится тот же файл, если он уже целиком доступен на втором сохранённом сервере.'
+field:{
+name:'Автопереключение сервера',
+description:'При включении тип плеера для торрентов автоматически изменится на встроенный плеер Lampa. После 20 секунд недоступности продолжится тот же файл, если он уже целиком доступен на втором сохранённом сервере.'
 },
-onChange: playerChoice.change
+onChange:playerChoice.change
 });
 installProductionFailover({
-Lampa: Lampa,
-document: window.document,
-clock: function () { return performance.now(); },
-setTimeout: function (fn, ms) { return window.setTimeout(fn, ms); },
-clearTimeout: function (id) { return window.clearTimeout(id); },
-enabled: function () { return !remoteModeBlocks() && String(Lampa.Storage.get(FAILOVER_AUTO, false)) === 'true'; },
-android: nativeAvailable,
-canRun: function () { return String(Lampa.Storage.get('internal_torrclient', false)) === 'true' && playerChoice.usesInner(); },
-authEnabled: function () { return String(Lampa.Storage.get('torrserver_auth', false)) === 'true'; },
-slot: function () { return String(Lampa.Storage.get('torrserver_use_link', 'one')) === 'two' ? 'two' : 'one'; },
-getUrl: function (slot) { return normalize(Lampa.Storage.get(slot === 'two' ? 'torrserver_url_two' : 'torrserver_url', '')); },
-selected: activeLibraryServer,
-readSelection: function () { return new Promise(function (resolve) { return readAppSelection(resolve); }); },
-readNativeHealth: readHealth,
-readCompanion: reviewCompanion,
-fetchBounded: boundedRequest,
-notice: libraryNotice
-}, createFailoverGate, buildFailoverAdapter, createReviewController);
+Lampa:Lampa,
+document:window.document,
+clock:function(){return performance.now();},
+setTimeout:function(fn,ms){return window.setTimeout(fn,ms);},
+clearTimeout:function(id){return window.clearTimeout(id);},
+enabled:function(){return !remoteModeBlocks()&&String(Lampa.Storage.get(FAILOVER_AUTO,false))==='true';},
+android:nativeAvailable,
+canRun:function(){return String(Lampa.Storage.get('internal_torrclient',false))==='true'&&playerChoice.usesInner();},
+authEnabled:function(){return String(Lampa.Storage.get('torrserver_auth',false))==='true';},
+slot:function(){return String(Lampa.Storage.get('torrserver_use_link','one'))==='two'?'two':'one';},
+getUrl:function(slot){return normalize(Lampa.Storage.get(slot==='two'?'torrserver_url_two':'torrserver_url',''));},
+selected:activeLibraryServer,
+readSelection:function(){return new Promise(function(resolve){return readAppSelection(resolve);});},
+readNativeHealth:readHealth,
+readCompanion:reviewCompanion,
+fetchBounded:boundedRequest,
+notice:libraryNotice
+},createFailoverGate,buildFailoverAdapter,createReviewController);
 }
 // Optional, read-only diagnostics in Lampa's own info panel.
 // Never modify player state, start torrents, or keep an inactive torrent alive.
-  function createPlaybackDiagnostics(d) {
-var L = d.Lampa, doc = d.document, enabled = d.enabled;
-var active = null, row = null, timer = null, disposed = false;
-var canonical = d.canonical;
-  function integer(v) { return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0; }
-  function parseStream(value, hash, file) {
-try {
-var u = new URL(value);
-if (!canonical(u.origin) || u.username || u.password || u.hash ||
-!/^\/stream(?:\/[^/]+)?$/.test(u.pathname) ||
-u.searchParams.getAll('link').length !== 1 || u.searchParams.get('link') !== hash ||
-u.searchParams.getAll('index').length !== 1 || u.searchParams.get('index') !== String(file) ||
-!((u.searchParams.getAll('play').length === 1 && u.searchParams.get('play') === '') ||
-(u.searchParams.getAll('preload').length === 1 && u.searchParams.get('preload') === '')) ||
-Array.from(u.searchParams.keys()).length !== 3) return '';
+function createPlaybackDiagnostics(d){
+var L=d.Lampa,doc=d.document,enabled=d.enabled;
+var active=null,row=null,timer=null,disposed=false;
+var canonical=d.canonical;
+function integer(v){return typeof v === 'number' && Number.isSafeInteger(v)&& v >= 0;}
+function parseStream(value,hash,file){
+try{
+var u=new URL(value);
+if(!canonical(u.origin)||u.username||u.password||u.hash||
+!/^\/stream(?:\/[^/]+)?$/.test(u.pathname)||
+u.searchParams.getAll('link').length!==1||u.searchParams.get('link')!==hash||
+u.searchParams.getAll('index').length!==1||u.searchParams.get('index')!==String(file)||
+!((u.searchParams.getAll('play').length===1&&u.searchParams.get('play')==='')||
+(u.searchParams.getAll('preload').length===1&&u.searchParams.get('preload')===''))||
+Array.from(u.searchParams.keys()).length!==3)return '';
 return u.origin;
-} catch (_) { return ''; }
+}catch(_){return '';}
 }
-  function snapshot() {
-try {
-if (disposed || !enabled() || doc.hidden || doc.pictureInPictureElement ||
-!L.Player.opened() || d.authEnabled()) return null;
-var info = d.element(L.PlayerInfo.render()), v = L.PlayerVideo.video(), w = L.Player.playdata();
-if (!info || !info.classList.contains('info--visible') || !v || v.tagName !== 'VIDEO' ||
-!w || w.iptv || w.tv || v.ended || !/^[a-f0-9]{40}$/.test(w.torrent_hash || '') ||
-!integer(w.id) || w.id < 1 || !integer(w.length) || w.length < 1) return null;
-var url = parseStream(v.currentSrc, w.torrent_hash, w.id);
-if (!url || parseStream(w.url, w.torrent_hash, w.id) !== url ||
-d.addresses().indexOf(url) === -1) return null;
-var parent = info.querySelector('.player-info__values');
-return parent ? { work:w, video:v, url:url, hash:w.torrent_hash, file:w.id,
-length:w.length, src:v.currentSrc, parent:parent } : null;
-} catch (_) { return null; }
+function snapshot(){
+try{
+if(disposed||!enabled()||doc.hidden||doc.pictureInPictureElement||
+!L.Player.opened()||d.authEnabled())return null;
+var info=d.element(L.PlayerInfo.render()),v=L.PlayerVideo.video(),w=L.Player.playdata();
+if(!info||!info.classList.contains('info--visible')||!v||v.tagName!=='VIDEO'||
+!w||w.iptv||w.tv||v.ended||!/^[a-f0-9]{40}$/.test(w.torrent_hash||'')||
+!integer(w.id)||w.id<1||!integer(w.length)||w.length<1)return null;
+var url=parseStream(v.currentSrc,w.torrent_hash,w.id);
+if(!url||parseStream(w.url,w.torrent_hash,w.id)!==url||
+d.addresses().indexOf(url)===-1)return null;
+var parent=info.querySelector('.player-info__values');
+return parent?{work:w,video:v,url:url,hash:w.torrent_hash,file:w.id,
+length:w.length,src:v.currentSrc,parent:parent}:null;
+}catch(_){return null;}
 }
-  function same(a,b) { return !!a && !!b && a.work === b.work && a.video === b.video &&
+function same(a,b){return !!a && !!b && a.work === b.work && a.video === b.video &&
 a.url === b.url && a.src === b.src && a.hash === b.hash && a.file === b.file &&
-a.length === b.length && a.parent === b.parent; }
-  function cacheStats(response, q) {
-if (!response || response.kind !== 'response' || response.url !== q.url + '/cache' ||
+a.length === b.length && a.parent === b.parent;}
+function cacheStats(response,q){
+if(!response || response.kind !== 'response' || response.url !== q.url + '/cache' ||
 response.status !== 200 || response.redirected !== false || typeof response.body !== 'string'
-|| response.body.length > 65536) return null;
-try {
-var c = JSON.parse(response.body);
-if (!c || !/^CrabServer \d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(String(c.Server || '')) ||
+|| response.body.length > 65536)return null;
+try{
+var c=JSON.parse(response.body);
+if(!c || !/^CrabServer \d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(String(c.Server || ''))||
 c.Hash !== q.hash || c.FileId !== q.file || c.FileLength !== q.length ||
-!integer(c.Capacity) || c.Capacity <= 0 || !integer(c.Filled) || c.Filled > c.Capacity) return null;
-return { capacity:c.Capacity, filled:c.Filled,
-ahead:integer(c.Ahead) && c.Ahead <= q.length && c.Ahead <= c.Filled ? c.Ahead : null,
-speed:c.Torrent && integer(c.Torrent.download_speed) ? c.Torrent.download_speed : null };
-} catch (_) { return null; }
+!integer(c.Capacity)|| c.Capacity <= 0 || !integer(c.Filled)|| c.Filled > c.Capacity)return null;
+return{capacity:c.Capacity,filled:c.Filled,
+ahead:integer(c.Ahead)&& c.Ahead <= q.length && c.Ahead <= c.Filled ? c.Ahead:null,
+speed:c.Torrent && integer(c.Torrent.download_speed)? c.Torrent.download_speed:null};
+}catch(_){return null;}
 }
-  function bufferedSeconds(v) {
-try {
-var t = v.currentTime;
-if (typeof t !== 'number' || !Number.isFinite(t) || t < 0 || !v.buffered) return null;
-for (var i = 0; i < v.buffered.length; i++) {
-if (v.buffered.start(i) <= t && t <= v.buffered.end(i)) {
-var seconds = v.buffered.end(i)-t;
-return Number.isFinite(seconds) && seconds >= 0 ? Math.floor(seconds) : null;
+function bufferedSeconds(v){
+try{
+var t=v.currentTime;
+if(typeof t !== 'number' || !Number.isFinite(t)|| t < 0 || !v.buffered)return null;
+for(var i=0;i < v.buffered.length;i++){
+if(v.buffered.start(i)<= t && t <= v.buffered.end(i)){
+var seconds=v.buffered.end(i)-t;
+return Number.isFinite(seconds)&& seconds >= 0 ? Math.floor(seconds):null;
 }
 }
 return 0;
-} catch (_) { return null; }
+}catch(_){return null;}
 }
-  function mib(v) { if(v > 0 && v < 104858) return v < 1024 ? v + ' Б' : (v/1024).toFixed(1).replace('.', ',') + ' КиБ'; return (v/1048576).toFixed(v < 10485760 ? 1 : 0).replace('.', ',') + ' МиБ'; }
+function mib(v){if(v > 0 && v < 104858)return v < 1024 ? v + ' Б':(v/1024).toFixed(1).replace('.',',')+ ' КиБ';return(v/1048576).toFixed(v < 10485760 ? 1:0).replace('.',',')+ ' МиБ';}
 // A missing /cache response cannot distinguish server, transport or browser policy.
-  function responseEvidence(result, q) {
+function responseEvidence(result,q){
 var stats=cacheStats(result,q);
-if(stats)return {kind:'verified',stats:stats};
-if(result&&result.kind==='no-response')return {kind:'no-response'};
+if(stats)return{kind:'verified',stats:stats};
+if(result&&result.kind==='no-response')return{kind:'no-response'};
 if(result&&result.kind==='response'&&result.url===q.url+'/cache'&&result.redirected===false&&integer(result.status)&&result.status>=100&&result.status<=599){
 return result.status===200?{kind:'invalid-response'}:{kind:'http',status:result.status};
 }
-return {kind:'unknown'};
+return{kind:'unknown'};
 }
-  function recordEvidence(a,result,now) {
+function recordEvidence(a,result,now){
 var e=responseEvidence(result,a);
 a.stats=e.stats||null;a.updated=now;a.evidence=e;
 a.noResponses=e.kind==='no-response'?Math.min(9,a.noResponses+1):0;
 }
-  function playbackSample(a,now) {
+function playbackSample(a,now){
 var v=a.video,seconds=bufferedSeconds(v),t=v.currentTime;
 var low=!v.error&&!v.paused&&!v.seeking&&!v.ended&&v.readyState<3&&seconds===0&&typeof t==='number'&&Number.isFinite(t);
 // A seek/start transition, hidden panel or delayed timer is not a sustained starvation sample.
@@ -9782,21 +9857,21 @@ if(low&&a.lowSince===null)a.lowSince=now;
 a.lastSample=now;a.lastTime=typeof t==='number'&&Number.isFinite(t)?t:null;
 a.starved=low&&a.lowSince!==null&&now-a.lowSince>=2000;
 }
-  function onlineState(){
+function onlineState(){
 try{var online=d.networkOnline&&d.networkOnline();return typeof online==='boolean'?online:null;}catch(_){return null;}
 }
-  function describe(video, stats, loading, diagnosis) {
-var seconds = bufferedSeconds(video);
-var state = video.error ? 'Ошибка плеера' : video.seeking ? 'Перемотка' :
-video.paused ? 'Пауза' : video.readyState < 3 ? 'Буферизация' : 'Воспроизведение';
-var values = [state], ev=diagnosis&&diagnosis.evidence, waiting=state==='Буферизация'||state==='Ошибка плеера';
-if (seconds !== null) values.push('Буфер видео: ' + seconds + ' с');
-if (stats) {
-values.push('Кэш раздачи: ' + mib(stats.filled) + ' / ' + mib(stats.capacity));
-if (stats.ahead !== null) values.push('Запас сервера: ' + mib(stats.ahead));
-if (state === 'Буферизация' && stats.speed === 0) values.push('Сервер сейчас не загружает данные (по замеру)');
-} else {
-values.push(loading ? 'Кэш: проверка…' : 'Статистика сервера недоступна');
+function describe(video,stats,loading,diagnosis){
+var seconds=bufferedSeconds(video);
+var state=video.error ? 'Ошибка плеера':video.seeking ? 'Перемотка':
+video.paused ? 'Пауза':video.readyState < 3 ? 'Буферизация':'Воспроизведение';
+var values=[state],ev=diagnosis&&diagnosis.evidence,waiting=state==='Буферизация'||state==='Ошибка плеера';
+if(seconds !== null)values.push('Буфер видео: ' + seconds + ' с');
+if(stats){
+values.push('Кэш раздачи: ' + mib(stats.filled)+ ' / ' + mib(stats.capacity));
+if(stats.ahead !== null)values.push('Запас сервера: ' + mib(stats.ahead));
+if(state === 'Буферизация' && stats.speed === 0)values.push('Сервер сейчас не загружает данные (по замеру)');
+}else{
+values.push(loading ? 'Кэш: проверка…':'Статистика сервера недоступна');
 if(ev&&ev.kind==='no-response'){
 values.push(diagnosis.noResponses>=2?'Нет ответа на проверку сервера ('+diagnosis.noResponses+' подряд); проверьте CrabServer и локальную сеть, причина не установлена':'Нет ответа на проверку; причина пока неизвестна');
 }else if(ev&&ev.kind==='http'){
@@ -9817,16 +9892,16 @@ values.push('Точная причина не установлена');
 }
 return values.join(' · ');
 }
-  function clear() {
-if (timer !== null) { d.clearTimeout(timer); timer = null; }
-if (active && active.abort) active.abort.abort();
-active = null;
-if (row && row.parentNode) row.parentNode.removeChild(row);
-row = null;
+function clear(){
+if(timer !== null){d.clearTimeout(timer);timer=null;}
+if(active && active.abort)active.abort.abort();
+active=null;
+if(row && row.parentNode)row.parentNode.removeChild(row);
+row=null;
 }
 // Only the already eligible, opt-in player diagnostics call this; state
 // transitions are compared in memory, and the journal gets fixed codes.
-  function journalPlayback(a,online){
+function journalPlayback(a,online){
 if(typeof d.journal!=='function')return;
 try{
 var v=a.video,ev=a.evidence,waiting=!!v.error||!v.paused&&!v.seeking&&v.readyState<3,prev=a.journalState||{},next={};
@@ -9842,96 +9917,96 @@ if(prev.cache&&!next.cache&&ev&&ev.kind==='verified')d.journal('play_cache_recov
 a.journalState=next;
 }catch(_){}
 }
-  function paint(a) {
-if (!row || row.parentNode !== a.parent) {
-if (row && row.parentNode) row.parentNode.removeChild(row);
-row = doc.createElement('div');
-row.className = 'crabserver-playback-diagnostics';
-row.style.cssText = 'flex-basis:100%;font-size:1.13em;opacity:.92;line-height:1.55;pointer-events:none;overflow-wrap:anywhere;white-space:normal;margin-top:.25em;';
+function paint(a){
+if(!row || row.parentNode !== a.parent){
+if(row && row.parentNode)row.parentNode.removeChild(row);
+row=doc.createElement('div');
+row.className= 'crabserver-playback-diagnostics';
+row.style.cssText= 'flex-basis:100%;font-size:1.13em;opacity:.92;line-height:1.55;pointer-events:none;overflow-wrap:anywhere;white-space:normal;margin-top:.25em;';
 a.parent.appendChild(row);
 }
 var online=onlineState();journalPlayback(a,online);
-var label = describe(a.video,a.stats,a.loading,{evidence:a.evidence,noResponses:a.noResponses,starved:a.starved,online:online});
-if (row.textContent !== label) row.textContent = label;
+var label=describe(a.video,a.stats,a.loading,{evidence:a.evidence,noResponses:a.noResponses,starved:a.starved,online:online});
+if(row.textContent !== label)row.textContent=label;
 }
-  function refresh() {
-var q = snapshot();
-if (!q) { clear(); return; }
-if (!same(active, q)) {
+function refresh(){
+var q=snapshot();
+if(!q){clear();return;}
+if(!same(active,q)){
 clear();
-active = q; active.stats = null; active.loading = true; active.pending = false;
-active.next = 0; active.evidence=null;active.noResponses=0;active.lowSince=null;active.lastSample=null;active.lastTime=null;active.starved=false;
+active=q;active.stats=null;active.loading=true;active.pending=false;
+active.next=0;active.evidence=null;active.noResponses=0;active.lowSince=null;active.lastSample=null;active.lastTime=null;active.starved=false;
 }
-var a = active;
-var now = d.now();
-if (a.evidence && now-a.updated>12000){a.stats=null;a.evidence=null;a.noResponses=0;}
+var a=active;
+var now=d.now();
+if(a.evidence && now-a.updated>12000){a.stats=null;a.evidence=null;a.noResponses=0;}
 playbackSample(a,now);
 paint(a);
-if (!a.pending && now >= a.next) {
-a.pending = true; a.abort = new AbortController();
-var abort = a.abort;
-Promise.resolve(d.request(a.url + '/cache', 'POST',
-{action:'get',hash:a.hash,playback_file:a.file},65536,abort.signal)).then(function(result) {
-if (active !== a || abort.signal.aborted || !same(a,snapshot())) return;
+if(!a.pending && now >= a.next){
+a.pending=true;a.abort=new AbortController();
+var abort=a.abort;
+Promise.resolve(d.request(a.url + '/cache','POST',
+{action:'get',hash:a.hash,playback_file:a.file},65536,abort.signal)).then(function(result){
+if(active !== a || abort.signal.aborted || !same(a,snapshot()))return;
 recordEvidence(a,result,d.now());
-}, function () {
+},function(){
 if(active===a&&!abort.signal.aborted&&same(a,snapshot()))recordEvidence(a,null,d.now());
-}).then(function () {
-if (active !== a) return;
-a.pending=false; a.abort=null; a.loading=false; a.next=d.now()+5000;
-if (!same(a,snapshot())) { clear(); return; }
+}).then(function(){
+if(active !== a)return;
+a.pending=false;a.abort=null;a.loading=false;a.next=d.now()+5000;
+if(!same(a,snapshot())){clear();return;}
 paint(a);
 });
 }
-if (timer === null) timer = d.setTimeout(function(){timer=null;refresh();},1000);
+if(timer === null)timer=d.setTimeout(function(){timer=null;refresh();},1000);
 }
 // Panel toggles can precede DOM class updates, so let Lampa finish its event.
-var wakeTimer = null;
-  function wake() {
-if (disposed || wakeTimer !== null || timer !== null || !enabled() || doc.hidden) return;
-try {
+var wakeTimer=null;
+function wake(){
+if(disposed || wakeTimer !== null || timer !== null || !enabled()|| doc.hidden)return;
+try{
 var info=d.element(L.PlayerInfo.render());
-if (!info || !info.classList.contains('info--visible')) return;
-} catch (_) { return; }
+if(!info || !info.classList.contains('info--visible'))return;
+}catch(_){return;}
 wakeTimer=d.setTimeout(function(){wakeTimer=null;refresh();},0);
 }
-  function stop() {
-if (wakeTimer !== null) { d.clearTimeout(wakeTimer); wakeTimer=null; }
+function stop(){
+if(wakeTimer !== null){d.clearTimeout(wakeTimer);wakeTimer=null;}
 clear();
 }
-  function bind() {
+function bind(){
 ['ready','start'].forEach(function(e){L.Player.listener.follow(e,wake);});
 ['create','close','destroy','external'].forEach(function(e){L.Player.listener.follow(e,stop);});
 ['loadeddata','play','pause','timeupdate','rewind','error'].forEach(function(e){L.PlayerVideo.listener.follow(e,wake);});
 L.PlayerVideo.listener.follow('destroy',stop);
-if (L.PlayerPanel && L.PlayerPanel.listener) L.PlayerPanel.listener.follow('visible',function(e){
-if (e && e.status === false) stop(); else wake();
+if(L.PlayerPanel && L.PlayerPanel.listener)L.PlayerPanel.listener.follow('visible',function(e){
+if(e && e.status === false)stop();else wake();
 });
-if (L.Storage.listener) L.Storage.listener.follow('change',function(e){
-if(e && ['crabserver_playback_diagnostics','torrserver_url','torrserver_url_two','torrserver_use_link','torrserver_auth','player','player_torrent'].indexOf(e.name)!==-1){stop();wake();}
+if(L.Storage.listener)L.Storage.listener.follow('change',function(e){
+if(e &&['crabserver_playback_diagnostics','torrserver_url','torrserver_url_two','torrserver_use_link','torrserver_auth','player','player_torrent'].indexOf(e.name)!==-1){stop();wake();}
 });
 doc.addEventListener('visibilitychange',function(){if(doc.hidden)stop();else wake();});
 wake();
 }
-return {bind:bind,refresh:refresh,stop:stop,describe:describe,bufferedSeconds:bufferedSeconds,
+return{bind:bind,refresh:refresh,stop:stop,describe:describe,bufferedSeconds:bufferedSeconds,
 parseStream:parseStream,cacheStats:cacheStats,responseEvidence:responseEvidence,dispose:function(){disposed=true;stop();}};
 }
-  function installPlaybackDiagnostics() {
-var key = 'crabserver_playback_diagnostics';
-if (!Lampa.Player || !Lampa.Player.listener || !Lampa.PlayerVideo || !Lampa.PlayerVideo.listener ||
+function installPlaybackDiagnostics(){
+var key= 'crabserver_playback_diagnostics';
+if(!Lampa.Player || !Lampa.Player.listener || !Lampa.PlayerVideo || !Lampa.PlayerVideo.listener ||
 !Lampa.PlayerInfo || !Lampa.PlayerInfo.render || typeof AbortController !== 'function' ||
-typeof TextDecoder !== 'function' || typeof fetch !== 'function' || typeof URL !== 'function') return;
-var local = createFailoverGate().canonical;
-  function canonical(s) {
-if (local(s)) return s;
-var m = /^http:\/\/localhost:(\d{1,5})$/.exec(s || '');
-return m && +m[1] > 0 && +m[1] <= 65535 && +m[1] !== 8091 && String(+m[1]) === m[1] ? s : '';
+typeof TextDecoder !== 'function' || typeof fetch !== 'function' || typeof URL !== 'function')return;
+var local=createFailoverGate().canonical;
+function canonical(s){
+if(local(s))return s;
+var m= /^http:\/\/localhost:(\d{1,5})$/.exec(s || '');
+return m && +m[1]> 0 && +m[1]<= 65535 && +m[1]!== 8091 && String(+m[1])=== m[1]? s:'';
 }
-var controller = createPlaybackDiagnostics({
+var controller=createPlaybackDiagnostics({
 Lampa:Lampa,document:window.document,element:element,canonical:canonical,
 enabled:function(){return !remoteModeBlocks()&&String(Lampa.Storage.get(key,false))==='true'&&torrentPlayerInner();},
 authEnabled:function(){return String(Lampa.Storage.get('torrserver_auth',false))==='true';},
-addresses:function(){return ['torrserver_url','torrserver_url_two'].map(function(k){
+addresses:function(){return['torrserver_url','torrserver_url_two'].map(function(k){
 return canonical(normalize(Lampa.Storage.get(k,'')));
 }).filter(Boolean);},
 request:boundedRequest,now:function(){return Date.now();},
@@ -9948,10 +10023,10 @@ controller.bind();
 }
 // Style only the modern stock Lampa preloader for an already selected local
 // CrabServer stream. No extra request, timer, observer, player or transport.
-  function createPreloadVisual(d) {
-var L = d.Loading, doc = d.document, active = null, originals = null, wrappers = null;
-var ROOT = '.media-loading.media-loading--standalone', STYLE = 'cs-preload-visual-style';
-var CSS = [
+function createPreloadVisual(d){
+var L=d.Loading,doc=d.document,active=null,originals=null,wrappers=null;
+var ROOT= '.media-loading.media-loading--standalone',STYLE= 'cs-preload-visual-style';
+var CSS=[
 '.cs-preload-visual .media-loading__shade{background:rgba(7,12,22,.86)}',
 '.cs-preload-visual .media-loading__backdrop{opacity:.42}',
 '.cs-preload-visual .media-loading__content{display:flex;flex-direction:column;align-items:stretch;box-sizing:border-box;width:88%;max-width:740px;max-height:92%;padding:27px 30px 24px;text-align:left;background:#101d31;color:#f5f8ff;border:1px solid #334661;border-radius:20px;box-shadow:0 12px 40px rgba(0,0,0,.32);font-size:17px;line-height:1.35;overflow:hidden}',
@@ -9981,185 +10056,185 @@ var CSS = [
 '@media(max-width:600px){.cs-preload-visual .media-loading__content{width:92%;max-width:92%;font-size:14px;padding:16px 16px 14px;border-radius:15px}.cs-preload-visual .cs-preload-title{font-size:1.42em}.cs-preload-visual .cs-preload-percent{font-size:2em}.cs-preload-visual .media-loading__row{padding:.52em 0}.cs-preload-visual .media-loading__row--extra{padding-bottom:.05em}.cs-preload-visual .media-loading__buffer{flex:1.7 1 0}.cs-preload-visual .media-loading__eta{padding-right:0}}',
 '@media(max-height:480px){.cs-preload-visual .media-loading__content{width:88%;max-width:760px;padding:12px 18px;font-size:14px}.cs-preload-visual .cs-preload-title{margin:.28em 0 .35em;font-size:1.35em;-webkit-line-clamp:1;max-height:1.25em}.cs-preload-visual .cs-preload-head{margin-bottom:.4em}.cs-preload-visual .cs-preload-hint{margin:.35em 0 .16em}.cs-preload-visual .media-loading__row{padding:.4em 0}.cs-preload-visual .cs-preload-controls-hint{margin:.3em 0 0}}'
 ].join('');
-  function safeInteger(n) { return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0; }
-  function key(options) {
-try {
-var m = options && options.media, server = d.active();
-if (!m || !server || doc.hidden || m.iptv || m.tv || typeof m.url !== 'string' ||
-m.url.length > 4096 || m.url.indexOf(server + '/stream') !== 0 ||
-!/^[a-f0-9]{40}$/.test(m.torrent_hash || '') || !safeInteger(m.id) || m.id < 1 ||
-!safeInteger(m.length) || m.length < 1) return null;
-var u = new URL(m.url);
-if (u.origin !== server || u.username || u.password || u.hash ||
-!/^\/stream(?:\/[^/]+)?$/.test(u.pathname) ||
+function safeInteger(n){return typeof n === 'number' && Number.isSafeInteger(n)&& n >= 0;}
+function key(options){
+try{
+var m=options && options.media,server=d.active();
+if(!m || !server || doc.hidden || m.iptv || m.tv || typeof m.url !== 'string' ||
+m.url.length > 4096 || m.url.indexOf(server + '/stream')!== 0 ||
+!/^[a-f0-9]{40}$/.test(m.torrent_hash || '')|| !safeInteger(m.id)|| m.id < 1 ||
+!safeInteger(m.length)|| m.length < 1)return null;
+var u=new URL(m.url);
+if(u.origin !== server || u.username || u.password || u.hash ||
+!/^\/stream(?:\/[^/]+)?$/.test(u.pathname)||
 Array.from(u.searchParams.keys()).length !== 3 ||
-u.searchParams.getAll('link').length !== 1 || u.searchParams.get('link') !== m.torrent_hash ||
-u.searchParams.getAll('index').length !== 1 || u.searchParams.get('index') !== String(m.id) ||
-u.searchParams.getAll('preload').length !== 1 || u.searchParams.get('preload') !== '') return null;
-return {media:m, url:m.url, server:server, hash:m.torrent_hash, id:m.id, length:m.length};
-} catch (_) { return null; }
+u.searchParams.getAll('link').length !== 1 || u.searchParams.get('link')!== m.torrent_hash ||
+u.searchParams.getAll('index').length !== 1 || u.searchParams.get('index')!== String(m.id)||
+u.searchParams.getAll('preload').length !== 1 || u.searchParams.get('preload')!== '')return null;
+return{media:m,url:m.url,server:server,hash:m.torrent_hash,id:m.id,length:m.length};
+}catch(_){return null;}
 }
-  function same(q) {
-var now = key({media:q.media});
+function same(q){
+var now=key({media:q.media});
 return !!now && now.url === q.url && now.server === q.server && now.hash === q.hash &&
 now.id === q.id && now.length === q.length;
 }
-  function stockRoots() {
+function stockRoots(){
 return Array.prototype.slice.call(doc.body.querySelectorAll(ROOT));
 }
-  function close() {
-var a = active; active = null;
-if (!a) return;
+function close(){
+var a=active;active=null;
+if(!a)return;
 a.root.classList.remove('cs-preload-visual');
 a.status.classList.remove('cs-preload-status-idle');
-if (a.intro.parentNode) a.intro.parentNode.removeChild(a.intro);
-if (a.hint.parentNode) a.hint.parentNode.removeChild(a.hint);
+if(a.intro.parentNode)a.intro.parentNode.removeChild(a.intro);
+if(a.hint.parentNode)a.hint.parentNode.removeChild(a.hint);
 }
-  function styleReady() {
-var style = doc.getElementById(STYLE);
-if (!style) {
-style = doc.createElement('style'); style.id = STYLE;
-style.textContent = CSS;
+function styleReady(){
+var style=doc.getElementById(STYLE);
+if(!style){
+style=doc.createElement('style');style.id=STYLE;
+style.textContent=CSS;
 (doc.head || doc.body).appendChild(style);
 }
 // If the client's policy rejects inline styles, leave its stock screen.
 return style.tagName === 'STYLE' && style.textContent === CSS && !!style.sheet;
 }
-  function el(name, cls, text) {
-var e = doc.createElement(name);
-e.className = cls;
-if (text !== undefined) e.textContent = text;
+function el(name,cls,text){
+var e=doc.createElement(name);
+e.className=cls;
+if(text !== undefined)e.textContent=text;
 return e;
 }
-  function title(m) {
-var c = m.card || m.movie || {};
-var t = m.first_title || c.title || c.name || m.title || '';
-return typeof t === 'string' && t.trim() ? t.trim().slice(0, 180) : 'Подготовка видео';
+function title(m){
+var c=m.card || m.movie ||{};
+var t=m.first_title || c.title || c.name || m.title || '';
+return typeof t === 'string' && t.trim()? t.trim().slice(0,180):'Подготовка видео';
 }
-  function mount(q, before) {
-if (!same(q)) return;
-var roots = stockRoots();
-if (roots.length !== 1 || before.indexOf(roots[0]) !== -1) return;
-var root = roots[0], content = root.querySelector('.media-loading__content'),
-status = root.querySelector('.media-loading__status');
+function mount(q,before){
+if(!same(q))return;
+var roots=stockRoots();
+if(roots.length !== 1 || before.indexOf(roots[0])!== -1)return;
+var root=roots[0],content=root.querySelector('.media-loading__content'),
+status=root.querySelector('.media-loading__status');
 // These classes are the modern stock MediaLoading contract in the upstream
 // source. Other loaders are not touched, even if Loading.start is exported.
-if (!content || !status || status.parentNode !== content || !root.querySelector('.media-loading__mark') ||
+if(!content || !status || status.parentNode !== content || !root.querySelector('.media-loading__mark')||
 !['.media-loading__row--main','.media-loading__row--extra','.media-loading__percent',
 '.media-loading__speed','.media-loading__peers-value','.media-loading__seeds',
-'.media-loading__buffer','.media-loading__eta'].every(function(sel){return !!status.querySelector(sel);}) ||
-!styleReady()) return;
-var intro = el('div','cs-preload-intro'), brand = el('div','cs-preload-brand','CrabServer · предзагрузка'),
-name = el('div','cs-preload-title',title(q.media)), head = el('div','cs-preload-head'),
-stage = el('span','cs-preload-stage','Подключение к раздаче…'), percent = el('strong','cs-preload-percent','—'),
-bar = el('div','cs-preload-bar'), fill = el('span','cs-preload-fill'),
-sub = el('div','cs-preload-hint','Ожидаем фактические данные сервера'),
-hint = el('div','cs-preload-controls-hint','Назад — отменить');
-bar.setAttribute('role','progressbar'); bar.setAttribute('aria-label','Предзагрузка видео');
-bar.setAttribute('aria-valuemin','0'); bar.setAttribute('aria-valuemax','100');
-bar.appendChild(fill); head.appendChild(stage); head.appendChild(percent);
+'.media-loading__buffer','.media-loading__eta'].every(function(sel){return !!status.querySelector(sel);})||
+!styleReady())return;
+var intro=el('div','cs-preload-intro'),brand=el('div','cs-preload-brand','CrabServer · предзагрузка'),
+name=el('div','cs-preload-title',title(q.media)),head=el('div','cs-preload-head'),
+stage=el('span','cs-preload-stage','Подключение к раздаче…'),percent=el('strong','cs-preload-percent','—'),
+bar=el('div','cs-preload-bar'),fill=el('span','cs-preload-fill'),
+sub=el('div','cs-preload-hint','Ожидаем фактические данные сервера'),
+hint=el('div','cs-preload-controls-hint','Назад — отменить');
+bar.setAttribute('role','progressbar');bar.setAttribute('aria-label','Предзагрузка видео');
+bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax','100');
+bar.appendChild(fill);head.appendChild(stage);head.appendChild(percent);
 [brand,name,head,bar,sub].forEach(function(e){intro.appendChild(e);});
 // Commit only after every element is ready; cleanup is possible even if a
 // conflicting client's DOM is changed during the insertion.
-active = {q:q,root:root,status:status,intro:intro,hint:hint,stage:stage,percent:percent,bar:bar,fill:fill,sub:sub};
-content.insertBefore(intro,status); content.appendChild(hint);
-status.classList.add('cs-preload-status-idle'); root.classList.add('cs-preload-visual');
+active={q:q,root:root,status:status,intro:intro,hint:hint,stage:stage,percent:percent,bar:bar,fill:fill,sub:sub};
+content.insertBefore(intro,status);content.appendChild(hint);
+status.classList.add('cs-preload-status-idle');root.classList.add('cs-preload-visual');
 }
-  function update(progress, detail) {
-var a = active;
-if (!a) return;
-if (!doc.body.contains(a.root) || !same(a.q) ||
-!a.root.contains(a.intro) || !a.root.contains(a.status)) { close(); return; }
+function update(progress,detail){
+var a=active;
+if(!a)return;
+if(!doc.body.contains(a.root)|| !same(a.q)||
+!a.root.contains(a.intro)|| !a.root.contains(a.status)){close();return;}
 // Only a valid stock setProgress() sample based on server byte counts.
 // An old/string-only contract, invalid size, or inconsistent percentage
 // reverts to the original loader; never show our own fictitious sample.
-if (!detail || typeof detail !== 'object' || !safeInteger(detail.preloaded) ||
-!safeInteger(detail.preload_size) || detail.preload_size === 0 ||
+if(!detail || typeof detail !== 'object' || !safeInteger(detail.preloaded)||
+!safeInteger(detail.preload_size)|| detail.preload_size === 0 ||
 detail.preloaded > detail.preload_size || typeof progress !== 'number' ||
-!Number.isFinite(progress) || progress < 0 || progress > 100) { close(); return; }
-var measured = detail.preloaded * 100 / detail.preload_size;
-if (Math.abs(measured - progress) > .05) { close(); return; }
-var label = Math.round(progress) + '%', width = String(progress) + '%';
-if (a.percent.textContent !== label) a.percent.textContent = label;
-if (a.fill.style.width !== width) a.fill.style.width = width;
+!Number.isFinite(progress)|| progress < 0 || progress > 100){close();return;}
+var measured=detail.preloaded * 100 / detail.preload_size;
+if(Math.abs(measured - progress)> .05){close();return;}
+var label=Math.round(progress)+ '%',width=String(progress)+ '%';
+if(a.percent.textContent !== label)a.percent.textContent=label;
+if(a.fill.style.width !== width)a.fill.style.width=width;
 a.bar.setAttribute('aria-valuenow',String(Math.round(progress)));
-a.stage.textContent = 'Заполнение буфера';
-a.sub.textContent = 'Запуск автоматически, когда Lampa завершит предзагрузку';
+a.stage.textContent= 'Заполнение буфера';
+a.sub.textContent= 'Запуск автоматически, когда Lampa завершит предзагрузку';
 a.status.classList.remove('cs-preload-status-idle');
 }
-  function safeClose() { try { close(); } catch (_) { active = null; } }
-  function bind() {
-if (originals || !L || !doc || !doc.body || typeof URL !== 'function' ||
-!Number.isSafeInteger || !Array.from || !['start','stop','setProgress','setText'].every(function(n){return typeof L[n] === 'function';})) return false;
-originals = {start:L.start,stop:L.stop,setProgress:L.setProgress,setText:L.setText};
-wrappers = {
-start:function() {
+function safeClose(){try{close();}catch(_){active=null;}}
+function bind(){
+if(originals || !L || !doc || !doc.body || typeof URL !== 'function' ||
+!Number.isSafeInteger || !Array.from || !['start','stop','setProgress','setText'].every(function(n){return typeof L[n]=== 'function';}))return false;
+originals={start:L.start,stop:L.stop,setProgress:L.setProgress,setText:L.setText};
+wrappers={
+start:function(){
 safeClose();
-var q = null, before = null;
-try { q = key(arguments[2]); if(q) before = stockRoots(); } catch (_) { q = null; }
-var result = originals.start.apply(this, arguments);
-if(q) try { mount(q,before); } catch (_) { safeClose(); }
+var q=null,before=null;
+try{q=key(arguments[2]);if(q)before=stockRoots();}catch(_){q=null;}
+var result=originals.start.apply(this,arguments);
+if(q)try{mount(q,before);}catch(_){safeClose();}
 return result;
 },
-setProgress:function(progress,detail) {
-var result = originals.setProgress.apply(this, arguments);
-try { update(progress,detail); } catch (_) { safeClose(); }
+setProgress:function(progress,detail){
+var result=originals.setProgress.apply(this,arguments);
+try{update(progress,detail);}catch(_){safeClose();}
 return result;
 },
-setText:function() {
-var result = originals.setText.apply(this, arguments);
-safeClose(); return result;
+setText:function(){
+var result=originals.setText.apply(this,arguments);
+safeClose();return result;
 },
-stop:function() {
-safeClose(); return originals.stop.apply(this, arguments);
+stop:function(){
+safeClose();return originals.stop.apply(this,arguments);
 }
 };
-try {
-Object.keys(wrappers).forEach(function(n){L[n] = wrappers[n]; if(L[n] !== wrappers[n]) throw Error('loading API not writable');});
+try{
+Object.keys(wrappers).forEach(function(n){L[n]=wrappers[n];if(L[n]!== wrappers[n])throw Error('loading API not writable');});
 return true;
-} catch (_) {
-Object.keys(wrappers).forEach(function(n){try{if(L[n] === wrappers[n]) L[n] = originals[n];}catch(_e){}});
-originals = null; wrappers = null; return false;
+}catch(_){
+Object.keys(wrappers).forEach(function(n){try{if(L[n]=== wrappers[n])L[n]=originals[n];}catch(_e){}});
+originals=null;wrappers=null;return false;
 }
 }
-return {bind:bind};
+return{bind:bind};
 }
-  function installPreloadVisual() {
-var gate = createFailoverGate().canonical;
+function installPreloadVisual(){
+var gate=createFailoverGate().canonical;
 // Use only identity already obtained by the R31 server status check; no
 // request is made just for decoration. Unknown/auth/other server => stock.
-var controller = createPreloadVisual({Loading:Lampa.Loading,document:window.document,active:function(){
-try {
-var url = activeLibraryServer();
-var local = gate(url) || (/^http:\/\/localhost:(\d{1,5})$/.test(url) &&
-+url.split(':').pop() > 0 && +url.split(':').pop() <= 65535 &&
-+url.split(':').pop() !== 8091 && String(+url.split(':').pop()) === url.split(':').pop() ? url : '');
-if (!local || !internalClientEnabled() || String(Lampa.Storage.get('torrserver_auth',false)) === 'true' ||
-current.state !== 'online' || current.kind !== 'CrabServer' || current.url !== url) return '';
+var controller=createPreloadVisual({Loading:Lampa.Loading,document:window.document,active:function(){
+try{
+var url=activeLibraryServer();
+var local=gate(url)||(/^http:\/\/localhost:(\d{1,5})$/.test(url)&&
++url.split(':').pop()> 0 && +url.split(':').pop()<= 65535 &&
++url.split(':').pop()!== 8091 && String(+url.split(':').pop())=== url.split(':').pop()? url:'');
+if(!local || !internalClientEnabled()|| String(Lampa.Storage.get('torrserver_auth',false))=== 'true' ||
+current.state !== 'online' || current.kind !== 'CrabServer' || current.url !== url)return '';
 return local;
-} catch (_) { return ''; }
+}catch(_){return '';}
 }});
 controller.bind();
 }
 
-  var RELOAD_KEY='crabserver_head_reload_v1',reloadNode=null,reloadHead=null,reloadObserver=null,reloadUsed=false;
-  function reloadEnabled(){try{return String(Lampa.Storage.get(RELOAD_KEY,false))==='true';}catch(ignore){return false;}}
-  function reloadController(){try{return Lampa.Controller.enabled().name;}catch(ignore){return '';}}
-  function reloadLampa(){
+var RELOAD_KEY='crabserver_head_reload_v1',reloadNode=null,reloadHead=null,reloadObserver=null,reloadUsed=false;
+function reloadEnabled(){try{return String(Lampa.Storage.get(RELOAD_KEY,false))==='true';}catch(ignore){return false;}}
+function reloadController(){try{return Lampa.Controller.enabled().name;}catch(ignore){return '';}}
+function reloadLampa(){
 if(reloadUsed||!reloadEnabled()||!reloadNode||!reloadNode.parentNode)return;
 try{
 if(window.document.hidden||!Lampa.Player||typeof Lampa.Player.opened!=='function'||Lampa.Player.opened()!==false||(Lampa.Modal&&Lampa.Modal.opened&&Lampa.Modal.opened())||! /^(head|content)$/.test(reloadController())){libraryNotice('Закройте просмотр или настройки перед перезагрузкой.');return;}
 reloadUsed=true;window.location.reload();
 }catch(ignore){reloadUsed=false;libraryNotice('Перезагрузка недоступна.');}
 }
-  function dropReload(){
+function dropReload(){
 if(!reloadNode)return;
 var focused=reloadNode.classList.contains('focus');
 if(reloadNode.parentNode)reloadNode.parentNode.removeChild(reloadNode);
 reloadNode=null;
 if(focused&&reloadHead&&reloadController()==='head'){try{Lampa.Controller.collectionSet(reloadHead,false,true);Lampa.Controller.collectionFocus(false,reloadHead,true);}catch(ignore){}}
 }
-  function syncReloadHead(){
+function syncReloadHead(){
 try{
 var api=Lampa.Head,head=reloadEnabled()&&api&&api.render&&api.render(true)||null,actions=head&&head.querySelector('.head__actions');
 if(head!==reloadHead){if(reloadObserver)reloadObserver.disconnect();reloadObserver=null;dropReload();reloadHead=head||null;}
@@ -10174,22 +10249,22 @@ var created=element(api.addIcon('<svg viewBox="0 0 24 24" fill="none" stroke="cu
 if(reloadNode){reloadNode.setAttribute('data-cs-head-reload','1');reloadNode.setAttribute('title','Перезагрузить Lampa');reloadNode.setAttribute('aria-label','Перезагрузить Lampa');}
 }catch(ignore){}
 }
-  function installReloadSetting(){
+function installReloadSetting(){
 Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:RELOAD_KEY,type:'trigger',default:false},field:{name:'Кнопка перезагрузки Lampa',description:'Добавить кнопку в шапку. Только вручную, вне просмотра.'},onChange:syncReloadHead});
 if(Lampa.Storage.listener&&Lampa.Storage.listener.follow)Lampa.Storage.listener.follow('change',function(e){if(e&&e.name===RELOAD_KEY)syncReloadHead();});
 if(Lampa.Listener&&Lampa.Listener.follow){Lampa.Listener.follow('app',function(e){if(e&&e.type==='ready')syncReloadHead();});Lampa.Listener.follow('activity',function(e){if(reloadEnabled()&&e&&(e.type==='start'||e.type==='init'))syncReloadHead();});}
 syncReloadHead();
 }
-  function ownSettingsGroups() {
-return [
+function ownSettingsGroups(){
+return[
 ['Подключение','crabserver_check_header_run','crabserver_discovery_run','crabserver_discovery_use','crabserver_remote_server_v1',SMART_SERVER,'crabserver_connection_diagnostics'],
 ['Парсеры','crabserver_manage_parsers','crabserver_parser_remote_input','crabserver_parser_auto_r31_button'],
 ['Просмотр','crabserver_open_library',MERGED_MODE_KEY,LIBRARY_BUTTON,QUALITY_KEY,CARD_INFO_KEY,'crabserver_local_mediainfo'],
 ['Дополнительно',FAILOVER_AUTO,'crabserver_playback_diagnostics','crabserver_profile_transfer',PLUGIN_LINK_AUTO,RELOAD_KEY,TV_GUIDE_KEY]
 ];
 }
-  function syncOwnSettingsHeadings(body) {
-try {
+function syncOwnSettingsHeadings(body){
+try{
 if(!body || body!==settingsBody || !body.querySelectorAll)return;
 var groups=ownSettingsGroups(),rows=body.querySelectorAll('.settings-param[data-name]'),found=[],parent=null,last=-1;
 for(var i=0;i<rows.length;i++){
@@ -10199,7 +10274,7 @@ if(g<last || parent&&parent!==row.parentNode)return;
 last=g;parent=row.parentNode;(found[g]||(found[g]=[])).push(row);break;
 }
 }
-if(!parent || !found[0] || found[0][0].getAttribute('data-name')!=='crabserver_check_header_run')return;
+if(!parent || !found[0]|| found[0][0].getAttribute('data-name')!=='crabserver_check_header_run')return;
 var doc=parent.ownerDocument;
 for(var j=0;j<groups.length;j++){
 var list=found[j]||[],heading=body.querySelector('[data-cs-settings-heading="'+j+'"]'),visible=list.some(function(r){
@@ -10218,12 +10293,12 @@ span.style.cssText='color:inherit;font-weight:700;font-size:1.3em;letter-spacing
 if(heading.nextSibling!==list[0])parent.insertBefore(heading,list[0]);
 heading.hidden=!visible;heading.style.display=visible?'':'none';
 }
-} catch(ignore) {}
+}catch(ignore){}
 }
 // SettingsApi exposes its component's ordered registration array. Keep other
 // rows at their existing indices and keep each original parameter object.
-  function orderOwnSettings() {
-try {
+function orderOwnSettings(){
+try{
 var api=Lampa.SettingsApi;
 if(typeof api.getParam!=='function')return;
 var rows=api.getParam(COMPONENT);
@@ -10238,30 +10313,33 @@ seen[rank]=true;slots.push(i);ordered.push({rank:rank,row:row});
 }
 ordered.sort(function(a,b){return a.rank-b.rank;});
 for(var j=0;j<slots.length;j++)rows[slots[j]]=ordered[j].row;
-} catch(ignore) {}
+}catch(ignore){}
 }
 // Four pinned interface extensions. Existing external managers are detected separately.
-  var CATALOG_COMPONENT='crabserver_extra_extensions',catalogRegistered=false,catalogMenuEpoch=0,catalogBody=null,catalogRemoved=Object.create(null);
-  function catalogEntries(){
-return [
+var CATALOG_COMPONENT='crabserver_extra_extensions',catalogRegistered=false,catalogMenuEpoch=0,catalogBody=null,catalogRemoved=Object.create(null);
+function catalogEntries(){
+return[
 ['filter','Фильтр+','lexandr0s','lampa_plugins','0773f102c1381ecf02789a140e52583828670c44','filter_mod.js','Фильтры каталога и сохранённые пресеты.'],
 ['head','Настройка шапки','and7ey','lampa','36988adf6314916f85cbced5e46c343cf9831180','head_filter.js','Выбор видимых иконок шапки.'],
 ['history','Фильтр просмотренного','levende','lampa-plugins','56109072f3ec21d5a58e3348c528b5f38a99c23f','history-filter.js','Скрывает просмотренное по истории Lampa.'],
-['snow','Без снега (No Snow)','lampaplugins','store','9cb5e26063468d8c7d211f7705e2fef61c2c6126','no-snow.js','Отключает сезонные анимации и звуки.']
+['snow','Без снега (No Snow)','lampaplugins','store','9cb5e26063468d8c7d211f7705e2fef61c2c6126','no-snow.js','Отключает сезонные анимации и звуки.'],
+['foreign_collections','Зарубежные подборки','phariqueee','lampa-plugins','','extras/foreign-collections.js','Подборки фильмов и сериалов по странам и жанрам (TMDB).'],
+['russian_new','Русские новинки','phariqueee','lampa-plugins','','extras/russian-new.js','Российские фильмы и сериалы за последние 180 дней (TMDB).']
 ];
 }
-  function catalogUrl(e){return 'https://cdn.jsdelivr.net/gh/'+e[2]+'/'+e[3]+'@'+e[4]+'/'+e[5];}
-  function catalogCredit(e){return e[0]==='snow'?'Автор: @pavelpikta':'Источник: '+e[2];}
-  function catalogHost(e){return catalogUrl(e).split('/')[2];}
-  function catalogSame(e,url){
-if(typeof url!=='string')return false;
+function catalogUrl(e){return /^[a-f0-9]{40}$/.test(e[4])?'https://cdn.jsdelivr.net/gh/'+e[2]+'/'+e[3]+'@'+e[4]+'/'+e[5]:'';}
+function catalogCredit(e){return e[0]==='snow'?'Автор: @pavelpikta':e[2]==='phariqueee'?'Автор: @phariqueee':'Источник: '+e[2];}
+function catalogHost(e){return catalogUrl(e).split('/')[2];}
+function catalogSame(e,url){
+if(!catalogUrl(e)||typeof url!=='string')return false;
 var a=url.trim().replace(/^https?:\/\//i,'').split(/[?#]/)[0],r=e[2]+'/'+e[3],f=e[5],page=e[2]+'.github.io/'+e[3]+'/'+f;
 if(a.toLowerCase()===page.toLowerCase())return true;
 var prefix=['raw.githubusercontent.com/'+r+'/','github.com/'+r+'/raw/','github.com/'+r+'/blob/','cdn.jsdelivr.net/gh/'+r+'@','cdn.jsdelivr.net/gh/'+r+'/','fastly.jsdelivr.net/gh/'+r+'@','testingcf.jsdelivr.net/gh/'+r+'@','raw.githack.com/'+r+'/','rawcdn.githack.com/'+r+'/'];
 for(var i=0;i<prefix.length;i++)if(a.toLowerCase().indexOf(prefix[i].toLowerCase())===0&&a.slice(-f.length-1).toLowerCase()===('/'+f).toLowerCase())return true;
 return false;
 }
-  function catalogState(e){
+function catalogState(e){
+if(!catalogUrl(e))return 'pending';
 try{
 var api=Lampa.Plugins,enabled=false,disabled=false,registered=false,invalid=false,created=false;
 if(!api||typeof api.get!=='function')return 'unsupported';
@@ -10292,13 +10370,13 @@ if(created)return catalogRemoved[e[0]]?'removed':'loaded';
 return typeof api.add==='function'?'available':'missing';
 }catch(ignore){return 'unsupported';}
 }
-  function catalogStateText(state){
-return {enabled:'Установлен, включён',disabled:'Установлен, выключен',registered:'Установлен, режим неясен',loaded:'Статус не определён · загружался',removed:'Не установлен · перезапуск',uncertain:'Статус не определён',available:'Не установлен',missing:'Не установлен',unsupported:'Статус не определён'}[state]||'Статус не определён';
+function catalogStateText(state){
+return{pending:'Не опубликован',enabled:'Установлен, включён',disabled:'Установлен, выключен',registered:'Установлен, режим неясен',loaded:'Статус не определён · загружался',removed:'Не установлен · перезапуск',uncertain:'Статус не определён',available:'Не установлен',missing:'Не установлен',unsupported:'Статус не определён'}[state]||'Статус не определён';
 }
-  function catalogLampColor(state){
+function catalogLampColor(state){
 return /^(enabled|disabled|registered)$/.test(state)?'#25c768':/^(available|missing|removed)$/.test(state)?'#ed4545':'#9ca3af';
 }
-  function renderCatalogRow(e,item){
+function renderCatalogRow(e,item){
 try{
 var n=element(item),d=n&&n.querySelector('.settings-param__descr');if(!d)return;
 var state=catalogState(e),text=catalogStateText(state)+' · '+catalogCredit(e)+' · '+e[6],doc=d.ownerDocument;
@@ -10310,12 +10388,12 @@ lamp.style.cssText='display:inline-block;width:.72em;height:.72em;border-radius:
 d.textContent='';d.appendChild(lamp);d.appendChild(doc.createTextNode(text));d._csCatalogState=state;
 }catch(ignore){}
 }
-  function refreshCatalogRows(){
+function refreshCatalogRows(){
 var root=catalogBody;
 if(!catalogRegistered||!root||root.isConnected===false||typeof root.querySelector!=='function')return;
 catalogEntries().forEach(function(e){renderCatalogRow(e,root.querySelector('[data-name="crabserver_extra_'+e[0]+'"]'));});
 }
-  function catalogAccount(){
+function catalogAccount(){
 try{
 var account=Lampa.Account,value;
 if(account&&account.Permit&&typeof account.Permit.access==='boolean')value=account.Permit.access;
@@ -10325,15 +10403,16 @@ if(value===false)return 'out';
 }catch(ignore){}
 return 'unknown';
 }
-  function catalogCopy(box,url){
-  function fallback(){
+function catalogCopy(box,url){
+function fallback(){
 var ok=false;try{var area=element(box.find('textarea'));if(area){area.focus();area.select();if(window.document&&window.document.execCommand)ok=window.document.execCommand('copy')===true;}}catch(ignore){}
 libraryNotice(ok?'Ссылка скопирована':'Выделите ссылку вручную.');
 }
 try{var clip=window.navigator&&window.navigator.clipboard;if(clip&&typeof clip.writeText==='function'){Promise.resolve(clip.writeText(url)).then(function(){libraryNotice('Ссылка скопирована');},fallback);return;}}catch(ignore){}
 fallback();
 }
-  function catalogQr(e){
+function catalogQr(e){
+if(!catalogUrl(e))return '';
 try{
 if(!profileQrEncoder)profileQrEncoder=profileQrFactory();
 var qr=profileQrEncoder(0,'M');
@@ -10341,8 +10420,8 @@ qr.addData(catalogUrl(e),'Byte');qr.make();
 return qr.createSvgTag({cellSize:2,margin:8,scalable:true,title:'Ссылка расширения',alt:'QR-код ссылки'});
 }catch(ignore){return '';}
 }
-  function catalogLink(e){
-var url=catalogUrl(e),closed=false;
+function catalogLink(e){
+var url=catalogUrl(e),closed=false;if(!url)return;
 try{
 if(Lampa.Modal&&typeof Lampa.Modal.open==='function'&&typeof Lampa.Modal.close==='function'&&typeof window.$==='function'){
 var box=window.$('<div style="line-height:1.35;max-width:100%"><p>Скопируйте ссылку или сканируйте QR. Ручная установка: «Расширения» в Lampa.</p><div class="cs-catalog-qr"></div><textarea readonly spellcheck="false" style="width:100%;height:4em;box-sizing:border-box;font-size:1em;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-all"></textarea></div>');
@@ -10350,20 +10429,20 @@ box.find('textarea').val(url);
 try{var svg=catalogQr(e),edge=Math.min(180,transferQrGeometry(true).edge),square=box.find('.cs-catalog-qr');
 if(svg){square.css({width:edge+'px',height:edge+'px',maxWidth:'100%',margin:'0 auto .35em',background:'#fff'}).append(window.$(svg));square.find('svg').css({width:'100%',height:'100%',display:'block'});}
 }catch(ignore){}
-  function close(){if(closed)return;closed=true;Lampa.Modal.close();returnToSettings();}
+function close(){if(closed)return;closed=true;Lampa.Modal.close();returnToSettings();}
 Lampa.Modal.open({title:e[1]+' — ссылка',html:box,size:'medium',align:'center',onBack:close,buttons:[{name:'Копировать ссылку',onSelect:function(){if(!closed)catalogCopy(box,url);}},{name:'Закрыть',onSelect:close}]});return;
 }
 }catch(ignore){}
 // Old Select: uninterrupted bytes split into manageable plain-text segments.
 if(Lampa.Select&&typeof Lampa.Select.show==='function'){
-var parts=url.match(/.{1,28}/g)||[],items=parts.map(function(part,i){return {title:String(i+1)+'/'+parts.length+' · '+part,noenter:true};});
+var parts=url.match(/.{1,28}/g)||[],items=parts.map(function(part,i){return{title:String(i+1)+'/'+parts.length+' · '+part,noenter:true};});
 items.unshift({title:'Полная ссылка по частям',subtitle:'Соедините без пробелов.',noenter:true});
 items.push({title:'Закрыть',value:'close',selected:true});
 Lampa.Select.show({title:e[1]+' — ссылка',items:items,onBack:returnToSettings,onSelect:returnToSettings});
 }else libraryNotice(url);
 }
 // The actual native Plugins.remove needs the exact registered object, not a reconstructed alias.
-  function catalogRegistryMatch(e,api){
+function catalogRegistryMatch(e,api){
 try{
 if(!api||typeof api.get!=='function')return null;
 var list=api.get(),match=null,count=0;
@@ -10373,20 +10452,20 @@ var entry=list[i],url=typeof entry==='string'?entry:entry&&entry.url;
 if(typeof url!=='string')return null;
 if(catalogSame(e,url)){count++;if(url===catalogUrl(e))match=entry;}
 }
-return {count:count,entry:match};
+return{count:count,entry:match};
 }catch(ignore){return null;}
 }
-  function catalogTarget(e){
+function catalogTarget(e){
 var api=Lampa.Plugins;
 if(!api||typeof api.remove!=='function')return null;
 var a=catalogRegistryMatch(e,api),b=catalogRegistryMatch(e,api);
 return a&&b&&a.count===1&&b.count===1&&a.entry&&a.entry===b.entry?{api:api,entry:a.entry}:null;
 }
-  function sameCatalogTarget(e,target){
+function sameCatalogTarget(e,target){
 var next=catalogTarget(e);
 return !!(next&&target&&next.api===target.api&&next.entry===target.entry);
 }
-  function catalogDialog(title,items,choose){
+function catalogDialog(title,items,choose){
 var used=false,epoch=++catalogMenuEpoch;
 if(!Lampa.Select||typeof Lampa.Select.show!=='function'){libraryNotice('Управление расширением недоступно.');return;}
 items.push({title:'Отмена',value:'cancel',selected:true});
@@ -10396,14 +10475,14 @@ if(a&&a.value!=='cancel')choose(a.value);
 }});}catch(ignore){libraryNotice('Управление расширением недоступно.');}
 }
 var catalogBusy=false;
-  function catalogProgress(e,remove,work){
+function catalogProgress(e,remove,work){
 if(catalogBusy)return;
 try{if(Lampa.Modal&&Lampa.Modal.opened&&Lampa.Modal.opened()){libraryNotice('Закройте открытое окно.');return;}}catch(ignore){return;}
 catalogBusy=true;
 var modal=Lampa.Modal,box,bar,label,closed=false,timer,opened=false;
-  function owned(){try{return opened&&modal.opened()&&element(modal.render()).contains(element(box));}catch(ignore){return false;}}
-  function close(){if(closed)return;closed=true;clearTimeout(timer);catalogBusy=false;if(owned()){modal.close();returnToSettings();}}
-  function run(){
+function owned(){try{return opened&&modal.opened()&&element(modal.render()).contains(element(box));}catch(ignore){return false;}}
+function close(){if(closed)return;closed=true;clearTimeout(timer);catalogBusy=false;if(owned()){modal.close();returnToSettings();}}
+function run(){
 if(closed)return;
 if(opened&&!owned()){close();return;}
 var ok=false;try{ok=work();}catch(ignore){}
@@ -10426,7 +10505,7 @@ timer=setTimeout(run,120);return;
 }catch(ignore){if(owned()){close();return;}}
 run();
 }
-  function catalogInstall(e,account){
+function catalogInstall(e,account){
 if(catalogState(e)!=='available'||catalogAccount()!==account){libraryNotice('Установка отменена: состояние изменилось.');return;}
 catalogProgress(e,false,function(){
 if(catalogState(e)!=='available'||catalogAccount()!==account)return false;
@@ -10436,15 +10515,15 @@ var added=Lampa.Plugins===api&&catalogRegistryMatch(e,api);
 return !!(added&&added.count===1&&added.entry);
 });
 }
-  function catalogInstallConfirm(e,account){
-if(account==='out'){catalogInstall(e,account);return;}
-var items=[{title:'Данные для '+catalogHost(e),subtitle:'IP, адрес Lampa и возможный email аккаунта (Base64, не шифр). Сторонний код может читать данные Lampa.',noenter:true},{title:'Ссылка',value:'source'},{title:'Согласен, установить',value:'consent'}];
+function catalogInstallConfirm(e,account){
+if(catalogState(e)!=='available'||catalogAccount()!==account)return;
+var items=[{title:'Данные для '+catalogHost(e),subtitle:account==='out'?"IP, адрес Lampa. Сторонний код может читать данные Lampa.":'IP, адрес Lampa и возможный email аккаунта (Base64, не шифр). Сторонний код может читать данные Lampa.',noenter:true},{title:'Ссылка',value:'source'},{title:'Согласен, установить',value:'consent'}];
 catalogDialog('Установить '+e[1]+'?',items,function(value){
 if(value==='source'){catalogLink(e);return;}
 if(value==='consent')catalogInstall(e,account);
 });
 }
-  function catalogRemove(e,target){
+function catalogRemove(e,target){
 if(!sameCatalogTarget(e,target)){libraryNotice('Удаление отменено: запись изменилась.');return;}
 catalogProgress(e,true,function(){
 if(!sameCatalogTarget(e,target))return false;
@@ -10454,18 +10533,18 @@ if(!after||after.count!==0)return false;
 catalogRemoved[e[0]]=true;externalParserActive();return true;
 });
 }
-  function catalogOpen(e){
+function catalogOpen(e){
 if(catalogBusy)return;
 var state=catalogState(e),target=catalogTarget(e),items=[],account=catalogAccount();
-if(state==='available')items.push({title:'Установить',subtitle:'Сторонний код может читать данные Lampa. '+catalogHost(e)+' получает IP и адрес Lampa.',value:'install'});
+if(state==='available'){var action={title:'Установить',value:'install'};if(account!=='out')action.subtitle='Lampa может передать email аккаунта на '+catalogHost(e)+' (Base64, не шифр).';items.push(action);}
 else if(target)items.push({title:'Удалить',value:'remove'});
-else items.push({title:state==='removed'||state==='loaded'?'Перезапустите Lampa':'Управление недоступно',noenter:true});
+else items.push({title:state==='pending'?'Не опубликован':state==='removed'||state==='loaded'?'Перезапустите Lampa':'Управление недоступно',noenter:true});
 catalogDialog(e[1],items,function(value){
 if(value==='install'&&state==='available')catalogInstallConfirm(e,account);
 else if(value==='remove'&&target)catalogRemove(e,target);
 });
 }
-  function installCatalog(){
+function installCatalog(){
 if(catalogRegistered)return;
 var api=Lampa.SettingsApi;
 if(typeof api.getComponent==='function'&&api.getComponent(CATALOG_COMPONENT))return;
@@ -10476,153 +10555,153 @@ var description=catalogCredit(e)+' · '+e[6];
 api.addParam({component:CATALOG_COMPONENT,param:{name:'crabserver_extra_'+e[0],type:'button'},field:{name:e[1],description:description},onRender:function(item){renderCatalogRow(e,item);},onChange:function(){catalogOpen(e);}});
 });
 }
-  function init() {
-if (initialized) return;
-initialized = true;
-if (Number(Lampa.Storage.get(BANDWIDTH_KEY, 0)) !== 0) Lampa.Storage.set(BANDWIDTH_KEY, 0);
+function init(){
+if(initialized)return;
+initialized=true;
+if(Number(Lampa.Storage.get(BANDWIDTH_KEY,0))!== 0)Lampa.Storage.set(BANDWIDTH_KEY,0);
 // Lampa appends a component without before/after to the settings list.
 Lampa.SettingsApi.addComponent({
-component: COMPONENT,
-name: 'CrabServer / TorrServer',
-icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h2M7 16.5h2"/></svg>'
+component:COMPONENT,
+name:'CrabServer / TorrServer',
+icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h2M7 16.5h2"/></svg>'
 });
-try { installCatalog(); } catch(ignore) {}
+try{installCatalog();}catch(ignore){}
 Lampa.SettingsApi.addParam({
-component: COMPONENT,
-param: {
-name: 'crabserver_check_header_run',
-type: 'button'
+component:COMPONENT,
+param:{
+name:'crabserver_check_header_run',
+type:'button'
 },
-field: {
-name: 'CrabServer: проверка…',
-description: 'Нажмите для проверки соединения'
+field:{
+name:'CrabServer: проверка…',
+description:'Нажмите для проверки соединения'
 },
-onRender: function (item) {
-detailRow = element(item);
+onRender:function(item){
+detailRow=element(item);
 render();
 },
-onChange: function () {
+onChange:function(){
 check(false);
 }
 });
-try { installRemoteMode(); } catch(ignore) {}
-try { installConnectionDiagnostics(); } catch(ignore) {}
+try{installRemoteMode();}catch(ignore){}
+try{installConnectionDiagnostics();}catch(ignore){}
 Lampa.SettingsApi.addParam({
-component: COMPONENT,
-param: {name: PLUGIN_LINK_AUTO, type: 'trigger', default: true},
-field: {
-name: 'Автообновление ссылки плагина',
-description: 'При запуске проверяет стабильный выпуск и при необходимости обновляет только эту установленную ссылку. Новый код загрузится при следующем запуске Lampa.'
+component:COMPONENT,
+param:{name:PLUGIN_LINK_AUTO,type:'trigger',default:true},
+field:{
+name:'Автообновление ссылки плагина',
+description:'При запуске проверяет стабильный выпуск и при необходимости обновляет только эту установленную ссылку. Новый код загрузится при следующем запуске Lampa.'
 },
-onChange: function () { if (pluginLinkApproved()) checkPluginVersion(); }
+onChange:function(){if(pluginLinkApproved())checkPluginVersion();}
 });
 Lampa.SettingsApi.addParam({
-component: COMPONENT,
-param: {
-name: 'crabserver_discovery_run',
-type: 'button'
+component:COMPONENT,
+param:{
+name:'crabserver_discovery_run',
+type:'button'
 },
-field: {
-name: 'Повторить поиск',
-description: isBrowserTV() ? 'Поиск доступных серверов домашней сети' : 'Проверить сохранённые адреса и домашнюю сеть через CrabServer TV'
+field:{
+name:'Повторить поиск',
+description:isBrowserTV()? 'Поиск доступных серверов домашней сети':'Проверить сохранённые адреса и домашнюю сеть через CrabServer TV'
 },
-onRender: function (item) {
-searchRow = element(item);
+onRender:function(item){
+searchRow=element(item);
 renderSearchControl();
 },
-onChange: function(){if(!statusAvailable())manualFind();}
+onChange:function(){if(!statusAvailable())manualFind();}
 });
 Lampa.SettingsApi.addParam({
-component: COMPONENT,
-param: {
-name: 'crabserver_discovery_use',
-type: 'button'
+component:COMPONENT,
+param:{
+name:'crabserver_discovery_use',
+type:'button'
 },
-field: {
-name: 'Выбрать сервер',
-description: 'Сначала найдите сервер'
+field:{
+name:'Выбрать сервер',
+description:'Сначала найдите сервер'
 },
-onRender: function (item) {
-applyRow = element(item);
+onRender:function(item){
+applyRow=element(item);
 render();
 },
-onChange: function(){if(!smartChooserHidden())useFound();}
+onChange:function(){if(!smartChooserHidden())useFound();}
 });
 Lampa.SettingsApi.addParam({
-component: COMPONENT,
-param: {
-name: 'crabserver_open_library',
-type: 'button'
+component:COMPONENT,
+param:{
+name:'crabserver_open_library',
+type:'button'
 },
-field: {
-name: 'Моя библиотека CrabServer',
-description: 'Открыть уже добавленные файлы выбранного сервера.'
+field:{
+name:'Моя библиотека CrabServer',
+description:'Открыть уже добавленные файлы выбранного сервера.'
 },
 onRender:function(item){libraryRow=element(item);render();refreshLibraryPresence();},
-onChange: function () {
+onChange:function(){
 if(libraryPresenceKnown())openLibrary(null);
 }
 });
 Lampa.SettingsApi.addParam({
-component: COMPONENT,
-param: {
-name: LIBRARY_BUTTON,
-type: 'trigger',
-default: true
+component:COMPONENT,
+param:{
+name:LIBRARY_BUTTON,
+type:'trigger',
+default:true
 },
-field: {
-name: 'Кнопка просмотра в карточке',
-description: 'Показывает кнопку «Смотреть через CrabServer» в карточке фильма или сериала.'
+field:{
+name:'Кнопка просмотра в карточке',
+description:'Показывает кнопку «Смотреть через CrabServer» в карточке фильма или сериала.'
 }
 });
 Lampa.SettingsApi.addParam({
-component: COMPONENT,
-param: {
-name: 'crabserver_local_mediainfo',
-type: 'trigger',
-default: true
+component:COMPONENT,
+param:{
+name:'crabserver_local_mediainfo',
+type:'trigger',
+default:true
 },
-field: {
-name: 'MediaInfo в списке файлов',
-description: 'Показывает имеющиеся сведения о видео и дорожках, либо признаки по имени. Без фоновой загрузки.'
+field:{
+name:'MediaInfo в списке файлов',
+description:'Показывает имеющиеся сведения о видео и дорожках, либо признаки по имени. Без фоновой загрузки.'
 }
 });
 Lampa.SettingsApi.addParam({
-component: COMPONENT,
-param: {
-name: MERGED_MODE_KEY,
-type: 'button'
+component:COMPONENT,
+param:{
+name:MERGED_MODE_KEY,
+type:'button'
 },
-field: {
-name: 'Умный поиск раздач',
-description: 'Рекомендует подходящий вариант по измеренной скорости интернета.'
+field:{
+name:'Умный поиск раздач',
+description:'Рекомендует подходящий вариант по измеренной скорости интернета.'
 },
-onRender: function (item) {
-speedRow = element(item);
+onRender:function(item){
+speedRow=element(item);
 renderBandwidth();
 },
-onChange: toggleSmartSearch
+onChange:toggleSmartSearch
 });
 Lampa.SettingsApi.addParam({
-component: COMPONENT,
-param: {
-name: 'crabserver_manage_parsers',
-type: 'button'
+component:COMPONENT,
+param:{
+name:'crabserver_manage_parsers',
+type:'button'
 },
-field: {
-name: 'Мои парсеры',
-description: 'Выбрать, проверить и редактировать четыре личных адреса.'
+field:{
+name:'Мои парсеры',
+description:'Выбрать, проверить и редактировать четыре личных адреса.'
 },
-onRender: function (item) {
-try {
-var el = element(item),
-descr = el && el.querySelector('.settings-param__descr');
-if (descr) descr.textContent = 'Заполнено: ' + USER_PARSER_KEYS.filter(function (k) {
-return !!userParserUrl(Lampa.Storage.get(k, ''));
-}).length + ' из 4 · ' + (externalParserActive()?'внешний парсер; адреса сохранены':'выбор, проверка и редактирование');
-} catch (e) {}
+onRender:function(item){
+try{
+var el=element(item),
+descr=el && el.querySelector('.settings-param__descr');
+if(descr)descr.textContent= 'Заполнено: ' + USER_PARSER_KEYS.filter(function(k){
+return !!userParserUrl(Lampa.Storage.get(k,''));
+}).length + ' из 4 · ' +(externalParserActive()?'внешний парсер; адреса сохранены':qualityProfile()?qualityProfile().name+' выбран':'Выбор и настройка');
+}catch(e){}
 },
-onChange: settingsParserMenu
+onChange:settingsParserMenu
 });
 Lampa.SettingsApi.addParam({
 component:COMPONENT,param:{name:'crabserver_parser_auto_r31_button',type:'button'},
@@ -10631,45 +10710,45 @@ onRender:function(item){try{var el=element(item),desc=el&&el.querySelector('.set
 onChange:toggleAutoParser
 });
 Lampa.SettingsApi.addParam({
-component: COMPONENT,
-param: {
-name: 'crabserver_parser_remote_input',
-type: 'button'
+component:COMPONENT,
+param:{
+name:'crabserver_parser_remote_input',
+type:'button'
 },
-field: {
-name: 'Настроить парсеры с ПК или телефона',
-description: 'Одна QR-форма для четырёх адресов. Пустые поля не меняются. Одноразовый код и адрес на экране.'
+field:{
+name:'Настроить парсеры с ПК или телефона',
+description:'Одна QR-форма для четырёх адресов. Пустые поля не меняются. Одноразовый код и адрес на экране.'
 },
-onChange: remoteParserMenu
+onChange:remoteParserMenu
 });
 Lampa.SettingsApi.addParam({
-component: COMPONENT,param:{name:'crabserver_profile_transfer',type:'button'},
+component:COMPONENT,param:{name:'crabserver_profile_transfer',type:'button'},
 field:{name:'Перенос настроек через QR',description:'Передача оформления и выбранных открытых базовых адресов между устройствами. Без ключей, серверов и плеера.'},
 onChange:profileTransferMenu
 });
 Lampa.SettingsApi.addParam({
-component: 'parser',
-param: {
-name: 'crabserver_native_parser_select',
-type: 'button'
+component:'parser',
+param:{
+name:'crabserver_native_parser_select',
+type:'button'
 },
-field: {
-name: 'CrabServer — выбрать парсер',
-description: 'Выбрать вручную или автоматически из личных адресов в настройках CrabServer.'
+field:{
+name:'CrabServer — выбрать парсер',
+description:'Выбрать вручную или автоматически из личных адресов в настройках CrabServer.'
 },
-onRender: function (item) {
-try {
-var el = element(item),
-slot = String(readParser('parser_use_link', 'one') || 'one'),
-url = userParserUrl(readParser(nativeSlot(slot).url, '')),
-desc = el && el.querySelector('.settings-param__descr');
+onRender:function(item){
+try{
+var el=element(item),
+slot=String(readParser('parser_use_link','one')|| 'one'),
+url=userParserUrl(readParser(nativeSlot(slot).url,'')),
+desc=el && el.querySelector('.settings-param__descr');
 if(desc&&externalParserActive())desc.textContent=externalParserMessage();
-else if (desc && url) desc.textContent = 'Текущая ссылка: ' + url + ' · сменить';
-} catch (e) {}
+else if(desc && url)desc.textContent= 'Текущая ссылка: ' + url + ' · сменить';
+}catch(e){}
 },
-onChange: settingsParserMenu
+onChange:settingsParserMenu
 });
-if (Lampa.Storage.listener && Lampa.Storage.listener.follow) Lampa.Storage.listener.follow('change',function(e){
+if(Lampa.Storage.listener && Lampa.Storage.listener.follow)Lampa.Storage.listener.follow('change',function(e){
 if(e&&e.name==='plugins'){externalParserActive();refreshCatalogRows();}
 if(e&&/^(torrserver_url|torrserver_url_two|torrserver_use_link|torrserver_auth|internal_torrclient|crabserver_library_button)$/.test(String(e.name||''))){
 invalidateLibraryPresence();render();
@@ -10685,78 +10764,79 @@ if(Lampa.Controller&&Lampa.Controller.listener&&typeof Lampa.Controller.listener
 if(!parserIsIdle()){pauseBackgroundParser();return;}
 if(e&&e.name==='content'&&autoParserRequested())scheduleAutoParser();
 });
-if (Lampa.Listener && typeof Lampa.Listener.follow === 'function') {
-Lampa.Listener.follow('full', addLibraryButton);
-Lampa.Listener.follow('activity', addParserSwitcher);
-Lampa.Listener.follow('activity', function (e) {
-if (e && (e.type === 'start' || e.type === 'init') && (e.component === 'main' || e.component === 'category')) {
-setTimeout(function () {
+if(Lampa.Listener && typeof Lampa.Listener.follow === 'function'){
+Lampa.Listener.follow('full',addLibraryButton);
+Lampa.Listener.follow('activity',addParserSwitcher);
+Lampa.Listener.follow('activity',function(e){
+if(e &&(e.type === 'start' || e.type === 'init')&&(e.component === 'main' || e.component === 'category')){
+setTimeout(function(){
 runBandwidthTest(false);
-}, 5000);
+},5000);
 scheduleSelectionRecovery(500);
 }
 });
-Lampa.Listener.follow('activity', updateLibraryEmpty);
-Lampa.Listener.follow('torrent', function (e) {
-try {
+Lampa.Listener.follow('activity',updateLibraryEmpty);
+Lampa.Listener.follow('torrent',function(e){
+try{
 renameLibraryAction(e);
 highlightReleaseQuality(e);
-} catch (ignore) {}
+}catch(ignore){}
 });
-Lampa.Listener.follow('torrent_file', function (e) {
-try {
+Lampa.Listener.follow('torrent_file',function(e){
+try{
 if(e&&(e.type==='list_open'||e.type==='list_close'))oneFileReset();
 localMediaInfo(e);
-} catch (ignore) {}
+}catch(ignore){}
 });
 }
 if(Lampa.Modal&&Lampa.Modal.listener&&typeof Lampa.Modal.listener.follow==='function'){Lampa.Modal.listener.follow('update',oneFileUpdate);Lampa.Modal.listener.follow('close',oneFileReset);}
-if (Lampa.Settings && Lampa.Settings.listener) {
-Lampa.Settings.listener.follow('open', function (e) {
-var root = element(e.body);
+if(Lampa.Settings && Lampa.Settings.listener){
+Lampa.Settings.listener.follow('open',function(e){
+var root=element(e.body);
 catalogBody=e.name===CATALOG_COMPONENT?root:null;refreshCatalogRows();
 stopMainLayout();
 if(e.name!==COMPONENT){libraryRow=null;diagnosticsRow=null;nativeSmartRow=null;searchRow=null;settingsBody=null;compatibilityRow=null;}
-if (e.name === 'main') {
-detailRow = null;
-applyRow = null;
+if(e.name === 'main'){
+detailRow=null;
+applyRow=null;
 watchMainLayout(root);
-mainRow = root && root.querySelector('[data-component="' + COMPONENT + '"]');
+mainRow=root && root.querySelector('[data-component="' + COMPONENT + '"]');
 render();
 if(!parserNativeJump)check(false);
-} else if (e.name === COMPONENT) {
+}else if(e.name === COMPONENT){
 settingsBody=root;render();syncOwnSettingsHeadings(root);refreshOwnSettingsFocus();refreshLibraryPresence();
-} else {
-detailRow = null;
-applyRow = null;
+}else{
+detailRow=null;
+applyRow=null;
 }
 });
-Lampa.Settings.listener.follow('close', function () {
+Lampa.Settings.listener.follow('close',function(){
 catalogBody=null;stopMainLayout();
-mainRow = null;
-detailRow = null;
-applyRow = null;
-searchRow = null;
-speedRow = null;
-libraryRow = null;diagnosticsRow = null;nativeSmartRow=null;settingsBody=null;compatibilityRow=null;
+mainRow=null;
+detailRow=null;
+applyRow=null;
+searchRow=null;
+speedRow=null;
+libraryRow=null;diagnosticsRow=null;nativeSmartRow=null;settingsBody=null;compatibilityRow=null;
 if(settingsFocusTimer!==null){clearTimeout(settingsFocusTimer);settingsFocusTimer=null;}
-if (searchTimer) {
+if(searchTimer){
 clearTimeout(searchTimer);
-searchTimer = null;
+searchTimer=null;
 }
 });
 }
-try { qualitySettings(); } catch (ignore) {}
-try { cardInfoSettings(); } catch (ignore) {}
-try { installSmartServer(); } catch(ignore) {}
+try{qualitySettings();}catch(ignore){}
+try{cardInfoSettings();}catch(ignore){}
+try{installSmartServer();}catch(ignore){}
 installR27Failover();
-try { installPlaybackDiagnostics(); } catch (ignore) {}
-try { installPreloadVisual(); } catch (ignore) {}
-try { installReloadSetting(); } catch(ignore) {}
-try { installTvGuide(); } catch(ignore) {}
+try{installPlaybackDiagnostics();}catch(ignore){}
+try{installPreloadVisual();}catch(ignore){}
+try{installReloadSetting();}catch(ignore){}
+try{ installTvGuide(); } catch(ignore) {}
 orderOwnSettings();
 // Check saved endpoints at startup; one bounded discovery only if none responds.
 check(true, false, true);
+checkStartupParserReachability();
 scheduleSelectionRecovery(1200);
 startForegroundSelectionPoll();
 setTimeout(brandInstalledPlugin, 1000);
@@ -10774,17 +10854,17 @@ runBandwidthTest(false);
 // R36 candidate: one event-bound revalidation of the selected private endpoint.
 // Network metadata is only a wake hint, not proof of a different WLAN.
 var lifecycleRecovery=null, lifecycleLast=-1;
-  function lifecycleIdle(){
+function lifecycleIdle(){
 try{return !!(window.document&&!window.document.hidden&&Lampa.Player&&typeof Lampa.Player.opened==='function'&&!Lampa.Player.opened())&&
 (Lampa.Platform&&Lampa.Platform.is('android')||isBrowserTV())&&
 !(window.navigator&&window.navigator.onLine===false); }catch(ignore){return false;}
 }
-  function cancelLifecycleRecovery(){
+function cancelLifecycleRecovery(){
 var job=lifecycleRecovery;lifecycleRecovery=null;
 if(!job)return;clearTimeout(job.timer);clearTimeout(job.watchdog);
 if(job.controller)try{job.controller.abort();}catch(ignore){}
 }
-  function scheduleLifecycleRecovery(){
+function scheduleLifecycleRecovery(){
 if(remoteModeBlocks())return;
 if(!lifecycleIdle()||lifecycleRecovery||typeof fetch!=='function'||typeof AbortController!=='function'||typeof TextDecoder!=='function')return;
 var now=Date.now(),url=connectionSelectedAddress();
@@ -10792,8 +10872,8 @@ if(!url||smartServerConfig().auth||lifecycleLast>=0&&now>=lifecycleLast&&now-lif
 lifecycleLast=now;
 var job={url:url,signature:selectionSignature(),revision:scopeRevision,attempt:0,deadline:now+7000,timer:null,watchdog:null,controller:null};
 lifecycleRecovery=job;
-  function valid(){return lifecycleRecovery===job&&lifecycleIdle()&&job.revision===scopeRevision&&job.signature===selectionSignature()&&job.url===connectionSelectedAddress();}
-  function finish(r){
+function valid(){return lifecycleRecovery===job&&lifecycleIdle()&&job.revision===scopeRevision&&job.signature===selectionSignature()&&job.url===connectionSelectedAddress();}
+function finish(r){
 if(!valid()){if(lifecycleRecovery===job)cancelLifecycleRecovery();return;}
 var response=r&&r.kind==='response'&&r.url===job.url+'/echo'&&!r.redirected;
 var status=response?Number(r.status):0,identity=status===200&&typeof r.body==='string'?identify(r.body.trim()):null;
@@ -10811,18 +10891,18 @@ current={state:'offline',lifecycleUnconfirmed:true,kind:'',url:job.url,detail:st
 supportJournalConnection('offline','');render();
 }
 }
-  function next(){
+function next(){
 if(!valid()||Date.now()>=job.deadline){if(lifecycleRecovery===job)cancelLifecycleRecovery();return;}
 // Do not race another status/discovery operation or explicit diagnosis.
 if(busy||selectionBusy||connectionDiagnostic){cancelLifecycleRecovery();return;}
 job.attempt++;job.controller=new AbortController();var settled=false;
-  function complete(r){if(settled)return;settled=true;clearTimeout(job.watchdog);job.watchdog=null;finish(r);}
+function complete(r){if(settled)return;settled=true;clearTimeout(job.watchdog);job.watchdog=null;finish(r);}
 job.watchdog=setTimeout(function(){job.controller.abort();complete({kind:'no-response'});},2100);
 try{boundedRequest(job.url+'/echo','GET',null,256,job.controller.signal).then(complete,function(){complete({kind:'no-response'});});}catch(ignore){complete({kind:'no-response'});}
 }
 job.timer=setTimeout(next,500);
 }
-  function installLifecycleRecovery(){
+function installLifecycleRecovery(){
 var doc=window.document;
 if(doc&&doc.addEventListener)doc.addEventListener('visibilitychange',function(){
 if(doc.hidden){cancelLifecycleRecovery();cancelSelectionRecovery();invalidateLibraryPresence();}
@@ -10842,12 +10922,12 @@ if(Lampa.Player&&Lampa.Player.listener&&Lampa.Player.listener.follow)['create','
 // R35: one explicitly requested, read-only browser check of the selected
 // local server. No discovery, alternate slot, credential or parser request.
 var connectionDiagnostic=null,connectionActionRevision=0;
-  function connectionSelectedAddress(){
+function connectionSelectedAddress(){
 var selected=activeLibraryServer();
 if(!selected)return '';
 try{var u=new URL(selected);return u.origin===selected&&!u.username&&!u.password&&u.pathname==='/'&&!u.search&&!u.hash?selected:'';}catch(ignore){return '';}
 }
-  function connectionSnapshot(){
+function connectionSnapshot(){
 var config=smartServerConfig(),raw=config[config.slot],url=connectionSelectedAddress(),origin=currentWebOrigin(),player='',client='unknown',parser='unknown',profiles=[],active='',recent=0,ok=0,failed=0,parserOn=false,activeKnown=false,activeHealth='unverified';
 try{player=String(readParser('player_torrent','')||Lampa.Storage.get('player_torrent','')||'');}catch(ignore){}
 try{client=String(readParser('internal_torrclient',''))==='true'?'on':String(readParser('internal_torrclient',''))==='false'?'off':'unknown';}catch(ignore){}
@@ -10857,14 +10937,14 @@ parser=parserEnabled()?'on':parserOn?'incompatible':'off';
 profiles=savedUserParserProfiles();
 active=userParserUrl(readParser(nativeSlot(String(readParser('parser_use_link','one')||'one')==='two'?'two':'one').url,''));
 activeKnown=!!active;
-profiles.forEach(function(p){var h=parserHealth[p.url],age=h?Date.now()-h.at:-1;if(h&&h.scope===scopeRevision&&age>=0&&age<=60000){recent++;if(h.ok)ok++;else failed++;if(p.url===active)activeHealth=h.ok?'verified':'not-confirmed';}});
+profiles.forEach(function(p){var h=parserHealth[p.url],age=h?Date.now()-h.at:-1;if(h&&!h.reachOnly&&h.scope===scopeRevision&&age>=0&&age<=60000){recent++;if(h.ok)ok++;else failed++;if(p.url===active)activeHealth=h.ok?'verified':'not-confirmed';}});
 }catch(ignore){}
 return {url:url,selected:!!raw,scope:scopeRevision,signature:JSON.stringify([config,origin,player,client,parser,profiles.map(function(p){return p.url;}),active]),
 origin:origin,player:player==='inner'?'inner':player?'other':'unknown',client:client,auth:config.auth,parser:parser,
 parserCount:profiles.length,parserRecent:recent,parserOK:ok,parserFailed:failed,activeKnown:activeKnown,activeHealth:activeHealth};
 }
-  function connectionSame(s){try{var next=connectionSnapshot();return s.scope===next.scope&&s.signature===next.signature&&s.url===next.url;}catch(ignore){return false;}}
-  function connectionResult(s,r,elapsed){
+function connectionSame(s){try{var next=connectionSnapshot();return s.scope===next.scope&&s.signature===next.signature&&s.url===next.url;}catch(ignore){return false;}}
+function connectionResult(s,r,elapsed){
 var outcome='unknown',server='Ответ не подтверждён',advice='Повторите проверку, убедитесь, что CrabServer запущен, а устройства находятся в одной домашней сети.',http=0,identity=null;
 if(s.selected&&typeof URL!=='function'){outcome='unsupported-client';server='В этом клиенте нет нужного API браузерной проверки';advice='Используйте обычный статус CrabServer или «Повторить поиск». Для браузерной проверки обновите Lampa/WebView, если доступно.';}
 else if(!s.url){outcome=s.selected?'unsupported-address':'no-selection';server=s.selected?'Адрес не является поддерживаемым локальным адресом':'Сервер не выбран';advice=s.selected?'Проверьте адрес и порт в настройках TorrServer. Для своего внешнего HTTPS-сервера есть «Удалённый сервер». Здесь проверяются только локальные адреса.':'Запустите CrabServer. Нажмите «Повторить поиск», затем «Выбрать сервер». Проверяются только выбранные локальные адреса, без поиска по сети.';}
@@ -10902,19 +10982,19 @@ if(s.activeKnown)parser+=' Выбранный адрес: '+(s.activeHealth==='v
 parser+=' Для новой проверки откройте «Мои парсеры» → «Проверить доступность». Здесь запросов к парсерам нет.';
 return {outcome:outcome,http:http,rows:[{title:'Сервер',value:server},{title:'Доступ из Lampa',value:origin},{title:'Плеер',value:player},{title:'Парсеры',value:parser},{title:'Что проверить',value:advice}]};
 }
-  function connectionAbort(reason){
+function connectionAbort(reason){
 var t=connectionDiagnostic;if(!t)return;
 connectionDiagnostic=null;t.cancelled=true;
 if(t.timer!==null){clearTimeout(t.timer);t.timer=null;}if(t.controller)try{t.controller.abort();}catch(ignore){}
 if(reason)try{t.status.text('Проверка отменена: '+reason+'. Откройте заново.');t.body.empty();}catch(ignore){}
 }
-  function connectionIdle(){try{return !(window.document&&window.document.hidden)&&!(Lampa.Player&&typeof Lampa.Player.opened==='function'&&Lampa.Player.opened());}catch(ignore){return false;}}
+function connectionIdle(){try{return !(window.document&&window.document.hidden)&&!(Lampa.Player&&typeof Lampa.Player.opened==='function'&&Lampa.Player.opened());}catch(ignore){return false;}}
 // Only existing explicit actions. Never probe an unverified/public stored URL
 // via the assistant, skip the discovery cooldown, or bypass the server chooser.
-  function connectionHomeUrl(url){
+function connectionHomeUrl(url){
 try{var u=new URL(url),v=url.replace(/^https:/i,'http:');return u.origin===url&&(smartServerLocal(url)||privateTvAddress(v)===v);}catch(ignore){return false;}
 }
-  function connectionActions(s,out,history){
+function connectionActions(s,out,history){
 var items=[];
 if(!out||out.http===429||busy||selectionBusy||smartServerTask||remoteModeBlocks()||!connectionIdle()||!connectionSame(s))return items;
 if(s.url&&out.outcome!=='unsupported-client')items.push({title:'Повторить проверку',subtitle:'Только выбранный сервер',value:'retry'});
@@ -10928,7 +11008,7 @@ if(reason)items.unshift({title:'Ввести IP сервера',subtitle:'Руч
 }
 return items;
 }
-  function openConnectionDiagnostics(cached){
+function openConnectionDiagnostics(cached){
 if(remoteModeBlocks()){remoteMenu();return;}
 if(!connectionIdle()||!Lampa.Modal||typeof Lampa.Modal.open!=='function'||typeof Lampa.Modal.close!=='function'||typeof window.$!=='function')return;
 if(connectionDiagnostic)return;
@@ -10937,9 +11017,9 @@ var s=connectionSnapshot(),last=cached&&cached.snapshot&&cached.result&&connecti
 box.append(status).append(body);status.text('Проверяем выбранный сервер…');
 var t={snapshot:s,controller:null,timer:null,cancelled:false,pending:true,status:status,body:body,result:null},closed=false,startedAt=null;
 connectionDiagnostic=t;
-  function close(){if(closed)return false;closed=true;if(connectionDiagnostic===t)connectionAbort();Lampa.Modal.close();returnToSettings();return true;}
-  function visible(){try{var n=element(box);return (!n||typeof n.isConnected!=='boolean'||n.isConnected)&&(!Lampa.Modal.opened||Lampa.Modal.opened());}catch(ignore){return false;}}
-  function finish(r){
+function close(){if(closed)return false;closed=true;if(connectionDiagnostic===t)connectionAbort();Lampa.Modal.close();returnToSettings();return true;}
+function visible(){try{var n=element(box);return (!n||typeof n.isConnected!=='boolean'||n.isConnected)&&(!Lampa.Modal.opened||Lampa.Modal.opened());}catch(ignore){return false;}}
+function finish(r){
 if(!t.pending||connectionDiagnostic!==t||t.cancelled||!connectionIdle()||!visible()||!connectionSame(s)){if(connectionDiagnostic===t)connectionAbort('состояние изменилось');return;}
 t.pending=false;if(t.timer!==null){clearTimeout(t.timer);t.timer=null;}
 // Parser data is recent stored evidence, not a new check; refresh only
@@ -10948,7 +11028,7 @@ var out=connectionResult(connectionSnapshot(),r,startedAt===null?null:smartServe
 if(s.url)compatibilityObserve(r&&r.status,r&&r.kind==='response'&&r.url===s.url+'/echo'&&!r.redirected);
 if(typeof supportJournalRecord==='function')try{supportJournalRecord(out.outcome==='verified'?'connection_check_ok':out.outcome==='access-denied'?'connection_check_auth':'connection_check_unconfirmed');}catch(ignore){}
 }
-  function renderResult(out,history){
+function renderResult(out,history){
 t.result=out;status.text(history?'Последняя проверка (повтор не выполнялся)':'Проверка завершена');
 out.rows.forEach(function(item){var row=window.$('<div style="padding:.45em 0;border-bottom:1px solid rgba(255,255,255,.1)"><div style="font-weight:bold"></div><div style="opacity:.85"></div></div>');row.children().eq(0).text(item.title);row.children().eq(1).text(item.value);body.append(row);});
 }
@@ -10960,7 +11040,7 @@ var result=t.result,items=connectionActions(s,result,!!last);
 if(!items.length){libraryNotice('Следуйте подсказке в окне.');return;}
 if(!close())return;
 var revision=connectionActionRevision,open=true;
-  function back(){if(!open)return false;open=false;returnToSettings();return true;}
+function back(){if(!open)return false;open=false;returnToSettings();return true;}
 try{Lampa.Select.show({title:'Следующий шаг',items:items,onBack:back,onSelect:function(item){
 var value=item&&item.value,allowed=open&&revision===connectionActionRevision&&items.some(function(x){return x.value===value;})&&connectionActions(s,result,!!last).some(function(x){return x.value===value;});
 if(!back()||!allowed||!connectionActions(s,result,!!last).some(function(x){return x.value===value;}))return;
@@ -10986,7 +11066,7 @@ boundedRequest(s.url+'/echo','GET',null,256,t.controller.signal).then(finish,fun
 // row. No install-age inference, prompt, version guess, storage or new request.
 var compatibilityRow=null, compatibilityStatus=0, compatibilitySelection=null;
 var compatibilityDescription='Проверить выбранный сервер, доступ из Lampa, плеер и состояние парсеров. Без изменения настроек.';
-  function compatibilityHint(){
+function compatibilityHint(){
 if(typeof fetch!=='function'||typeof AbortController!=='function'||typeof TextDecoder!=='function'||typeof URL!=='function')
 return 'Браузерная проверка недоступна: в клиенте нет нужных API. Проверьте обновления Lampa или системного WebView.';
 if(compatibilitySelection!==null&&compatibilitySelection!==selectionSignature())return '';
@@ -10998,22 +11078,22 @@ if(compatibilityStatus>=500&&compatibilityStatus<=599)return 'При прове�
 if(compatibilityStatus>=400&&compatibilityStatus<=499)return 'При проверке выбранного адреса получен HTTP '+compatibilityStatus+'. Откройте диагностику подключения.';
 return '';
 }
-  function renderCompatibilityHint(){
+function renderCompatibilityHint(){
 try{var row=compatibilityRow&&compatibilityRow.querySelector('.settings-param__descr');if(!row)return;
 var hint=compatibilityHint(),text=hint||compatibilityDescription;if(row.textContent!==text)row.textContent=text;
 }catch(ignore){}
 }
-  function compatibilityObserve(status, confirmed){
+function compatibilityObserve(status, confirmed){
 compatibilityStatus=confirmed&&typeof status==='number'&&isFinite(status)&&Math.floor(status)===status&&status>=400&&status<=599?status:0;
 compatibilitySelection=compatibilityStatus?selectionSignature():null;
 renderCompatibilityHint();
 }
-  function compatibilityReset(){compatibilityObserve(0,false);}
-  function installConnectionDiagnostics(){
+function compatibilityReset(){compatibilityObserve(0,false);}
+function installConnectionDiagnostics(){
 Lampa.SettingsApi.addParam({component:COMPONENT,param:{name:'crabserver_connection_diagnostics',type:'button'},
 field:{name:'Диагностика подключения',description:compatibilityDescription},onRender:function(item){compatibilityRow=element(item);renderCompatibilityHint();},onChange:openConnectionDiagnostics});
 if(Lampa.Storage.listener&&Lampa.Storage.listener.follow)Lampa.Storage.listener.follow('change',function(e){if(e&&/^(torrserver_url|torrserver_url_two|torrserver_use_link|torrserver_auth)$/.test(String(e.name||'')))compatibilityReset();});
-  function cancel(){connectionActionRevision++;connectionAbort('состояние изменилось');}
+function cancel(){connectionActionRevision++;connectionAbort('состояние изменилось');}
 if(Lampa.Storage.listener&&Lampa.Storage.listener.follow)Lampa.Storage.listener.follow('change',function(e){if(e&&/^(torrserver_url|torrserver_url_two|torrserver_use_link|torrserver_auth|internal_torrclient|player_torrent|parser_use|parser_torrent_type|parser_use_link|jackett_url|jackett_url_two|crabserver_parser_url_[1-4])$/.test(String(e.name||'')))cancel();});
 if(Lampa.Settings&&Lampa.Settings.listener&&Lampa.Settings.listener.follow){Lampa.Settings.listener.follow('close',cancel);Lampa.Settings.listener.follow('open',cancel);}
 if(Lampa.Listener&&Lampa.Listener.follow)Lampa.Listener.follow('activity',function(e){if(e&&(e.type==='start'||e.type==='init'))cancel();});
@@ -11027,7 +11107,7 @@ var started = false,
 listenerAdded = false,
 attempts = 0,
 retryTimer;
-  function tryStart(readySignal) {
+function tryStart(readySignal) {
 if (started) return;
 if (typeof Lampa !== 'undefined' && Lampa.Listener && !listenerAdded) {
 listenerAdded = true;
@@ -11052,7 +11132,7 @@ if (typeof console !== 'undefined' && console.error) console.error(error);
 attempts++;
 if (retryTimer) clearTimeout(retryTimer);
 retryTimer = setTimeout(function () {
-  tryStart(false);
+tryStart(false);
 }, 500);
 } else {
 started = true;
